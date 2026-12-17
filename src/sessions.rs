@@ -6,6 +6,8 @@ use std::{fs, path::PathBuf};
 
 #[derive(Serialize, Deserialize)]
 struct Snapshot {
+    #[serde(default)]
+    version: Option<u32>,
     root: String,
     model: String,
     used: usize,
@@ -40,6 +42,7 @@ fn path(name: &str) -> Result<PathBuf> {
 fn snapshot(agent: &crate::agent::Agent) -> Result<Snapshot> {
     Ok(Snapshot {
         root: root_hash()?.0,
+        version: Some(1),
         model: agent.api.model.clone(),
         used: agent.used,
         messages: agent.history.clone(),
@@ -62,17 +65,84 @@ fn write_private(path: &std::path::Path, data: &[u8]) -> Result<()> {
     Ok(())
 }
 fn save(agent: &crate::agent::Agent, name: &str) -> Result<()> {
-    write_private(&path(name)?, &serde_json::to_vec(&snapshot(agent)?)?)
+    let data = serde_json::to_vec(&snapshot(agent)?)?;
+    anyhow::ensure!(data.len() <= 32_000_000, "Session exceeds 32 MB");
+    write_private(&path(name)?, &data)
 }
 fn load(agent: &mut crate::agent::Agent, name: &str) -> Result<usize> {
-    let d: Snapshot = serde_json::from_slice(&fs::read(path(name)?)?)?;
-    anyhow::ensure!(
-        d.root == root_hash()?.0 && d.model == agent.api.model,
-        "Session project or model mismatch"
-    );
+    restore(agent, &path(name)?)
+}
+
+pub(crate) fn restore(agent: &mut crate::agent::Agent, file: &std::path::Path) -> Result<usize> {
+    use std::io::Read;
+    let mut data = Vec::new();
+    fs::File::open(file)?
+        .take(32_000_001)
+        .read_to_end(&mut data)?;
+    anyhow::ensure!(data.len() <= 32_000_000, "Session exceeds 32 MB");
+    let d = decode(&data, &root_hash()?.0, &agent.api.model)?;
     agent.history = d.messages;
     agent.used = d.used;
     Ok(agent.history.len())
+}
+
+fn decode(data: &[u8], root: &str, model: &str) -> Result<Snapshot> {
+    let d: Snapshot = serde_json::from_slice(data)?;
+    anyhow::ensure!(
+        matches!(d.version, None | Some(1)),
+        "Unsupported session version"
+    );
+    anyhow::ensure!(
+        d.root.trim_start_matches(r"\\?\") == root.trim_start_matches(r"\\?\") && d.model == model,
+        "Session project or model mismatch"
+    );
+    validate_messages(&d.messages)?;
+    Ok(d)
+}
+
+fn validate_messages(messages: &[Value]) -> Result<()> {
+    use anyhow::ensure;
+    use std::collections::HashSet;
+    let mut pending = HashSet::new();
+    for (index, message) in messages.iter().enumerate() {
+        let user = index % 2 == 0;
+        ensure!(
+            message["role"] == if user { "user" } else { "assistant" },
+            "Unexpected session role"
+        );
+        let results = !pending.is_empty();
+        let content = &message["content"];
+        if content.is_string() {
+            ensure!(!results, "Missing tool results");
+            continue;
+        }
+        let blocks = content.as_array().context("Invalid session content")?;
+        ensure!(!blocks.is_empty(), "Empty session content");
+        for block in blocks {
+            match block["type"].as_str() {
+                Some("tool_use") if !user => {
+                    let id = block["id"].as_str().context("Missing tool id")?;
+                    ensure!(
+                        !id.is_empty() && pending.insert(id),
+                        "Duplicate or empty tool id"
+                    );
+                }
+                Some("tool_result") if user && results => {
+                    let id = block["tool_use_id"].as_str().context("Missing result id")?;
+                    ensure!(pending.remove(id), "Unmatched tool result");
+                }
+                Some("text") if !results && block["text"].is_string() => (),
+                Some("image") if user && !results => (),
+                _ => anyhow::bail!("Unexpected session block"),
+            }
+        }
+        ensure!(!user || pending.is_empty(), "Missing tool results");
+    }
+    ensure!(
+        messages.len().is_multiple_of(2) && pending.is_empty(),
+        "Interrupted turn in session"
+    );
+    Ok(())
 }
 fn text_content(v: &Value) -> String {
     if let Some(s) = v.as_str() {
@@ -295,6 +365,29 @@ pub fn command(agent: &mut crate::agent::Agent, query: &str) -> Result<Option<St
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn restores_legacy_and_rejects_unfinished_or_mismatched_turns() {
+        use serde_json::json;
+        let mut doc = json!({"model":"local","root":"project","messages":[],"used":0});
+        let check = |v: &Value| decode(&serde_json::to_vec(v).unwrap(), "project", "local").is_ok();
+        assert!(check(&doc));
+        doc["messages"] = json!([
+           {"role":"user","content":"question"},
+           {"role":"assistant","content":[{"type":"tool_use","id":"t","name":"read","input":{}}]},
+           {"role":"user","content":[{"type":"tool_result","tool_use_id":"t","content":"answer"}]},
+           {"role":"assistant","content":[{"type":"text","text":"done"}]}
+        ]);
+        assert!(check(&doc));
+        doc["version"] = json!(2);
+        assert!(!check(&doc));
+        doc["version"] = json!(1);
+        assert!(check(&doc));
+        doc["messages"][2]["content"][0]["tool_use_id"] = json!("other");
+        assert!(!check(&doc));
+        doc["messages"].as_array_mut().unwrap().truncate(2);
+        assert!(!check(&doc));
+        assert!(decode(b"{", "project", "local").is_err());
+    }
     #[test]
     fn session_names_are_confined() {
         assert!(valid_name("work_2"));

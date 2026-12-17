@@ -6,6 +6,8 @@
 
 [Quickstart](#quickstart) | [VS Code](#vs-code-and-official-provider-clis) | [Android](#android-over-tailscale) | [Releases](https://github.com/cameronfenton/lithocode/releases) | [Roadmap](ROADMAP.md)
 
+The source builds share a small red panda in the VS Code and Android headers and on the interactive CLI welcome screen. It stays out of prompts and transcripts. Narrow views hide it. Set `NO_COLOR=1` to hide terminal artwork.
+
 ## Quickstart
 
 Install [stable Rust](https://rustup.rs/) and start a local model server with at least 16K context. Lithocode expects Basalt-compatible `/health`, `/v1/messages/count_tokens` and streaming `/v1/messages` endpoints. It connects to `http://127.0.0.1:8080` by default. Set `LITHO_URL` for another loopback address.
@@ -144,9 +146,15 @@ Attach up to four images. JSONL writes one event per line and ends successful tu
 
 The development app keeps the address in private preferences and encrypts the token with Android Keystore. Previously saved plaintext tokens migrate on first load. The Windows pairing script stores an encrypted token under the current user's local application data. Never publish pairing output. Cancel closes the client request and server generation may continue.
 
+### Linux hosts
+
+Use a current stable Rust toolchain, a native linker (for example `build-essential` on Ubuntu), Git and a UTF-8 terminal. Install with `cargo install --locked --path .` and put `$HOME/.cargo/bin` or your custom Cargo bin directory on PATH. Verify with `litho --doctor`. The local model runs separately. Desktop clipboard access requires a graphical session. Over SSH, use file attachments and terminal paste.
+
+For Linux pairing install Tailscale, Bash, Python 3, OpenSSL, curl and iproute2. In the desired project run `bash /path/to/lithocode/android/connect.sh`, adding `--read` only for project read access. Use `--pair` separately to display private connection details or `--direct` for the existing model route. The Linux script stores the token as plaintext in a mode 600 file under `$XDG_CONFIG_HOME/lithocode` (default `~/.config/lithocode`). Keep it private.
+
 ### Build the APK
 
-The source build uses the [shared Rust client](mobile/README.md) with Android views, Keystore and HTTPS. Use stable Rust, JDK 17 and the Android SDK with platform 35, build tools 35.0.0 and NDK 27.2.12479018 on Windows.
+The source build uses the [shared Rust client](mobile/README.md) with Android views, Keystore and HTTPS. Use stable Rust, JDK 17 and the Android SDK with platform 35, build tools 35.0.0 and NDK 27.2.12479018 on Windows or x86-64 Linux. On Linux run the same Rust commands below and replace the final command with `bash android/build.sh --unsigned`. Set `ANDROID_HOME` or pass `--sdk PATH`. Omit `--unsigned` to sign with a private local key. Use the original signing key to update an existing installation.
 
 ```powershell
 rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
@@ -179,6 +187,8 @@ Named snapshots and exports are under `sessions` in the settings directory. A sn
 
 
 ## Recovery and review from source
+
+Source builds validate named and automatic session files before replacing conversation history. Legacy snapshots with complete turns still load. Unknown versions, missing tool results and snapshots over 32 MB are rejected. Restoring a snapshot does not execute tools or undo disk changes.
 
 Set `LITHO_RECOVER_DRAFT=1` to save unsent text locally after 300 ms of inactivity. Each project shares one plaintext draft under the Lithocode home directory. Avoid entering secrets with this enabled. Ctrl+U or submission clears the saved draft. Image drafts, text over 8 MB and ephemeral sessions are excluded. Recovered slash commands are treated as pasted data.
 

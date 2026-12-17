@@ -40,7 +40,9 @@ Test-LithoBuildStep
 Test-LithoBuildStep
 & "$tools\aapt2.exe" compile --dir "$PSScriptRoot\res" -o "$work\resources.zip"
 Test-LithoBuildStep
-& "$tools\aapt2.exe" link "$work\resources.zip" -I $platform --manifest "$PSScriptRoot\AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --version-code $code --version-name "$version" -o "$work\base.apk"
+New-Item -ItemType Directory "$work\assets" | Out-Null
+Copy-Item -LiteralPath "$root\vscode\media\panda.png" -Destination "$work\assets\panda.png"
+& "$tools\aapt2.exe" link "$work\resources.zip" -A "$work\assets" -I $platform --manifest "$PSScriptRoot\AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --version-code $code --version-name "$version" -o "$work\base.apk"
 Test-LithoBuildStep
 & jar uf "$work\base.apk" -C $dex classes.dex -C $work lib
 Test-LithoBuildStep

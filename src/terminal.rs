@@ -92,6 +92,42 @@ impl MarkdownStream {
     }
 }
 
+// Two vertical pixels share one terminal cell.
+fn panda_banner(banner: &str, cols: u16, rows: u16) -> Option<String> {
+    use std::fmt::Write;
+    if rows < 35
+        || cols < 90
+        || unicode_width::UnicodeWidthStr::width(banner) + 23 >= usize::from(cols)
+    {
+        return None;
+    }
+    let sprite = image::load_from_memory(include_bytes!("../vscode/media/panda.png"))
+        .ok()?
+        .into_rgba8();
+    let mut out = String::new();
+    for y in (0..sprite.height()).step_by(2) {
+        for x in 0..sprite.width() {
+            let [r, g, b, a] = sprite.get_pixel(x, y).0;
+            let [u, v, w, d] = sprite.get_pixel_checked(x, y + 1).map_or([0; 4], |p| p.0);
+            match (a, d) {
+                (0, 0) => out.push(' '),
+                (0, _) => write!(out, "\x1b[38;2;{u};{v};{w}m\u{2584}\x1b[0m").ok()?,
+                (_, 0) => write!(out, "\x1b[38;2;{r};{g};{b}m\u{2580}\x1b[0m").ok()?,
+                _ => write!(
+                    out,
+                    "\x1b[38;2;{r};{g};{b};48;2;{u};{v};{w}m\u{2580}\x1b[0m"
+                )
+                .ok()?,
+            }
+        }
+        if y == 6 {
+            write!(out, "  {banner}").ok()?;
+        }
+        out.push_str("\r\n");
+    }
+    Some(out)
+}
+
 // Reserve the last cell to prevent terminal autowrap on narrow SSH screens.
 fn prompt_layout(cols: u16, auto: bool, planning: bool) -> (&'static str, usize) {
     let room = usize::from(cols.saturating_sub(1));
@@ -160,11 +196,12 @@ fn save_session(agent: &crate::agent::Agent) -> Result<()> {
     let mut history = agent.history.clone();
     loop {
         let data = serde_json::to_vec(
-            &serde_json::json!({"model":agent.api.model,"messages":history,"used":agent.used,"root":project_root()?}),
+            &serde_json::json!({"version":1,"model":agent.api.model,"messages":history,"used":agent.used,"root":project_root()?}),
         )?;
         if data.len() <= 32_000_000 {
             let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
             tmp.write_all(&data)?;
+            tmp.as_file().sync_all()?;
             tmp.persist(path)?;
             return Ok(());
         }
@@ -175,25 +212,7 @@ fn save_session(agent: &crate::agent::Agent) -> Result<()> {
     }
 }
 fn restore_session(agent: &mut crate::agent::Agent) -> Result<usize> {
-    let path = session_path(agent)?;
-    anyhow::ensure!(
-        fs::metadata(&path)?.len() <= 32_000_000,
-        "Session exceeds 32 MB"
-    );
-    let doc: Value = serde_json::from_slice(&fs::read(path)?)?;
-    anyhow::ensure!(
-        doc["root"]
-            .as_str()
-            .unwrap_or_default()
-            .trim_start_matches(r"\\?\")
-            == project_root()?
-            && doc["model"] == agent.api.model
-            && doc["messages"].is_array(),
-        "Session mismatch"
-    );
-    agent.history = serde_json::from_value(doc["messages"].clone())?;
-    agent.used = doc["used"].as_u64().unwrap_or(0) as usize;
-    Ok(agent.history.len())
+    crate::sessions::restore(agent, &session_path(agent)?)
 }
 
 fn checkpoint_draft(path: &std::path::Path, draft: &Draft) -> Result<()> {
@@ -266,14 +285,19 @@ pub fn chat_with_persistence(
     let mut workers = crate::workers::Workers::default();
     let result = (|| -> Result<()> {
         execute!(out, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
-        let cols = terminal::size()?.0;
+        let (cols, rows) = terminal::size()?;
         let banner = format!(
             ">_ LITHOCODE  {} | {}K | {} | /help",
             crate::tools::clean(&agent.api.model),
             agent.budget / 1024,
             agent.mode
         );
-        if unicode_width::UnicodeWidthStr::width(banner.as_str()) < usize::from(cols) {
+        if std::env::var_os("NO_COLOR").is_none()
+            && std::env::var("TERM").as_deref() != Ok("dumb")
+            && let Some(art) = panda_banner(&banner, cols, rows)
+        {
+            write!(out, "{art}")?;
+        } else if unicode_width::UnicodeWidthStr::width(banner.as_str()) < usize::from(cols) {
             write!(out, "{banner}\r\n")?;
         } else if cols > 20 {
             write!(out, ">_ LITHOCODE | /help\r\n")?;
@@ -1030,6 +1054,15 @@ fn pick(label: &str, options: &[String], initial: &str) -> Result<Option<String>
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn panda_is_only_in_spacious_launch_banners() {
+        assert!(panda_banner("hello", 38, 40).is_none());
+        assert!(panda_banner("hello", 120, 24).is_none());
+        assert!(panda_banner(&"x".repeat(100), 100, 40).is_none());
+        let art = panda_banner("hello", 120, 40).unwrap();
+        assert_eq!(art.lines().count(), 7);
+        assert_eq!(art.matches("hello").count(), 1);
+    }
     #[test]
     fn markdown_stream_handles_split_fences_and_flushes_partial_line() {
         let mut stream = MarkdownStream::default();

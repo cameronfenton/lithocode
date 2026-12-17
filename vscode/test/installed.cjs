@@ -8,7 +8,7 @@ exports.run=async function(){
  if(!ext.extensionPath.toLowerCase().startsWith(process.env.LITHO_TEST_EXTENSIONS.toLowerCase()))throw Error('Unexpected extension location');
  await ext.activate();
  const commands=await vscode.commands.getCommands();
- for(const id of ['open','selection','terminal','login','reviewFile'])if(!commands.includes('lithocode.'+id))throw new Error('Missing '+id);
+ for(const id of ['open','selection','terminal','login','openClaude','reviewFile'])if(!commands.includes('lithocode.'+id))throw new Error('Missing '+id);
  if(vscode.workspace.getConfiguration('lithocode').get('allowCloud')!==false)throw new Error('Cloud unexpectedly enabled');
  await vscode.commands.executeCommand('lithocode.open');
  const doc=await vscode.workspace.openTextDocument({content:'function fixture() {}',language:'javascript'});

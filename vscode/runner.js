@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const readline = require('node:readline');
 
 function executable(config) {
-  const binary = config || path.join(os.homedir(), '.cargo', 'bin', process.platform === 'win32' ? 'litho.exe' : 'litho');
+  const binary = config || path.join(process.env.CARGO_HOME || path.join(os.homedir(), '.cargo'), 'bin', process.platform === 'win32' ? 'litho.exe' : 'litho');
   if (!path.isAbsolute(binary) || !fs.existsSync(binary) || !fs.statSync(binary).isFile()) {
     throw Error('Install Lithocode with cargo install --locked --path . or set lithocode.executable to its absolute path.');
   }

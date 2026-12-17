@@ -20,6 +20,14 @@ test('all cloud paths require explicit user configuration',()=>{
   assert.throws(()=>args('other','ask',true));
   assert.throws(()=>executable('relative.exe'));
 });
+test('defaults to CARGO_HOME when locating the executable',()=>{
+  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'litho-cargo-'));
+  const bin=path.join(dir,'bin'); fs.mkdirSync(bin);
+  const exe=path.join(bin,process.platform==='win32'?'litho.exe':'litho'); fs.writeFileSync(exe,'');
+  const old=process.env.CARGO_HOME; process.env.CARGO_HOME=dir;
+  try { assert.equal(executable(),exe); }
+  finally { if(old===undefined)delete process.env.CARGO_HOME;else process.env.CARGO_HOME=old; fs.rmSync(dir,{recursive:true,force:true}); }
+});
 test('sends prompt literally on stdin and parses fragmented events',async()=>{
   const events=[];
   const script="let s='';process.stdin.setEncoding('utf8');process.stdin.on('data',d=>s+=d);process.stdin.on('end',()=>{process.stdout.write('{');process.stdout.write(JSON.stringify({type:'text',data:{text:s}}).slice(1)+'\\n');console.log(JSON.stringify({type:'result',data:{}}));})";

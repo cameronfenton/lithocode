@@ -1,12 +1,14 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-__NONCE__'; script-src 'nonce-__NONCE__';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'nonce-__NONCE__'; script-src 'nonce-__NONCE__';">
 <style nonce="__NONCE__">
 *{box-sizing:border-box}
 body{--mint:#5fe2b2;--ink:#0c1016;--edge:var(--vscode-panel-border,#394350);margin:0;padding:14px;display:flex;flex-direction:column;gap:10px;height:100vh;color:var(--vscode-foreground);font:var(--vscode-font-size,13px)/1.45 var(--vscode-font-family,system-ui)}
 .brand,header,footer{display:flex;gap:8px;align-items:center}
 .brand{gap:10px;margin-bottom:3px;font-weight:700;font-size:14px;letter-spacing:.08em}
+.panda{width:40px;height:28px;image-rendering:pixelated;flex:none}
+@media(max-width:320px),(max-height:400px){.panda{display:none}}
 .brand svg{width:34px;height:34px;border-radius:9px;flex:none}
 select,textarea,button{font:inherit;color:inherit;border:1px solid var(--edge);border-radius:7px;padding:7px 9px;min-width:0}
 select,textarea{background:var(--vscode-input-background);color:var(--vscode-input-foreground);width:100%}
@@ -34,7 +36,7 @@ footer{flex-wrap:wrap;gap:6px}
 @media(max-width:240px){body{padding:8px}.brand{font-size:12px;letter-spacing:0;gap:5px}.brand svg{width:26px;height:26px}button{padding:6px}}
 @media(max-height:400px){body{gap:5px;padding:6px}.brand svg{height:23px;width:23px}textarea{height:62px}}
 </style></head><body>
-<div class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><path fill="#0C1016" d="M0,0H108V108H0Z"/><path fill="#5FE2B2" d="M26,26L54,54L26,82L18,74L38,54L18,34Z"/><path fill="#E2E9F1" d="M54,68H90V79H54Z"/></svg>LITHOCODE<button id="settings">Settings</button></div>
+<div class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><path fill="#0C1016" d="M0,0H108V108H0Z"/><path fill="#5FE2B2" d="M26,26L54,54L26,82L18,74L38,54L18,34Z"/><path fill="#E2E9F1" d="M54,68H90V79H54Z"/></svg>LITHOCODE<img class="panda" alt="" src="data:image/png;base64,__PANDA__"><button id="settings">Settings</button></div>
 <header><select id="provider" aria-label="Provider"><option value="local">Local model</option><option value="codex">Codex CLI</option><option value="claude">Claude Code CLI</option></select></header>
 <button id="openClaude" title="Sign in and chat in Anthropic’s official extension. No local server required.">Open Claude Code</button>
 <small id="hint"></small>

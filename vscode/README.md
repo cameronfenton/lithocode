@@ -26,7 +26,7 @@ This command needs no Basalt server, Rust binary or separate CLI. It passes no d
 
 ## Install
 
-Build the matching Rust executable from [Lithocode](https://github.com/cameronfenton/lithocode) with `cargo install --locked --path .`. Install the VSIX in VS Code and open a trusted project folder. The extension looks in the current user's Cargo bin directory. Set `lithocode.executable` in user settings for a different absolute path. For SSH, WSL and containers, install the CLI on the workspace host.
+Build the matching Rust executable from [Lithocode](https://github.com/cameronfenton/lithocode) with `cargo install --locked --path .`. Install the VSIX in VS Code and open a trusted project folder. On Linux and Windows the extension checks `CARGO_HOME/bin`, defaulting to `~/.cargo/bin`. A small red panda appears beside the title when the panel has room. Test a Linux package with `bash vscode/test/installed.sh /path/to/package.vsix` in a desktop session with Code and Node on PATH. Set `lithocode.executable` in user settings for a different absolute path. For SSH, WSL and containers, install the CLI on the workspace host.
 
 Local sidebar requests use read tools and require a running local model server. Each question starts a fresh conversation. The terminal uses your normal CLI settings.
 

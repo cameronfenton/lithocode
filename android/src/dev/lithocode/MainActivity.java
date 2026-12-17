@@ -77,6 +77,24 @@ public final class MainActivity extends Activity {
         header.addView(mark,icon);
         LinearLayout title=column();TextView name=label("LITHOCODE",16,FG);name.setLetterSpacing(.08f);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);title.addView(name);
         title.addView(label("Private model chat",10,MUTED));header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        android.content.res.Configuration config=getResources().getConfiguration();
+        if (config.screenWidthDp >= 380 && config.fontScale <= 1.15f) {
+            try (InputStream asset=getAssets().open("panda.png")) {
+                Bitmap sprite=BitmapFactory.decodeStream(asset);
+                if (sprite != null) {
+                    android.widget.ImageView panda=new android.widget.ImageView(this);
+                    android.graphics.drawable.BitmapDrawable art=new android.graphics.drawable.BitmapDrawable(getResources(),sprite);
+                    art.setFilterBitmap(false);
+                    panda.setImageDrawable(art);
+                    panda.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    LinearLayout.LayoutParams size=lp(40,28);
+                    size.rightMargin=dp(10);
+                    header.addView(panda,size);
+                }
+            } catch (java.io.IOException ignored) {
+                // The chat header is usable without its decorative image.
+            }
+        }
         Button settings=new Button(this);settings.setText("SETUP");settings.setTextColor(ACCENT);settings.setTextSize(11);settings.setBackgroundTintList(android.content.res.ColorStateList.valueOf(BG));header.addView(settings,lp(82,42));settings.setOnClickListener(v->toggleSetup());root.addView(header);
 
         LinearLayout setup=column();setup.setTag("setup");setup.setBackgroundColor(PANEL);pad(setup,16,8,16,14);

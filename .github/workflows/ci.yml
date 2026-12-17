@@ -58,13 +58,26 @@ jobs:
         run: |
           ./litho-install/bin/litho --version
           ./litho-install/bin/litho --help
+      - name: Exercise Linux pairing and check shell scripts
+        if: runner.os == 'Linux'
+        run: |
+          bash -n android/build.sh
+          bash -n vscode/test/installed.sh
+          bash tests/linux_pairing.sh
       - name: Exercise mobile SSH window changes in a Linux PTY
         if: runner.os == 'Linux'
         run: python3 tests/mobile_ssh.py "${{ runner.temp }}/litho-install/bin/litho"
 
   android:
     if: github.event_name != 'schedule'
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: pwsh
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -87,7 +100,14 @@ jobs:
           javac --release 8 -d mobile/target android/src/dev/lithocode/MobileCore.java android/test/MobileCoreTest.java
           if ($LASTEXITCODE) { exit 1 }
           java "-Djava.library.path=mobile/target/debug" -cp mobile/target dev.lithocode.MobileCoreTest
+      - name: Install Android SDK components on Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          bash android/build.sh --unsigned
       - name: Install Android SDK components
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $sdk = $env:ANDROID_HOME
@@ -98,4 +118,5 @@ jobs:
             & $manager.FullName "--sdk_root=$sdk" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
           }
       - name: Build and verify alignment without signing credentials
+        if: runner.os == 'Windows'
         run: ./android/build.ps1 -Unsigned

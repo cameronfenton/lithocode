@@ -87,7 +87,9 @@ function activate(context) {
     if (view && await post('draft',pending)) pending='';
   });
   register('reviewFile', () => require('./review')(vscode));
-  const html = fs.readFileSync(context.asAbsolutePath('media/panel.html'),'utf8');
+  const panda = fs.readFileSync(context.asAbsolutePath('media/panda.png')).toString('base64');
+  const html = fs.readFileSync(context.asAbsolutePath('media/panel.html'),'utf8')
+    .replace('__PANDA__',panda);
   context.subscriptions.push(
     workspace.onDidChangeConfiguration(e=>{if(e.affectsConfiguration('lithocode.allowCloud'))post('cloud',enabled());}),
     {dispose(){job?.cancel();}},
