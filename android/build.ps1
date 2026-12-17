@@ -1,4 +1,4 @@
-param([string]$Sdk = $env:ANDROID_HOME)
+param([string]$Sdk = $env:ANDROID_HOME, [switch]$Unsigned)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if (!$Sdk) { $Sdk = $env:ANDROID_SDK_ROOT }
@@ -29,6 +29,12 @@ Test-LithoBuildStep
 Test-LithoBuildStep
 & "$tools\zipalign.exe" -f 4 "$work\base.apk" "$work\aligned.apk"
 Test-LithoBuildStep
+if ($Unsigned) {
+    & "$tools\zipalign.exe" -c 4 "$work\aligned.apk"
+    Test-LithoBuildStep
+    Write-Output "Verified unsigned APK at $work\aligned.apk"
+    return
+}
 $signDir = Join-Path $HOME '.lithocode-signing'
 New-Item -ItemType Directory -Force -Path $signDir | Out-Null
 $acl = Get-Acl -LiteralPath $signDir

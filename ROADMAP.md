@@ -6,16 +6,19 @@ Each milestone starts on `dev`, passes formatting, lint, tests and a release bui
 
 ### In progress on dev
 
-- The terminal now supports slash completion, manual conversation summaries and read-only background workers. Cancellation tests cover stalled token counting and streaming. Connection and shell interruption still need separate checks.
+- The terminal supports slash completion, automatic and manual summaries, optional text draft recovery and read-only workers with phase and step counts. Tests cover stalled token counting, streaming and shell cancellation. Check Unix process groups in CI and exercise disconnections on real SSH hosts.
 - Mobile SSH resize events redraw the prompt without clearing the transcript. Unit tests cover narrow widths, Unicode and rotation. Linux CI runs a PTY test with a local fixture server. Physical phone and SSH host combinations still need testing.
 - Windows and Linux CI run Rust and VS Code runner tests and install release binaries into a fresh directory. Packaged VSIX activation and hosted workflow results still need verification.
+
+- The VS Code active file review command compares staged and unstaged edits. Provider diagnostics suppress account output. Test in a packaged extension and with authenticated clients.
+- Android migrates legacy tokens to Keystore encryption. The unsigned build checks compilation, packaging and alignment without signing credentials. Verify upgrade, token clearing and reconnection on a physical device.
 
 ### Version 0.4.0
 
 - Desktop and VS Code share the Rust CLI. Local requests are the default. An explicit handoff supports installed Codex and Claude Code clients, provider login, account status and one-shot prompts. Access and billing come from the official clients. An installed CLI alone does not establish entitlement.
 - The VSIX supports a selection draft, local streaming, stop control, provider selection and terminal launch. Verified activation, command registration, selection, default-off cloud settings and a live local request. Paid cloud execution, enterprise policies, remote extension hosts and interactive approval flows need separate acceptance tests.
 - Project task lists, undo and redo in the prompt, substring recall, ephemeral chat, JSON error reporting and atomic final-answer output are available.
-- Next priorities are packaged VSIX tests on clean Windows and Unix hosts, signed desktop binaries, a provider diagnostic that redacts account details, tool isolation and an IDE diff view. Keep cloud configuration separate from repository defaults.
+- Next priorities are packaged VSIX tests on clean Windows and Unix hosts, signed desktop binaries, tool isolation and per-hunk review. Keep cloud configuration separate from repository defaults.
 
 ### Earlier desktop additions
 

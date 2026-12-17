@@ -1,4 +1,4 @@
-name: Desktop checks
+name: Desktop and Android checks
 on: [push, pull_request, workflow_dispatch]
 
 permissions:
@@ -37,3 +37,19 @@ jobs:
       - name: Exercise mobile SSH window changes in a Linux PTY
         if: runner.os == 'Linux'
         run: python3 tests/mobile_ssh.py "${{ runner.temp }}/litho-install/bin/litho"
+
+  android:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK components
+        run: sdkmanager.bat "platforms;android-35" "build-tools;35.0.0"
+      - name: Build and verify alignment without signing credentials
+        run: ./android/build.ps1 -Unsigned
