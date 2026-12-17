@@ -1,4 +1,4 @@
-# Lithocode for VS Code
+# <img src="media/lithocode.png" width="42" alt=""> Lithocode for VS Code
 
 Open the Lithocode activity bar icon or run **Lithocode: Open Assistant**. Ask a single question with Ctrl+Enter or choose **Ask About Selection** from the editor context menu. Selected text appears in an editable draft. Only clicking Ask or using the shortcut submits it. Use Terminal for a full interactive session.
 

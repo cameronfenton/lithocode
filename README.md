@@ -1,4 +1,4 @@
-# Lithocode
+# <img src="vscode/media/lithocode.png" width="42" alt=""> Lithocode
 
 Run a coding agent against a local model server from a terminal or editor. The Rust library handles token budgets, streamed replies and tools. The CLI, editor and optional mobile bridge share that library.
 

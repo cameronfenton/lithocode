@@ -1,5 +1,6 @@
 {
   "name": "lithocode",
+  "icon": "media/lithocode.png",
   "displayName": "Lithocode",
   "description": "Ask a local coding agent, review a selection, or launch your own Codex or Claude Code CLI.",
   "publisher": "cameronfenton",

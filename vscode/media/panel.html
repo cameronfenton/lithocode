@@ -3,23 +3,36 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-__NONCE__'; script-src 'nonce-__NONCE__';">
 <style nonce="__NONCE__">
-*{box-sizing:border-box}body{padding:12px;display:flex;flex-direction:column;gap:10px;height:100vh;color:var(--vscode-foreground)}
-header,footer{display:flex;gap:6px;align-items:center}select,textarea,button{font:inherit;color:inherit;border:1px solid var(--vscode-panel-border);border-radius:4px;padding:7px}
+*{box-sizing:border-box}
+body{--mint:#5fe2b2;--ink:#0c1016;--edge:var(--vscode-panel-border,#394350);margin:0;padding:14px;display:flex;flex-direction:column;gap:10px;height:100vh;color:var(--vscode-foreground);font:var(--vscode-font-size,13px)/1.45 var(--vscode-font-family,system-ui)}
+.brand,header,footer{display:flex;gap:8px;align-items:center}
+.brand{gap:10px;margin-bottom:3px;font-weight:700;font-size:14px;letter-spacing:.08em}
+.brand svg{width:34px;height:34px;border-radius:9px;flex:none}
+select,textarea,button{font:inherit;color:inherit;border:1px solid var(--edge);border-radius:7px;padding:7px 9px;min-width:0}
 select,textarea{background:var(--vscode-input-background);color:var(--vscode-input-foreground);width:100%}
-textarea{resize:vertical;min-height:70px;max-height:45vh;font-family:var(--vscode-editor-font-family)}
+textarea{resize:vertical;min-height:60px;max-height:38vh;font-family:var(--vscode-editor-font-family,monospace);line-height:1.5;padding:11px}
 button{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground);cursor:pointer;white-space:nowrap}
 button:hover{background:var(--vscode-button-secondaryHoverBackground)}button:disabled{opacity:.5;cursor:default}
-#ask{background:var(--vscode-button-background);color:var(--vscode-button-foreground);flex:1}
-#output{flex:1;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+:focus-visible{outline:2px solid var(--vscode-focusBorder);outline-offset:1px}
+footer{flex-wrap:wrap;gap:6px}
+#ask{background:var(--mint);color:var(--ink);flex:1 0 65px;font-weight:600;border-color:transparent}
+#ask:hover{background:#84edc7}
+#output{flex:1;min-height:48px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;border-top:1px solid var(--edge);padding:14px 1px}
 #status,small{color:var(--vscode-descriptionForeground);font-size:12px}
-#settings{border:0;background:none;padding:3px;text-decoration:underline}
+#settings{margin-left:auto;border:0;background:none;color:var(--vscode-textLink-foreground);font-size:12px;padding:4px}
 #status{overflow-wrap:anywhere}#status.bad{color:var(--vscode-errorForeground)}
+#status:before{content:"";display:inline-block;width:7px;height:7px;background:var(--mint);border-radius:50%;margin-right:7px}
+#status.bad:before{background:currentColor}
+.vscode-high-contrast #ask,.vscode-high-contrast-light #ask{background:var(--vscode-button-background);color:var(--vscode-button-foreground);border-color:var(--vscode-contrastBorder)}
+@media(max-width:240px){body{padding:8px}.brand{font-size:12px;letter-spacing:0;gap:5px}.brand svg{width:26px;height:26px}button{padding:6px}}
+@media(max-height:400px){body{gap:5px;padding:6px}.brand svg{height:23px;width:23px}textarea{height:62px}}
 </style></head><body>
-<header><select id="provider" aria-label="Provider"><option value="local">Local model</option><option value="codex">Codex CLI</option><option value="claude">Claude Code</option></select><button id="settings">Settings</button></header>
+<div class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><path fill="#0C1016" d="M0,0H108V108H0Z"/><path fill="#5FE2B2" d="M26,26L54,54L26,82L18,74L38,54L18,34Z"/><path fill="#E2E9F1" d="M54,68H90V79H54Z"/></svg>LITHOCODE<button id="settings">Settings</button></div>
+<header><select id="provider" aria-label="Provider"><option value="local">Local model</option><option value="codex">Codex CLI</option><option value="claude">Claude Code</option></select></header>
 <small id="hint"></small>
 <div id="output" role="log" tabindex="0">Ask about this project or right-click selected code and choose Ask About Selection.</div>
 <div id="status" role="status">Ready</div>
-<textarea id="prompt" rows="6" placeholder="Ask a question…  Ctrl+Enter to send" aria-label="Prompt"></textarea>
+<textarea id="prompt" rows="6" placeholder="Ask Lithocode…  Ctrl+Enter to send" aria-label="Prompt"></textarea>
 <footer><button id="ask">Ask</button><button id="stop" disabled>Stop</button><button id="terminal">Terminal</button><button id="login" hidden>Sign in</button></footer>
 <script nonce="__NONCE__">
 const api=acquireVsCodeApi(), get=id=>document.getElementById(id);
@@ -27,7 +40,7 @@ const provider=get('provider'), promptBox=get('prompt'), output=get('output'), s
 function refresh(){
  const local=provider.value==='local';
  get('login').hidden=local;
- get('hint').textContent=local?'Local · read tools · one question at a time':'Official CLI · may send project context to the provider';
+ get('hint').textContent=local?'Read-only tools · One question at a time':'Official CLI · may send project context to the provider';
 }
 function busy(on){for(const id of ['ask','terminal','login','provider'])get(id).disabled=on;get('stop').disabled=!on;}
 function send(type){api.postMessage({type,provider:provider.value,prompt:type==='ask'?promptBox.value:undefined});}

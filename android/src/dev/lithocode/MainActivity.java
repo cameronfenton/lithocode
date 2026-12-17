@@ -58,12 +58,25 @@ public final class MainActivity extends Activity {
     private void pad(View v,int a,int b,int c,int d){v.setPadding(dp(a),dp(b),dp(c),dp(d));}
     private LinearLayout.LayoutParams lp(int w,int h){return new LinearLayout.LayoutParams(w<0?w:dp(w),h<0?h:dp(h));}
 
+    private android.graphics.drawable.GradientDrawable surface(int color,int radius) {
+        android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(radius));
+        return d;
+    }
+
     private void build() {
         LinearLayout root=column();root.setFitsSystemWindows(true);root.setBackgroundColor(BG);setContentView(root);
         LinearLayout header=row();pad(header,18,14,18,13);header.setBackgroundColor(PANEL);
-        TextView mark=label("◆",22,ACCENT);header.addView(mark,lp(34,-2));
-        LinearLayout title=column();TextView name=label("LITHOCODE",16,FG);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);title.addView(name);
-        title.addView(label("PRIVATE MODEL CHAT",10,MUTED));header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        android.widget.ImageView mark=new android.widget.ImageView(this);
+        mark.setImageResource(getApplicationInfo().icon);
+        mark.setBackground(surface(BG,10));
+        mark.setClipToOutline(true);
+        LinearLayout.LayoutParams icon=lp(40,40);
+        icon.rightMargin=dp(11);
+        header.addView(mark,icon);
+        LinearLayout title=column();TextView name=label("LITHOCODE",16,FG);name.setLetterSpacing(.08f);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);title.addView(name);
+        title.addView(label("Private model chat",10,MUTED));header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         Button settings=new Button(this);settings.setText("SETUP");settings.setTextColor(ACCENT);settings.setTextSize(11);settings.setBackgroundTintList(android.content.res.ColorStateList.valueOf(BG));header.addView(settings,lp(82,42));settings.setOnClickListener(v->toggleSetup());root.addView(header);
 
         LinearLayout setup=column();setup.setTag("setup");setup.setBackgroundColor(PANEL);pad(setup,16,8,16,14);
@@ -79,11 +92,11 @@ public final class MainActivity extends Activity {
         LinearLayout attach=row();Button pick=smallButton("＋ IMAGE");attach.addView(pick,lp(102,38));pick.setOnClickListener(v->pickImage());
         imageLabel=label("",12,ACCENT);pad(imageLabel,10,0,0,0);attach.addView(imageLabel,new LinearLayout.LayoutParams(0,-2,1));
         Button paste=smallButton("PASTE");attach.addView(paste,lp(78,38));paste.setOnClickListener(v->pasteClipboard());composer.addView(attach);
-        promptField=new EditText(this);promptField.setTextColor(FG);promptField.setHintTextColor(MUTED);promptField.setHint("Ask Lithocode…");promptField.setTextSize(16);promptField.setGravity(Gravity.TOP|Gravity.START);promptField.setMinLines(3);promptField.setMaxLines(8);promptField.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);promptField.setBackgroundColor(BG);pad(promptField,12,12,12,12);LinearLayout.LayoutParams ep=lp(-1,-2);ep.topMargin=dp(8);composer.addView(promptField,ep);
+        promptField=new EditText(this);promptField.setTextColor(FG);promptField.setHintTextColor(MUTED);promptField.setHint("Ask Lithocode…");promptField.setTextSize(16);promptField.setGravity(Gravity.TOP|Gravity.START);promptField.setMinLines(3);promptField.setMaxLines(8);promptField.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);promptField.setBackground(surface(BG,9));pad(promptField,12,12,12,12);LinearLayout.LayoutParams ep=lp(-1,-2);ep.topMargin=dp(8);composer.addView(promptField,ep);
         LinearLayout actions=row();actions.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);TextView cancel=smallButton("CANCEL");cancel.setOnClickListener(v->cancelRequest());actions.addView(cancel,lp(90,42));sendButton=smallButton("SEND  ↑");sendButton.setTextColor(BG);sendButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ACCENT));LinearLayout.LayoutParams sp=lp(112,44);sp.leftMargin=dp(8);actions.addView(sendButton,sp);sendButton.setOnClickListener(v->send());composer.addView(actions);root.addView(composer);
     }
 
-    private EditText field(String hint,boolean secret){EditText e=new EditText(this);e.setTextColor(FG);e.setHintTextColor(MUTED);e.setHint(hint);e.setSingleLine(true);e.setTextSize(15);e.setBackgroundColor(BG);pad(e,12,0,12,0);e.setInputType(secret?InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);e.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){if(secret) tokenDirty=true; else if(urlField!=null) getSharedPreferences("connection",MODE_PRIVATE).edit().putString("url",s.toString().trim()).apply();}public void afterTextChanged(android.text.Editable x){}});return e;}
+    private EditText field(String hint,boolean secret){EditText e=new EditText(this);e.setTextColor(FG);e.setHintTextColor(MUTED);e.setHint(hint);e.setSingleLine(true);e.setTextSize(15);e.setBackground(surface(BG,9));pad(e,12,0,12,0);e.setInputType(secret?InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);e.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){if(secret) tokenDirty=true; else if(urlField!=null) getSharedPreferences("connection",MODE_PRIVATE).edit().putString("url",s.toString().trim()).apply();}public void afterTextChanged(android.text.Editable x){}});return e;}
     private Button smallButton(String s){Button b=new Button(this);b.setText(s);b.setTextSize(11);b.setTextColor(FG);b.setAllCaps(false);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(38,49,62)));return b;}
     private boolean tokenDirty;
     private String inFlightDraft = "";
@@ -113,7 +126,7 @@ public final class MainActivity extends Activity {
     private void toggleSetup(){View v=findViewById(android.R.id.content);View setup=findSetup((android.view.ViewGroup)v);if(setup!=null)setup.setVisibility(setup.getVisibility()==View.GONE?View.VISIBLE:View.GONE);}
     private View findSetup(android.view.ViewGroup g){for(int i=0;i<g.getChildCount();i++){View v=g.getChildAt(i);if("setup".equals(v.getTag()))return v;if(v instanceof android.view.ViewGroup){View x=findSetup((android.view.ViewGroup)v);if(x!=null)return x;}}return null;}
 
-    private void addMessage(String who,String text,boolean user){LinearLayout bubble=column();bubble.setBackgroundColor(user?Color.rgb(27,47,48):PANEL);pad(bubble,14,12,14,12);TextView head=label(who,10,user?ACCENT:MUTED);head.setTypeface(Typeface.DEFAULT,Typeface.BOLD);bubble.addView(head);TextView body=label(text,15,FG);body.setTextIsSelectable(true);body.setLineSpacing(dp(2),1.08f);LinearLayout.LayoutParams bp=lp(-1,-2);bp.topMargin=dp(5);bubble.addView(body,bp);LinearLayout.LayoutParams item=lp(-1,-2);item.bottomMargin=dp(10);transcript.addView(bubble,item);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
+    private void addMessage(String who,String text,boolean user){LinearLayout bubble=column();bubble.setBackground(surface(user?Color.rgb(27,47,48):PANEL,12));pad(bubble,14,12,14,12);TextView head=label(who,10,user?ACCENT:MUTED);head.setTypeface(Typeface.DEFAULT,Typeface.BOLD);bubble.addView(head);TextView body=label(text,15,FG);body.setTextIsSelectable(true);body.setLineSpacing(dp(2),1.08f);LinearLayout.LayoutParams bp=lp(-1,-2);bp.topMargin=dp(5);bubble.addView(body,bp);LinearLayout.LayoutParams item=lp(-1,-2);item.bottomMargin=dp(10);transcript.addView(bubble,item);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
 
     private void pickImage(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK_IMAGE);}
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==PICK_IMAGE&&result==RESULT_OK&&data!=null){imageUri=data.getData();if(imageUri!=null){try{getContentResolver().takePersistableUriPermission(imageUri,data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}imageLabel.setText("Image attached");}}}

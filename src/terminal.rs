@@ -197,15 +197,15 @@ pub fn chat_with_persistence(
         execute!(out, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
         let cols = terminal::size()?.0;
         let banner = format!(
-            "LITHOCODE  {} | {}K | {} | /help",
+            ">_ LITHOCODE  {} | {}K | {} | /help",
             crate::tools::clean(&agent.api.model),
             agent.budget / 1024,
             agent.mode
         );
         if unicode_width::UnicodeWidthStr::width(banner.as_str()) < usize::from(cols) {
             write!(out, "{banner}\r\n")?;
-        } else if cols > 17 {
-            write!(out, "LITHOCODE | /help\r\n")?;
+        } else if cols > 20 {
+            write!(out, ">_ LITHOCODE | /help\r\n")?;
         }
         if let Some(path) = &draft_file {
             saved = recover_draft(path, &mut line)?;
@@ -445,7 +445,7 @@ pub fn chat_with_persistence(
                             if query == "/status" {
                                 writeln!(
                                     out,
-                                    "\r\n{} Â· {} context Â· {} used / {} budget Â· {} messages Â· tools {}",
+                                    "\r\n{} | {} context | {} used / {} budget | {} messages | tools {}",
                                     crate::tools::clean(&agent.api.model),
                                     agent.api.capacity,
                                     agent.used,
