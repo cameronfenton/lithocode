@@ -21,7 +21,8 @@ class Health(http.server.BaseHTTPRequestHandler):
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         assert self.path == "/v1/messages" and "tools" not in request
         assert request["messages"] == [{"role": "user", "content": "plan"}]
-        answer = json.dumps([{"question": "Which client?", "choices": ["Desktop", "Mobile"]}])
+        answer = json.dumps([{"question": "Which client?", "choices": ["Desktop", "Mobile"]},
+                             {"question": "Which language?", "choices": ["Rust", "Java"]}])
         events = [
             {"type": "content_block_start", "content_block": {"type": "text", "text": answer}},
             {"type": "message_delta", "delta": {"stop_reason": "end_turn"}},
@@ -48,6 +49,7 @@ def read_until(fd, marker):
     data = bytearray()
     while marker not in data:
         if not select.select([fd], [], [], max(0, deadline - time.monotonic()))[0]:
+            print(f"::error::PTY timeout waiting for {marker!r}. Last output {bytes(data[-300:])!r}", flush=True)
             raise AssertionError((marker, data[-500:]))
         chunk = os.read(fd, 4096)
         if not chunk:
@@ -68,6 +70,17 @@ with tempfile.TemporaryDirectory() as home, http.server.HTTPServer(("127.0.0.1",
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         read_until(fd, b"> ")
+        os.write(fd, b"/survey plan\r")
+        read_until(fd, b"Desktop")
+        os.write(fd, b"\r")
+        read_until(fd, b"Rust")
+        os.write(fd, b"=Kotlin\r")
+        response = read_until(fd, b"Review the draft")
+        assert b"Which language? Kotlin" in response, response
+        assert b"Which client? Desktop" in response, response
+        os.write(fd, b"\x15/status\r")
+        read_until(fd, b"0 messages")
+        assert server.posts == 1
         draft = b"mobile-ssh-draft"
         os.write(fd, draft)
         read_until(fd, draft)
@@ -83,15 +96,6 @@ with tempfile.TemporaryDirectory() as home, http.server.HTTPServer(("127.0.0.1",
         read_until(fd, b"q exit")
         os.write(fd, b"q")
         read_until(fd, b"> ")
-        resize(fd, 24, 80)
-        os.write(fd, b"/survey plan\r")
-        read_until(fd, b"Desktop")
-        os.write(fd, b"\r")
-        response = read_until(fd, b"Review the draft")
-        assert b"Which client? Desktop" in response, response
-        os.write(fd, b"\x15/status\r")
-        read_until(fd, b"0 messages")
-        assert server.posts == 1
     finally:
         os.kill(pid, signal.SIGKILL)
         os.waitpid(pid, 0)

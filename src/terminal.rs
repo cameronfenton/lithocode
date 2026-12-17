@@ -443,7 +443,12 @@ pub fn chat_with_persistence(
                                     Ok(questions) if line.empty() => {
                                         let mut answers = String::new();
                                         for q in questions {
-                                            let Some(answer) = pick(&q.question, &q.choices, "")?
+                                            let Some(answer) = pick_with_custom(
+                                                &q.question,
+                                                &q.choices,
+                                                "",
+                                                true,
+                                            )?
                                             else {
                                                 answers.clear();
                                                 break;
@@ -1056,6 +1061,15 @@ fn buffer_input(draft: &mut Draft, cancel: &AtomicBool, input: Event) -> Result<
 }
 
 fn pick(label: &str, options: &[String], initial: &str) -> Result<Option<String>> {
+    pick_with_custom(label, options, initial, false)
+}
+
+fn pick_with_custom(
+    label: &str,
+    options: &[String],
+    initial: &str,
+    custom: bool,
+) -> Result<Option<String>> {
     use unicode_width::UnicodeWidthChar;
     anyhow::ensure!(!options.is_empty(), "No available entries");
     let mut filter = initial.to_owned();
@@ -1065,8 +1079,20 @@ fn pick(label: &str, options: &[String], initial: &str) -> Result<Option<String>
         out,
         "\r\n{label}: type to filter, arrows to browse, Enter to choose, Esc to cancel"
     )?;
+    if custom {
+        writeln!(
+            out,
+            "\r\nType = followed by your own answer for a custom response."
+        )?;
+    }
     let result = loop {
-        let found = if filter.is_empty() {
+        let typed = filter
+            .strip_prefix('=')
+            .map(str::trim)
+            .filter(|s| custom && !s.is_empty());
+        let found = if let Some(text) = typed {
+            vec![text]
+        } else if filter.is_empty() {
             options.iter().map(String::as_str).collect()
         } else {
             crate::completion::filtered(options, &filter)
@@ -1110,7 +1136,11 @@ fn pick(label: &str, options: &[String], initial: &str) -> Result<Option<String>
                 filter.pop();
                 index = 0;
             }
-            KeyCode::Char(c) if !c.is_control() && filter.len() < 512 => {
+            KeyCode::Char(c)
+                if !c.is_control()
+                    && crate::tools::clean(&c.to_string()) == c.to_string()
+                    && filter.len() < 512 =>
+            {
                 filter.push(c);
                 index = 0;
             }

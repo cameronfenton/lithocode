@@ -107,7 +107,7 @@ The authenticated bridge checks the policy between turns and drops saved context
 
 ## Local workflows in source builds after v0.4.0
 
-- Use `/survey TASK` for up to four clarification questions from the local model. Only the task goes to the question generator. Choose with arrows and Enter, or cancel with Esc. Review the assembled draft, add corrections and press Enter to send. No tools run during the survey.
+- Use `/survey TASK` for up to four clarification questions from the local model. Only the task goes to the question generator. Choose with arrows and Enter, type `=` followed by a custom answer, or cancel with Esc. Review the assembled draft, add corrections and press Enter to send. No tools run during the survey.
 - Set per-worker limits with `/spawn --steps 3 --tokens 512 Inspect startup`. Each read-only worker has at most eight steps and 2,048 output tokens per generation. The parent's context budget still applies. See active limits in `/jobs`.
 - Rename a checklist item with `/edit-task 2 Run tests`. Use `/depends 2 1` to require task 1 before task 2, and `/unlink-task 2 1` to remove the dependency. Cycles and premature completion are rejected.
 - In ask mode, separated changes within one replacement can be approved individually. Large changes and edits with more than 24 hunks use one approval. Lithocode checks for file changes before writing and records the approved changes together for `/undo`. A changed local policy blocks further tool calls in an existing workspace. Restart to load the new policy.
@@ -120,7 +120,7 @@ Use the [stdio transport](https://modelcontextprotocol.io/specification/2025-11-
 {"notes":{"command":"/absolute/path/to/server","args":[],"readTools":["lookup"]}}
 ```
 
-`litho mcp` lists configured names without starting servers. Run `litho mcp notes tools`, `litho mcp notes resources` or `litho mcp notes call lookup '{"q":"example"}'` to start a temporary process. Interactive `/mcp` accepts the same arguments. No model server is needed for the standalone commands. Only the first page is returned. Remove a grant from `readTools` to revoke it. Calls require a matching read-only annotation and recheck configuration before dispatch.
+`litho mcp` lists configured names without starting servers. Run `litho mcp notes tools`, `litho mcp notes resources` or `litho mcp notes call lookup '{"q":"example"}'` to start a temporary process. Interactive `/mcp` accepts the same arguments. No model server is needed for the standalone commands. Use `litho mcp notes prompts` to discover named prompts. Discovery follows up to 16 pages and limits the catalogue to 1 MiB. Remove a grant from `readTools` to revoke it. Calls require a matching read-only annotation and recheck configuration before dispatch.
 
 **Trust the executable and every argument.** Servers run under your OS account and can access files and networks. Annotations are declarations, not isolation. Avoid secrets in command-line arguments. Results display locally and are never automatically sent to the model. Responses are limited to 1 MiB per line with a ten-second session timeout.
 

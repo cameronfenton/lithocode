@@ -70,6 +70,10 @@ jobs:
         if: runner.os == 'Linux'
         run: python3 tests/mobile_ssh.py "${{ runner.temp }}/litho-install/bin/litho"
 
+      - name: Restart after an interrupted file edit in a Linux PTY
+        if: runner.os == 'Linux'
+        run: python3 tests/restart_pty.py "${{ runner.temp }}/litho-install/bin/litho"
+
   android:
     if: github.event_name != 'schedule'
     strategy:

@@ -20,7 +20,7 @@ Stabilize the current feature set for v0.5.0, then ship small, frequent releases
 
 Start with `git status -sb`, `git log -3 --oneline` and the latest Actions results for both branches. Update this checkpoint with each work increment, including tests, limitations and the next concrete task. Keep credentials and private transcripts out of progress notes.
 
-2026-12-17 — Both branches passed at `e67c4dd` after the GitHub smoke check repair. Packaged clients remain at v0.4.0. Step 1 has initial desktop support. Local Rust tests, Clippy, release build and 10 editor tests passed. Check Actions for the formatting commit before continuing. Remaining polish includes aligned CLI columns, list rendering and packaged VSIX checks. Next, exercise interrupted saves and legacy snapshots in `src/sessions.rs` before changing recovery.
+2026-12-17 - Desktop formatting and recovery, worker budgets, checklist dependencies, local surveys and hunk review are in source. The 0.4.1 VSIX is a local test package. The public release is still 0.4.0. Test the installed VSIX on Linux and verify the Claude handoff on an authorized machine. For the next code increment, start with isolated write workers, conflict detection and rollback fixtures. Keep local inference as the default.
 
 ## Capabilities used during development
 
@@ -29,7 +29,7 @@ Whenever a contributor uses a useful agent capability to build Lithocode, add it
 | Capability | Current support | Next acceptance check |
 |---|---|---|
 | Reusable skills and project instructions | Explicit Markdown skills and instruction files | Select a trusted repository skill with supporting files. Reject path escapes and show which instructions applied. |
-| MCP and plugin discovery | Source CLI lists trusted local stdio servers, tools and resources and calls explicitly granted read tools. Offline fixtures cover disconnects and revocation. | Add pagination, server prompts and interactive grants. Test a real server before allowing model-selected calls. |
+| MCP and plugin discovery | Source CLI lists trusted local stdio servers, tools and resources and calls explicitly granted read tools. Offline fixtures cover disconnects and revocation. | Verify prompt discovery and pagination against an installed server. Add interactive grants. Test a real server before allowing model-selected calls. |
 | Parallel agents and model selection | External lower-cost agents own separate CLI and editor changes. The lead reviews integration and handles permissions. Built-in read workers share one local model with independent step and output limits. | Test separate model budgets, isolated worktrees and conflicting edits. |
 | Priority surveys and handoff | External development surveys feed the ordered queue and dev checkpoint above. Source CLI supports editable project tasks, dependency checks and local multiple-choice surveys with a review draft. | Resume from the checkpoint in a fresh session and verify the first unfinished item and its tests. |
 | Scheduled jobs and CI repair | GitHub workflow checks the repository. The Windows repair task is external to the CLI. | Diagnose a failed run, test an isolated fix, check the resulting commit on GitHub and report recovery without repeated pushes. |
@@ -38,7 +38,7 @@ Whenever a contributor uses a useful agent capability to build Lithocode, add it
 | GitHub release and documentation checks | Automated checks for rendered READMEs, parent-directory links, icons, downloads, tags and checksums | Detect a broken anchor or stale release link in a fixture and identify the exact branch and commit. |
 | Session continuity and steering | Summaries, optional drafts, cancellation and read-only side questions | Recover an interrupted tool turn and accept new instructions without replaying completed edits. |
 | Shared pixel art | Development uses a hand-authored pixel grid. Source apps load the same packaged PNG. | Check 1x and 2x scaling and ensure the mascot never overlaps controls at high font sizes. |
-| Cross-platform packaging | Windows and Linux build scripts and isolated VS Code test profiles | Exercise Linux signing with a temporary key and installed VSIX activation on a clean desktop. |
+| Cross-platform packaging | Windows and Linux build scripts, local Alpine Linux container checks and isolated VS Code test profiles | Exercise Linux signing with a temporary key and installed VSIX activation on a clean desktop. |
 | Local diagnostics | Source builds include an offline `litho --doctor` report. | Synthetic invalid settings test redaction. Verify clean installs on each OS. |
 
 ## Delivery tracker
@@ -49,7 +49,7 @@ Each milestone starts on `dev`, passes formatting, lint, tests and a release bui
 
 2026-12-17 - Added a shared original 20 by 14 red panda to the interactive terminal, VS Code and Android. Windows unsigned APK assembly passed. Linux coverage now includes Android assembly, bridge pairing fixtures and a separate installed VSIX script. Real Linux desktop, Tailscale, phone and signing tests remain open. Named and automatic session loaders now share version checks, a 32 MB bound and tool result matching. Complete the interruption test with a real side effect before marking step 2 done. Next investigate a trusted local MCP transport with explicit read grants.
 
-2026-12-17 - `bb1fa9c` passed dev including Ubuntu APK assembly. The next increment covers list rendering, recovery after a file write, local stdio MCP, read-worker limits, task dependencies, permission revocation during approval, local surveys and per-hunk edit decisions. Tests use local fixtures. Open work includes an interrupted process restart, named server pagination, isolated write workers, OS sandboxing, custom survey answers, VS Code hunk review and mobile formatting. Start with the recovery restart fixture in `tests/mobile_ssh.py` and the shared restore function in `src/sessions.rs`.
+2026-12-17 - `bb1fa9c` passed dev including Ubuntu APK assembly. The next increment covers list rendering, recovery after a file write, local stdio MCP, read-worker limits, task dependencies, permission revocation during approval, local surveys and per-hunk edit decisions. Tests use local fixtures. Open work includes isolated write workers, OS sandboxing, VS Code hunk review and mobile formatting. A follow-up passed ten consecutive optimized Linux terminal runs in a local container after moving survey input away from a window resize. The previous Ubuntu job timed out in the PTY test. The follow-up adds a Linux process restart test in `tests/restart_pty.py`, typed survey answers, and bounded paginated MCP discovery including prompts.
 
 ### Desktop and Android updates after 0.4.0
 

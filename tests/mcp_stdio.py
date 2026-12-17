@@ -18,11 +18,17 @@ def serve(mode):
             if mode == "disconnect":
                 return
             result = {"protocolVersion": req["params"]["protocolVersion"],
-                      "capabilities": {"tools": {}, "resources": {}}}
+                      "capabilities": {"tools": {}, "resources": {}, "prompts": {}}}
         elif method == "tools/list":
             if mode == "revoke":
                 pathlib.Path("mcp.json").write_text("{}")
             result = {"tools": [{"name": "echo", "annotations": {"readOnlyHint": mode != "write"}}]}
+            if "cursor" not in req["params"] or mode == "loop":
+                result = {"tools": [], "nextCursor": "page2"}
+            else:
+                assert req["params"]["cursor"] == "page2"
+        elif method == "prompts/list":
+            result = {"prompts": [{"name": "summary"}]}
         elif method == "resources/list":
             result = {"resources": [{"uri": "fixture://notes", "name": "notes"}]}
         elif method == "tools/call":
@@ -55,13 +61,14 @@ def verify(binary):
         assert run() == ["test"]
         assert run("test", "tools")["tools"][0]["name"] == "echo"
         assert run("test", "resources")["resources"][0]["name"] == "notes"
+        assert run("test", "prompts")["prompts"][0]["name"] == "summary"
         call = ["test", "call", "echo", '{"q":"hello"}']
         assert run(*call)["content"][0]["text"] == "hello"
         called = root / "called"
         called.unlink()
         configure(allow=False)
         assert "not granted" in run(*call, success=False)
-        for mode in ("disconnect", "write", "revoke"):
+        for mode in ("disconnect", "write", "loop", "revoke"):
             configure(mode)
             run(*call, success=False)
             assert not called.exists()

@@ -109,7 +109,7 @@ pub fn help() -> String {
         "  /edit-task ID TEXT     Rename a task",
         "  /depends ID PREREQ     Require another task first",
         "  /unlink-task ID PREREQ Remove a prerequisite",
-        "  /mcp [SERVER [tools|resources|call TOOL JSON]]",
+        "  /mcp [SERVER [tools|resources|prompts|call TOOL JSON]]",
         "  /spawn TASK            Start a background task",
         "  /spawn --steps N --tokens N TASK  Limit steps and output per step",
         "  /jobs                  List background tasks",

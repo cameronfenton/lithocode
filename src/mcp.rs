@@ -17,7 +17,7 @@ use std::{
 
 const VERSION: &str = "2025-11-25";
 const LIMIT: u64 = 1_048_576;
-const USAGE: &str = "litho mcp [SERVER [tools|resources|call TOOL JSON]]";
+const USAGE: &str = "litho mcp [SERVER [tools|resources|prompts|call TOOL JSON]]";
 #[derive(Deserialize, PartialEq)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Server {
@@ -110,22 +110,52 @@ fn session(
         init["capabilities"][capability].is_object(),
         "Server does not advertise {capability}"
     );
-    if method == "tools/call" {
-        let listed = exchange(&mut reader, &mut input, 2, "tools/list", json!({}))?;
+    let list = if method == "tools/call" {
+        "tools/list"
+    } else {
+        method
+    };
+    let mut cursor = json!({});
+    let mut items = Vec::new();
+    let mut total = 0usize;
+    for id in 2..=17 {
         ensure!(
-            listed["tools"].as_array().is_some_and(|tools| tools
-                .iter()
-                .any(|t| t["name"] == params["name"]
-                    && t["annotations"]["readOnlyHint"] == true
-                    && t["annotations"]["destructiveHint"] != true)),
-            "Tool is absent or lacks a read-only annotation"
+            config()?.get(name) == Some(server),
+            "MCP access changed during discovery"
         );
+        let mut page = exchange(&mut reader, &mut input, id, list, cursor)?;
+        total += serde_json::to_vec(&page)?.len();
+        ensure!(total <= LIMIT as usize, "MCP catalogue exceeds 1 MiB");
+        items.append(
+            page[capability]
+                .as_array_mut()
+                .context("Missing MCP list")?,
+        );
+        let Some(next) = page.get("nextCursor") else {
+            break;
+        };
+        ensure!(
+            id < 17 && next.is_string(),
+            "Invalid or excessive MCP pagination"
+        );
+        cursor = json!({"cursor":next});
     }
     ensure!(
         config()?.get(name) == Some(server),
-        "MCP access changed during initialization"
+        "MCP access changed during discovery"
     );
-    let response = exchange(&mut reader, &mut input, 3, method, params)?;
+    if method != "tools/call" {
+        return Ok(json!({(capability):items}));
+    }
+    let mut matches = items.iter().filter(|item| item["name"] == params["name"]);
+    let entry = matches.next().context("Unknown MCP tool")?;
+    ensure!(
+        matches.next().is_none()
+            && entry["annotations"]["readOnlyHint"] == true
+            && entry["annotations"]["destructiveHint"] != true,
+        "Tool is ambiguous or lacks a read-only annotation"
+    );
+    let response = exchange(&mut reader, &mut input, 18, method, params)?;
     ensure!(response["isError"] != true, "MCP tool reported a failure");
     Ok(response)
 }
@@ -155,6 +185,7 @@ pub fn run(args: &[String], cancel: &AtomicBool) -> Result<String> {
     let (method, params) = match &args[1..] {
         [] => ("tools/list", json!({})),
         [op] if op == "tools" => ("tools/list", json!({})),
+        [op] if op == "prompts" => ("prompts/list", json!({})),
         [op] if op == "resources" => ("resources/list", json!({})),
         [op, tool, raw] if op == "call" => {
             ensure!(
