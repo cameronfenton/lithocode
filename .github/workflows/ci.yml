@@ -34,3 +34,6 @@ jobs:
         run: |
           ./litho-install/bin/litho --version
           ./litho-install/bin/litho --help
+      - name: Exercise mobile SSH window changes in a Linux PTY
+        if: runner.os == 'Linux'
+        run: python3 tests/mobile_ssh.py "${{ runner.temp }}/litho-install/bin/litho"

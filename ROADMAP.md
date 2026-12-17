@@ -4,12 +4,18 @@
 
 Each milestone starts on `dev`, passes formatting, lint, tests and a release build, then goes to `main`. This is a living inventory. A row stays open until the listed workflows are tested. Hosted services require separate provider access and infrastructure.
 
+### In progress on dev
+
+- The terminal now supports slash completion, manual conversation summaries and read-only background workers. Cancellation tests cover stalled token counting and streaming. Connection and shell interruption still need separate checks.
+- Mobile SSH resize events redraw the prompt without clearing the transcript. Unit tests cover narrow widths, Unicode and rotation. Linux CI runs a PTY test with a local fixture server. Physical phone and SSH host combinations still need testing.
+- Windows and Linux CI run Rust and VS Code runner tests and install release binaries into a fresh directory. Packaged VSIX activation and hosted workflow results still need verification.
+
 ### Version 0.4.0
 
 - Desktop and VS Code share the Rust CLI. Local requests are the default. An explicit handoff supports installed Codex and Claude Code clients, provider login, account status and one-shot prompts. Access and billing come from the official clients. An installed CLI alone does not establish entitlement.
 - The VSIX supports a selection draft, local streaming, stop control, provider selection and terminal launch. Verified activation, command registration, selection, default-off cloud settings and a live local request. Paid cloud execution, enterprise policies, remote extension hosts and interactive approval flows need separate acceptance tests.
 - Project task lists, undo and redo in the prompt, substring recall, ephemeral chat, JSON error reporting and atomic final-answer output are available.
-- Next priorities are a repeatable installation test on clean Windows and Unix hosts, CI for the Rust and VSIX suites, signed desktop binaries, a provider diagnostic that redacts account details, tool isolation and an IDE diff view. Keep cloud configuration separate from repository defaults.
+- Next priorities are packaged VSIX tests on clean Windows and Unix hosts, signed desktop binaries, a provider diagnostic that redacts account details, tool isolation and an IDE diff view. Keep cloud configuration separate from repository defaults.
 
 ### Earlier desktop additions
 
