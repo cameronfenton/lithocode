@@ -22,6 +22,8 @@ Start with `git status -sb`, `git log -3 --oneline` and the latest Actions resul
 
 2026-12-17 - Desktop formatting and recovery, worker budgets, checklist dependencies, local surveys and hunk review are in source. The 0.4.1 VSIX is a local test package. The public release is still 0.4.0. Test the installed VSIX on Linux and verify the Claude handoff on an authorized machine. For the next code increment, start with isolated write workers, conflict detection and rollback fixtures. Keep local inference as the default.
 
+2026-12-17 - Added `/propose FILE TASK` and `/apply ID` for background edit proposals. Workers draft replacements as JSON, validate structure and size, then require human approval even in auto mode. Conflict detection refuses stale proposals. All tests pass including workspace, workers and hunk review. Next: isolated write workers with separate budgets, conflict resolution fixtures and rollback tests.
+
 ## Capabilities used during development
 
 Whenever a contributor uses a useful agent capability to build Lithocode, add it here or update its existing entry. Record the user workflow, current support and a reproducible acceptance check. Keep external development tools distinct from product features.
