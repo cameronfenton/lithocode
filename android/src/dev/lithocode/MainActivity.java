@@ -61,7 +61,7 @@ public final class MainActivity extends Activity {
     private void build() {
         LinearLayout root=column();root.setFitsSystemWindows(true);root.setBackgroundColor(BG);setContentView(root);
         LinearLayout header=row();pad(header,18,14,18,13);header.setBackgroundColor(PANEL);
-        TextView mark=label("â—†",22,ACCENT);header.addView(mark,lp(34,-2));
+        TextView mark=label("◆",22,ACCENT);header.addView(mark,lp(34,-2));
         LinearLayout title=column();TextView name=label("LITHOCODE",16,FG);name.setTypeface(Typeface.DEFAULT,Typeface.BOLD);title.addView(name);
         title.addView(label("PRIVATE MODEL CHAT",10,MUTED));header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         Button settings=new Button(this);settings.setText("SETUP");settings.setTextColor(ACCENT);settings.setTextSize(11);settings.setBackgroundTintList(android.content.res.ColorStateList.valueOf(BG));header.addView(settings,lp(82,42));settings.setOnClickListener(v->toggleSetup());root.addView(header);
@@ -76,11 +76,11 @@ public final class MainActivity extends Activity {
         addMessage("SYSTEM","Connect through your private network. Paste a prompt or attach an image to begin.",false);
 
         LinearLayout composer=column();composer.setBackgroundColor(PANEL);pad(composer,12,10,12,12);
-        LinearLayout attach=row();Button pick=smallButton("ï¼‹ IMAGE");attach.addView(pick,lp(102,38));pick.setOnClickListener(v->pickImage());
+        LinearLayout attach=row();Button pick=smallButton("＋ IMAGE");attach.addView(pick,lp(102,38));pick.setOnClickListener(v->pickImage());
         imageLabel=label("",12,ACCENT);pad(imageLabel,10,0,0,0);attach.addView(imageLabel,new LinearLayout.LayoutParams(0,-2,1));
         Button paste=smallButton("PASTE");attach.addView(paste,lp(78,38));paste.setOnClickListener(v->pasteClipboard());composer.addView(attach);
-        promptField=new EditText(this);promptField.setTextColor(FG);promptField.setHintTextColor(MUTED);promptField.setHint("Ask Lithocodeâ€¦");promptField.setTextSize(16);promptField.setGravity(Gravity.TOP|Gravity.START);promptField.setMinLines(3);promptField.setMaxLines(8);promptField.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);promptField.setBackgroundColor(BG);pad(promptField,12,12,12,12);LinearLayout.LayoutParams ep=lp(-1,-2);ep.topMargin=dp(8);composer.addView(promptField,ep);
-        LinearLayout actions=row();actions.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);TextView cancel=smallButton("CANCEL");cancel.setOnClickListener(v->cancelRequest());actions.addView(cancel,lp(90,42));sendButton=smallButton("SEND  â†‘");sendButton.setTextColor(BG);sendButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ACCENT));LinearLayout.LayoutParams sp=lp(112,44);sp.leftMargin=dp(8);actions.addView(sendButton,sp);sendButton.setOnClickListener(v->send());composer.addView(actions);root.addView(composer);
+        promptField=new EditText(this);promptField.setTextColor(FG);promptField.setHintTextColor(MUTED);promptField.setHint("Ask Lithocode…");promptField.setTextSize(16);promptField.setGravity(Gravity.TOP|Gravity.START);promptField.setMinLines(3);promptField.setMaxLines(8);promptField.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);promptField.setBackgroundColor(BG);pad(promptField,12,12,12,12);LinearLayout.LayoutParams ep=lp(-1,-2);ep.topMargin=dp(8);composer.addView(promptField,ep);
+        LinearLayout actions=row();actions.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);TextView cancel=smallButton("CANCEL");cancel.setOnClickListener(v->cancelRequest());actions.addView(cancel,lp(90,42));sendButton=smallButton("SEND  ↑");sendButton.setTextColor(BG);sendButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ACCENT));LinearLayout.LayoutParams sp=lp(112,44);sp.leftMargin=dp(8);actions.addView(sendButton,sp);sendButton.setOnClickListener(v->send());composer.addView(actions);root.addView(composer);
     }
 
     private EditText field(String hint,boolean secret){EditText e=new EditText(this);e.setTextColor(FG);e.setHintTextColor(MUTED);e.setHint(hint);e.setSingleLine(true);e.setTextSize(15);e.setBackgroundColor(BG);pad(e,12,0,12,0);e.setInputType(secret?InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);e.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){if(secret) tokenDirty=true; else if(urlField!=null) getSharedPreferences("connection",MODE_PRIVATE).edit().putString("url",s.toString().trim()).apply();}public void afterTextChanged(android.text.Editable x){}});return e;}
@@ -123,7 +123,7 @@ public final class MainActivity extends Activity {
         final int current=++generation;request=worker.submit(()->{try{String answer=Bridge.send(url,token,content,attached);runOnUiThread(()->{if(current!=generation)return;if(!isFinishing())addMessage("LITHOCODE",answer==null?"(empty response)":answer,false);setBusy(false);});}catch(Exception e){String message=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();runOnUiThread(()->{if(current!=generation)return;if(!isFinishing())addMessage("CONNECTION",message,false);setBusy(false);});}finally{if(attached!=null&&!attached.isRecycled())attached.recycle();}});
     }
     private void toggleSetupVisible(){View v=findSetup((android.view.ViewGroup)findViewById(android.R.id.content));if(v!=null)v.setVisibility(View.VISIBLE);}
-    private void setBusy(boolean b){busy=b;sendButton.setText(b?"WORKINGâ€¦":"SEND  â†‘");sendButton.setEnabled(!b);}
+    private void setBusy(boolean b){busy=b;sendButton.setText(b?"WORKING…":"SEND  ↑");sendButton.setEnabled(!b);}
     private void cancelRequest(){if(request!=null&&busy){generation++;request.cancel(true);Bridge.cancel();request=null;setBusy(false);addMessage("SYSTEM","Request cancelled locally.",false);}}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     @Override protected void onDestroy(){generation++;if(request!=null){request.cancel(true);Bridge.cancel();}worker.shutdownNow();super.onDestroy();}
