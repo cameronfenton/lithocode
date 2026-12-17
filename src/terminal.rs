@@ -97,7 +97,7 @@ impl MarkdownStream {
                     if in_code {
                         result.push_str("\x1b[0m`");
                     } else {
-                        result.push_str("`\\x1b[36m");
+                        result.push_str("`\x1b[36m");
                     }
                     in_code = !in_code;
                 } else {
