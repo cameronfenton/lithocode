@@ -1,39 +1,76 @@
-# CLI harness roadmap
+# Lithocode roadmap
+
+## Resume here
+
+Start **A** on `dev` with a fake Claude CLI and a synthetic key. Keep local inference as the default and cloud off. See [progress](PROGRESS.md) for evidence, including the local-only proposal work.
 
 ## Active development order
 
-Prioritize polish and reliability, then workflow parity with Codex and Claude Code, then release readiness. Lead with the desktop CLI and VS Code. Share Rust logic for sessions, permissions and tool execution where practical. Keep terminal and webview presentation specific to each client. The verification priorities below describe risk and do not reorder this queue.
+Follow the rows from top to bottom. P0–P2 record earlier test priorities without changing the order. **Not started** means the change is pending. **In source** means implementation exists but acceptance is open. **Verified** requires the listed checks in the target environment. **Released** requires a published artifact. The [v0.4.0 packages](https://github.com/cameronfenton/lithocode/releases/tag/v0.4.0) predate the current source.
 
-| Order | Deliverable | First acceptance check |
-|---|---|---|
-| 1 | Response formatting | Stream split Markdown, code fences and tables. Check narrow views, inert model output and unchanged machine output. |
-| 2 | Persistent sessions and recovery | Interrupt a tool turn, restart and recover the last consistent state without repeating a write. Load a legacy snapshot. |
-| 3 | MCP and plugins | Discover a trusted local read tool, revoke it and verify denial after reconnect. |
-| 4 | Parallel agents and task orchestration | Assign isolated edits with budgets, cancel one worker and review conflicting results. |
-| 5 | Permissions and sandboxing | Exercise denied paths, child processes and network isolation on Windows and Linux. |
-| 6 | Interactive clarification and surveys | Collect ordered answers, allow corrections and resume the waiting task once. |
-| 7 | Per-hunk review and approval | Accept one hunk, reject another and preserve unrelated edits when the file changes. |
+### v0.5.0
 
-Stabilize the current feature set for v0.5.0, then ship small, frequent releases. Check clean installs, packaged extension activation, upgrade compatibility, release notes and artifact hashes before publishing. The entire queue need not ship in v0.5.0.
+| Order | Status and current support | Remaining work | Acceptance check |
+|---|---|---|---|
+| A · Claude billing blocker | Not started. [Launcher](src/cloud.rs) inherits the key. | Remove `ANTHROPIC_API_KEY` from Claude children only. Add an explicit CLI flag and machine-scoped setting, both off. Show “Claude sign-in” or “API key” in doctor, panel and confirmation. Warn about a present key before opening Anthropic’s independent extension. | Fake Claude sees the key only on opt-in. Other providers are unchanged. Check all labels and the warning in VS Code. No key in output. |
+| Visibility 1 · Discovery | Not started. | Recheck repository, community files and both stores. Record stars, views, clones and release downloads. Propose a plain audience-focused description and 10–15 accurate topics. | Show exact metadata, Discussions choice and setting locations before changes. Capture traffic within 14 days and review monthly. Mark inaccessible metrics unknown. |
+| Visibility 1 · First visit | In source. Existing READMEs and setup commands. | Put purpose, benefits, install, requirements, tested servers and visual in one screen. Use natural search terms in title, intro and headings. Move development and mascot notes lower. Fix links and add descriptive alt text. | Reproduce a common setup through a real local reply. Check desktop and phone navigation, images and downloads. Claim only tested support. |
+| Visibility 1 · Community | Not started. | Add short contribution and security guides, bug and feature forms and PR template. Prepare social preview with upload directions. | Validate forms and links and inspect the 1280×640 preview. |
+| B · Labels | Not started. Claude uses plan mode and the review command opens a diff. | Say “Read-only” and direct edits elsewhere. Distinguish the official extension from the CLI terminal. Rename the diff command. | Request an edit in VS Code, identify both launch paths and navigate staged and unstaged diffs. |
+| C · Conversation | In source. Single-question sidebar and provider picker. | Preserve drafts and replies across switches. Remember provider on reload. Show questions and previous answers, add New Chat and label fresh turns or carry context. | Switch twice mid-draft, reload, ask a follow-up and reset. Check visible history and actual request context. |
+| C · Controls | In source. Selection draft, local stream and confirmation. | Stream Claude text and tools. Add reversible workspace confirmation preferences, append selection with path and lines, copy, clickable links and file paths. Pause auto-scroll on scroll-up. | Exercise a fake stream, selection, links, copy, scrolling and confirmation reset in isolated workspaces. Check narrow widths and keyboard-only use in light, dark and high contrast. |
+| D · Remote SSH | In source. Machine-scoped cloud setting and executable checks. | Direct SSH users to Remote settings in both guides and messages. Explain a workspace-local Claude rejection without relaxing the guard. | On SSH check cloud defaults and settings location. Refuse an in-folder executable with useful guidance. |
+| D · Compatibility | In source. Extension 0.4.1 and CLI 0.4.0. | Configure local address, check the protocol before sending prompts, display both versions and warn about incompatibility. | An unrelated service on 8080 gets no prompt. Test an alternate port and matching and incompatible versions. |
+| E · Recovery P0 | In source. Bounded loaders and [Linux restart test](tests/restart_pty.py). | Audit interrupted tool turns after writes, automatic and named recovery and legacy loads. Close only with evidence. | Interrupt after a write, restart and continue. Count exactly one write, retain a manual change and load a legacy snapshot. |
+| E · Installed VSIX | In source. Clean-profile smoke scripts. | Test packaged installs and upgrades on Windows, Linux and Remote SSH. Mark unavailable environments untested. | Verify activation, commands, selection, local reply, stop, cloud off and interactive approval on each host. |
+| Visibility 2 · Visuals | Not started. | Check other uses of Lithocode and report conflicts before site work. Replace screenshots and add a short demo GIF from a sample project. | Inspect every frame for private code, paths and account details. |
+| Visibility 2 · GitHub Pages | Not started. | Create home, install, VS Code, local setup, troubleshooting and fair comparison pages. Include unique titles, descriptions, canonicals, social tags, sitemap and SoftwareApplication data. | Check mobile layout, speed, metadata, sitemap and reciprocal site, repo and release links. Show Pages and homepage settings first. Document Search Console verification and submission. |
+| Visibility 2 · Listings and launch | In source. Extension manifest and icon. | Prepare Marketplace and Open VSX name, description, keywords, categories, icon, screenshots and changelog. Write benefits-led release notes and draft community-specific posts. | Preview listings, verify claims and community rules. Owner creates store accounts and approves publication. Keep posts as drafts. |
+| Release checks | In source. Build and checksum scripts. | Check clean installs, packaged activation, upgrades, compatibility, release notes and asset hashes. | Match tested packages to checksums before an approved tag and release. |
 
-### Resume on dev
+Use original material and reproducible performance tests. Avoid keyword stuffing, invented ratings, reviews, stars and mass posting. Indexing can take weeks and rankings are uncertain.
 
-Start with `git status -sb`, `git log -3 --oneline` and the latest Actions results for both branches. Update this checkpoint with each work increment, including tests, limitations and the next concrete task. Keep credentials and private transcripts out of progress notes.
+### Later
 
-2026-12-17 - Desktop formatting and recovery, worker budgets, checklist dependencies, local surveys and hunk review are in source. The 0.4.1 VSIX is a local test package. The public release is still 0.4.0. Test the installed VSIX on Linux and verify the Claude handoff on an authorized machine. For the next code increment, start with isolated write workers, conflict detection and rollback fixtures. Keep local inference as the default.
+Ask before starting this work. Share Rust logic for sessions, permissions and tools where practical. Keep each client's presentation native to its environment.
+
+| Order | Status and current support | Remaining work | Acceptance check |
+|---|---|---|---|
+| 1 · Permissions P0 | In source. Planning, per-action approval, explicit YOLO, local denials, audit log and single-file undo. | Isolate filesystem, network and child processes. Scope policies and add audit review, export and rollback. | On Windows and Unix test refusal, indirect paths, hostile config, interrupted writes, changed files, shell termination and network isolation. Deny before execution and leave no changes. |
+| 2 · Claude editing | Not started. | Confirm Anthropic’s terms, get a short design approved and use the official CLI and existing sign-in without copying credentials. Require diff approval in Lithocode. | On an authorized clean host test browser sign-in, account status, enterprise policy and accepted versus rejected edits. |
+| 3 · Worker isolation P1 | In source. [Read workers](src/workers.rs) share one model with limits, progress and cancellation. | After sandboxing, schedule research and isolated worktree writers. Add ownership, delegation, model budgets, provenance, steering, handoff and merge review. | Assign parallel edits, cancel one job, reject stale proposals, resolve conflicts and test rollback. Measure conflict rate and time to verified completion. |
+| 4 · MCP and plugins P1 | In source. [Local stdio](src/mcp.rs), paginated tools, prompts and resources, explicit read grants and limits. | Add interactive grants, typed discovery, remote transport, OAuth, registry, hooks, manifests, custom agents and signed plugin updates. | Discover and call an installed trusted read tool, paginate prompts, revoke and deny after reconnect. Test hostile output and disconnection before model-selected calls. |
+| 5a · Mobile | In source. Shared Rust core, direct Android and bridge access, Keystore migration and iOS type checks. | Finish [native iOS work](mobile/README.md), QR pairing, streaming, synchronized history and process-death recovery. Keep remote writes disabled. | On physical devices test upgrades, migration, token clearing, Tailscale, text and vision, keyboard insets, URI grants, rotation, cancellation, draft restoration and reconnect. |
+| 5b · Android profiles | Not started. | Save multiple servers, tokens and modes. | Create and switch profiles, restart and verify persistence and encryption. |
+| 5c · Bridge | In source. Scoped reads, policy invalidation, up to eight bounded results and failure labels. | Add host action approvals and expandable linked output across clients. | Revoke during generation, check session invalidation and long results on a phone. Verify relative paths with a live Windows and Linux model and no host metadata without tools. |
+| 5d · Voice | Not started. | Compare local and hosted speech transcription for CLI, VS Code, Android, iOS, bridge and automation. | Measure accuracy and latency per platform. Offline sends no audio. Require confirmation before submission. |
+| 5e · Sketch | Not started. | Submit whiteboard sketches with desktop and mobile prompts and confirm interpretation. | On devices require a clarification survey and explicit approval before any tool call or edit. |
+| 5f · Artifacts | Not started. | Support image generation prompts and serve generated files, links and media. | Open and verify references from CLI, VS Code, Android and iOS. |
+| 6 · Sessions P0 | In source. Snapshot copies, summaries, trimming and cancellation. | Add interactive picker, persistent trees, migration and compact context handling. | Replay each context limit without orphaned tool results. Recover and steer without repeating completed actions. |
+| 7 · Runtime P0 | In source. Cancellation fixtures, JSON errors and editor RPC. | Stream shell output, persist terminals and PTYs, clean process trees, reject overlap and bound retries and cancellation at connection, streaming and execution. Version events, errors and exit codes. | Stall the server and tools, check immediate cancellation and replay previous editor transcripts. |
+| 8 · SSH terminal P0 | In source. Resize redraw and Linux PTY coverage. | Fix missing colors, misplaced options, broken scrolling and clipped multiline input. | On real SSH hosts and phones vary terminal, width, rotation and disconnect. Check colors, bottom options, scrolling, multiline input, keyboard, paste, resize, Unicode, recovery, calibration and approval previews. |
+| 9 · Tasks and clarification | In source. [Editable checklists and dependency guards](src/tasks.rs), [local surveys](src/survey.rs) with typed or selected answers and draft review. | Add editable plans, dependency graph view, scheduled routines, background jobs, task monitor and waiting-task continuation. | Correct ordered answers, enforce blocked dependencies and resume interrupted work exactly once. |
+| 10 · Change control P1 | In source. [CLI hunk decisions](tests/workspace.rs) for bounded replacements, Git status, staged review and rewind. | Add editor hunk decisions, annotated inline PR review, issue context, large-diff paging, patch sets, checkpoints, branch isolation, transactional conflict recovery and CI checks. | Accept one hunk, reject another, change a file externally and roll back preserving unrelated edits. |
+| 11 · Context P1 | In source. Explicit instructions, user Markdown skills and plan mode. | Add fuzzy picker, maps, LSP symbols and diagnostics, nested rules, trusted skill discovery, trust prompts, preferences, memory inspection, imports, scoped overrides, named profiles and custom commands. | On a hostile checkout inspect precedence, reject escapes and verify plan-only execution. |
+| 12 · Composer | In source. Paste, clipboard, stash, history, optional drafts and attachments. | Add external editor, selection, Vim bindings, prompt queue, drag and drop and inline previews. | Recover drafts after a crash. Test graphical clipboard, repeated screenshots and drops across Windows Terminal, WSL, SSH, Wayland and macOS. |
+| 13 · Transcript | In source. Desktop styling and retained-history pager. | Add durable scrollback, collapsible tools, richer Markdown, themes, accessibility, keymaps and notifications. | Across CLI, VS Code, Android and iOS test narrow split streams, fences, lists, inline text, malformed tables, literal HTML, long replies, tools, artifact links and structured output. Keep model output inert and machine formats unchanged. |
+| 14 · Providers P2 | In source. Local endpoint and explicit CLI handoffs. | Add model catalog and selection, profiles, adapters, authentication, routing, fallback, reasoning controls, context meters, caching and cost reports. | Confirm offline defaults send nothing externally, including on fallback. |
+| 15 · Connected workflows P2 | In source. Optional bridge and editor integration. | Add opt-in search, retrieval, browsing, browser automation, remote and shared sessions, web and mobile handoff and team policy. | Require explicit trust before workspace transmission and verify offline denial. |
+| 16 · Automation P2 | In source. JSONL events, step ceilings and atomic final output. | Add streamed input, schema-constrained answers, budgets, reproducible retries, replay, SDK examples, IDE adapters, CI bots, notifications and explicit remote handoff. | Reconnect and replay events. Verify stable errors, redaction and schema validity. |
+| 17 · Distribution P2 | In source. Installers, doctor, timing and calibration. | Add shell completion, telemetry controls, signed desktop builds and updates, rollback, dependency notices, SBOM, platform matrix and reproducible benchmark corpus. | Clean install, diagnose and roll back on each OS. Publish reproducible builds. Separate deterministic tests from model correctness, tool latency, memory, long-context and cold-start measurements. |
 
 ## Capabilities used during development
 
-Whenever a contributor uses a useful agent capability to build Lithocode, add it here or update its existing entry. Record the user workflow, current support and a reproducible acceptance check. Keep external development tools distinct from product features.
+This reference distinguishes development tools from product features. Use the order above for planning.
 
 | Capability | Current support | Next acceptance check |
 |---|---|---|
 | Reusable skills and project instructions | Explicit Markdown skills and instruction files | Select a trusted repository skill with supporting files. Reject path escapes and show which instructions applied. |
-| MCP and plugin discovery | Source CLI lists trusted local stdio servers, tools and resources and calls explicitly granted read tools. Offline fixtures cover disconnects and revocation. | Verify prompt discovery and pagination against an installed server. Add interactive grants. Test a real server before allowing model-selected calls. |
-| Parallel agents and model selection | External lower-cost agents own separate CLI and editor changes. The lead reviews integration and handles permissions. Built-in read workers share one local model with independent step and output limits. | Test separate model budgets, isolated worktrees and conflicting edits. |
-| Priority surveys and handoff | External development surveys feed the ordered queue and dev checkpoint above. Source CLI supports editable project tasks, dependency checks and local multiple-choice surveys with a review draft. | Resume from the checkpoint in a fresh session and verify the first unfinished item and its tests. |
+| MCP and plugin discovery | Source CLI lists trusted local stdio servers, tools, prompts and resources and calls explicitly granted read tools. Offline fixtures cover disconnects and revocation. | Verify prompt discovery and pagination against an installed server. Add interactive grants. Test a real server before allowing model-selected calls. |
+| Parallel agents and model selection | External agents inventory the source and report blockers to the lead. Contributors can isolate changes in Git worktrees. Built-in read workers share one local model with independent step and output limits. | Compare the inventory with source and verify that an isolated docs push excludes local code. Test separate model budgets and conflicting edits in worker isolation. |
+| Priority surveys and handoff | External development surveys feed the ordered queue and dev checkpoint above. Source CLI supports editable project tasks, dependency checks and typed or multiple-choice local surveys with a review draft. | Resume from the checkpoint in a fresh session and verify the first unfinished item and its tests. |
 | Scheduled jobs and CI repair | GitHub workflow checks the repository. The Windows repair task is external to the CLI. | Diagnose a failed run, test an isolated fix, check the resulting commit on GitHub and report recovery without repeated pushes. |
-| Browser and desktop automation | External browser checks and an isolated VSIX smoke test | Inspect an approved page at phone and desktop widths, record rendering problems and repeat after repair. |
+| Browser and desktop automation | External Playwright checks at phone and desktop widths and an isolated VSIX smoke test | Inspect an approved page at phone and desktop widths, record rendering problems and repeat after repair. |
 | Web research and connected services | Explicit CLI handoff and a source VS Code command opening the official Claude Code UI. External development checks use provider documentation and the installed extension manifest. | Retrieve approved documentation with source links. Verify offline mode and show when any workspace data leaves the device. |
 | GitHub release and documentation checks | Automated checks for rendered READMEs, parent-directory links, icons, downloads, tags and checksums | Detect a broken anchor or stale release link in a fixture and identify the exact branch and commit. |
 | Session continuity and steering | Summaries, optional drafts, cancellation and read-only side questions | Recover an interrupted tool turn and accept new instructions without replaying completed edits. |
@@ -41,102 +78,4 @@ Whenever a contributor uses a useful agent capability to build Lithocode, add it
 | Cross-platform packaging | Windows and Linux build scripts, local Alpine Linux container checks and isolated VS Code test profiles | Exercise Linux signing with a temporary key and installed VSIX activation on a clean desktop. |
 | Local diagnostics | Source builds include an offline `litho --doctor` report. | Synthetic invalid settings test redaction. Verify clean installs on each OS. |
 
-## Delivery tracker
-
-Each milestone starts on `dev`, passes formatting, lint, tests and a release build, then goes to `main`. This is a living inventory. A row stays open until the listed workflows are tested. Hosted services require separate provider access and infrastructure.
-
-2026-12-17 - Formatting commit `36c702f` passed on both branches. The 0.4.1 VSIX adds a subscription handoff to Anthropic's extension. Twelve editor tests cover the desktop workflows including confirmation, missing extension and disabled cloud access. Verify browser sign-in on a clean host with an eligible account. No live subscription prompt was sent. Resume the desktop priorities above after this handoff.
-
-2026-12-17 - Added a shared original 20 by 14 red panda to the interactive terminal, VS Code and Android. Windows unsigned APK assembly passed. Linux coverage now includes Android assembly, bridge pairing fixtures and a separate installed VSIX script. Real Linux desktop, Tailscale, phone and signing tests remain open. Named and automatic session loaders now share version checks, a 32 MB bound and tool result matching. Complete the interruption test with a real side effect before marking step 2 done. Next investigate a trusted local MCP transport with explicit read grants.
-
-2026-12-17 - `bb1fa9c` passed dev including Ubuntu APK assembly. The next increment covers list rendering, recovery after a file write, local stdio MCP, read-worker limits, task dependencies, permission revocation during approval, local surveys and per-hunk edit decisions. Tests use local fixtures. Open work includes isolated write workers, OS sandboxing, VS Code hunk review and mobile formatting. A follow-up passed ten consecutive optimized Linux terminal runs in a local container after moving survey input away from a window resize. The previous Ubuntu job timed out in the PTY test. The follow-up adds a Linux process restart test in `tests/restart_pty.py`, typed survey answers, and bounded paginated MCP discovery including prompts.
-
-### Desktop and Android updates after 0.4.0
-
-- The terminal supports slash completion, automatic and manual summaries, optional text draft recovery and read-only workers with phase and step counts. Tests cover stalled token counting, streaming and shell cancellation. The editor cancellation suite also covers startup health checks. Exercise disconnections on real SSH hosts.
-- Mobile SSH resize events redraw the prompt without clearing the transcript. Unit tests cover narrow widths, Unicode and rotation. Linux CI runs a PTY test with a local fixture server. Physical phone and SSH host combinations still need testing.
-- Windows and Linux CI run Rust and VS Code runner tests and install release binaries into a fresh directory. The packaged VSIX passed activation, command registration and selection checks in a clean Windows profile with cloud access off.
-
-- The VS Code active file review command compares staged and unstaged edits. Provider diagnostics suppress account output. Test actual review navigation in the editor and provider checks with authenticated clients.
-- Android migrates legacy tokens to Keystore encryption. The unsigned build checks compilation, packaging and alignment without signing credentials. Failed and cancelled requests restore text into an empty composer. Verify upgrade, token clearing and reconnection on a physical device.
-
-- Ctrl+R supports fuzzy recall. The /history pager wraps the current conversation for narrow screens and toggles tool results. Long-term scrollback beyond retained context remains open.
-
-- The Android client uses a Rust library for routing, direct and bridge messages, bounded history and response parsing. Native Android code handles UI, TLS, image capture and Keystore. ARM64 iOS device and simulator type checks cover the shared core. The [iOS feasibility notes](mobile/README.md) track the remaining native work.
-
-### Version 0.4.0
-
-- Desktop and VS Code share the Rust CLI. Local requests are the default. An explicit handoff supports installed Codex and Claude Code clients, provider login, account status and one-shot prompts. Access and billing come from the official clients. An installed CLI alone does not establish entitlement.
-- The VSIX supports a selection draft, local streaming, stop control, provider selection and terminal launch. Verified activation, command registration, selection, default-off cloud settings and a live local request. Paid cloud execution, enterprise policies, remote extension hosts and interactive approval flows need separate acceptance tests.
-- Project task lists, undo and redo in the prompt, substring recall, ephemeral chat, JSON error reporting and atomic final-answer output are available.
-- Next priorities are packaged VSIX tests on clean Windows and Unix hosts, signed desktop binaries, tool isolation and per-hunk review. Keep cloud configuration separate from repository defaults.
-
-### Earlier desktop additions
-
-Explicit project guidance, user Markdown skills, read-only side questions, clipboard copy and conversation rewind are implemented on the desktop. Remaining work includes nested instruction precedence, skill discovery in trusted repositories, executable hooks, remote MCP and persistent session trees.
-
-### Version 0.3.0
-
-- Delivered the signed Android client, Tailscale direct access, optional authenticated bridge, named session snapshots, transcript search, Markdown exports, turn trimming, typed file mentions and read-only Git reviews.
-- Verified release signing, Android manifest, desktop-to-tailnet vision requests, local bridge authentication, text and vision. Physical Android testing is pending. Test keyboard insets, image URI permissions, reconnection, cancellation and upgrades on real devices.
-- Next mobile milestones include device verification of Keystore migration, QR pairing, streaming responses, synchronized history and recovery after process death. Remote writes remain disabled.
-- Named snapshots provide branching by copy. Add an interactive tree, automatic summaries and recovery of interrupted turns. Git review still needs inline comments, per-hunk actions and large-diff pagination.
-
-### Input and interaction
-
-| Workflow | Shipped | Remaining acceptance checks |
-|---|---|---|
-| Screenshots | Clipboard bitmap input, image files, repeated CLI attachments and visual model requests | Graphical clipboard matrix across Windows Terminal, WSL, SSH, Wayland and macOS. Test terminal-specific drag and drop and inline previews. |
-| Long prompts | Bracketed paste and clipboard text, compact labels, one-key removal, editable draft, stash, history, newline, cursor movement | External editor, selection, Vim bindings, queue prompts during generation and recover drafts after crashes. |
-| Transcript | Streamed text and tool events with basic desktop formatting | Scrollback, collapsible tools, richer Markdown, accessibility, themes, configurable keymap, notifications, voice and speech input. |
-| Automation | JSON results, JSONL events, step ceilings, editor RPC | Strict output schemas, stream input, cancellation deadlines, reproducible retries, budgets, event replay and stable error codes. |
-| Voice prompts | Not started. Target is voice input and speech-to-text transcription in every flow: desktop CLI, VS Code extension, Android and iOS clients, bridge and automation entry points. Feasibility of on-device versus hosted transcription is still open. | Measure transcription accuracy and latency per platform. Verify offline mode sends no audio off-device and that voice output never auto-submits without confirmation. |
-| Sketch to prompt | Not started. Whiteboard-style sketch canvas in the mobile and desktop clients: the user draws what they want, submits the sketch with a prompt, and the agent interprets it. Before acting, the agent must survey the user about the sketch, confirm its interpretation and only then proceed. | Test sketch capture, submission and interpretation on real devices. Verify the agent always asks clarifying questions and waits for explicit approval before any edit or tool call. |
-| Response formatting | Source CLI styles headings, code and pipe rows. Source VS Code renders basic Markdown and tables on completion. Mobile parity remains open. | Verify formatting parity across all four surfaces. Test Markdown, code blocks, tables, lists and inline elements on each platform. |
-| Artifact serving | Not started. Target is better support for image generation prompts and other artifacts (files, links, media). Generated outputs should be easily linked, served or accessed from any client. | Test artifact creation, linking and serving across CLI, VS Code, Android and iOS. Verify generated images, files and links are accessible and properly referenced. |
-| Bridge workspace context | Read-enabled source builds give the model the working directory and project name when tools are available. Tool-free requests omit host metadata. | Verify relative paths with a live model on Windows and Linux. |
-| Tool call formatting and serving | Source bridge returns up to eight bounded read results. Shared mobile code labels failures and truncated output. | Test long results on a phone and add expandable output with links in each client. |
-| Bridge permission controls | Host policy narrows read tools and file subtrees between turns. Policy changes invalidate saved sessions. | Test live revocation during generation and add host-side per-action approvals. |
-| Android connection profiles | Not started. Target is for the Android app to save multiple connection profiles (different servers, tokens, modes) and switch between them easily. | Test profile creation, switching and persistence. Verify tokens are encrypted and profiles survive app restarts. |
-| Formatting robustness tests | Rust and Node fixtures cover split fences and streaming. Editor tests cover malformed tables, literal HTML and long replies. | Build test suites covering Markdown, code blocks, tables, tool call display, artifact links and structured output on each platform. Verify consistent rendering and no regressions. |
-
-### Permissions
-
-Shipped read-only planning, interactive per-action approval, explicit YOLO execution and local audit logging. Source builds support user-local tool and path denials. OS-level sandboxing remains open. Test rollback, network isolation and untrusted project configuration before unattended use.
-
-### Cross-harness backlog
-
-| Track | Scope and exit criteria |
-|---|---|
-| Tasks | Interactive clarification, editable plans, checklists, dependency graphs, scheduled routines, background processes and a task monitor. Resume interrupted work without repeating completed actions. |
-| Project context | File picker, repository maps, LSP symbols and diagnostics, nested instructions, user preferences, memory inspection, imports and scoped overrides. Demonstrate trust boundaries on a hostile checkout. |
-| Change control | Per-hunk acceptance, annotated review, checkpoints, rewind, branch isolation, pull request review, issue context, conflict recovery and CI checks. Preserve edits made outside the agent. |
-| Extensibility | Local and remote MCP transports, tools, prompts, resources, OAuth, registry, skills, hooks, custom agents and signed plugin updates. Test revocation and disconnected servers. |
-| Agent orchestration | Parallel read workers, worktree writers, delegation, handoffs, task steering and budgets. Show provenance and resolve conflicting edits before merge. |
-| Runtime | Shell streaming, persistent terminals, background jobs, PTYs, process-tree cleanup, filesystem and network isolation, permission policies and audit export. Verify denial before execution. |
-| Providers | Model catalog, profiles, authentication, routing, fallback, reasoning controls, context meters, caching, cost reports, local and hosted providers. Preserve offline-by-default behavior. |
-| Connected workflows | Optional browsing, retrieval, browser automation, remote sessions, web and mobile handoff, IDE integrations, SDKs, CI bots, shared sessions and team policy. Verify explicit consent before transmission. |
-| Distribution | Installers, shell completion, diagnostics, telemetry controls, signed releases, updates, rollback, SBOM, cross-platform packaging, benchmark corpus and compatibility matrix. Exercise clean installs on each OS. |
-
-Reference workflows come from [Codex CLI](https://developers.openai.com/codex/cli/features/), [Claude Code interactive mode](https://code.claude.com/docs/en/interactive-mode), [Claude Code extensions](https://code.claude.com/docs/en/features-overview) and [OpenCode TUI](https://opencode.ai/docs/cli/tui/). Product-specific hosted services and proprietary assets are outside the local executable.
-
-
-## Verification plan
-
-The initial Rust release targets local inference. The comparison covers the [Codex CLI](https://developers.openai.com/codex/cli/features/) and [Claude Code extension model](https://code.claude.com/docs/en/features-overview). Recheck each reference when implementing a milestone. These are capability targets, with independent implementation and tests.
-
-| Priority | Current boundary | Deliverable and release check |
-|---|---|---|
-| P0 | Local read, search, edit, create, shell and single-file undo | Test approval refusal, indirect paths, interrupted writes, changed files and shell termination on Windows and Unix. Add isolated command execution, network policy, scoped permissions and reviewable audit records. Verify denied operations leave no changes. |
-| P0 | Single conversation with token counting and turn eviction | Restore interrupted turns safely, migrate saved conversations, add an interactive session picker and compact summaries. Replay fixtures at each context limit without orphaned tool results. |
-| P0 | Blocking model transport and editor requests | Make cancellation immediate during connection, streaming and tool execution. Reject overlapping turns. Add versioned event schemas, exit codes, retry limits and machine-readable errors. Test with a stalled server. |
-| P0 | Interactive terminal and JSON-RPC bridge | Exercise keyboard navigation, paste, resize, Unicode, session recovery, calibration and approval previews in real PTYs. Check compatibility against previous editor transcripts. |
-| P1 | Basic file tools and diffs | Add patch sets, transactional review, checkpoints, Git status, worktree isolation and review of staged changes. Prove rollback preserves unrelated user edits. |
-| P1 | Simple config and system instructions | Add hierarchical project instructions, trust prompts, named profiles, plan-only execution, custom commands and reusable skills. Test precedence and malicious repository fixtures. |
-| P1 | Fixed built-in tools | Add permissioned MCP clients, hooks, plugin manifests, typed tool discovery and resource limits. Test hostile output and disconnected servers. |
-| P1 | One local agent | Schedule read-only research workers and isolated write workers with budgets, cancellation, ownership and merge review. Measure conflict rate and time to verified completion. |
-| P2 | Text and image input on a single model endpoint | Add fuzzy file selection, model selection, provider adapters, opt-in search and network controls. Verify offline mode sends no external requests. |
-| P2 | One-shot JSON and stdio | Extend JSONL for CI with schema-constrained final answers, SDK examples, IDE adapters, background jobs, notifications and explicit remote handoff. Test reconnect and secret redaction. |
-| P2 | Local timing and calibration | Add task suites measuring correctness, tool latency, memory, long-context performance and cold start. Publish reproducible platform builds, dependency notices, SBOM and signed updates. |
-
-Keep model-dependent benchmarks separate from deterministic tests. Require an explicit trust decision before enabling integrations that can send workspace data off-device.
+Reference workflows come from [Codex CLI](https://developers.openai.com/codex/cli/features/), [Claude Code interactive mode](https://code.claude.com/docs/en/interactive-mode), [Claude Code extensions](https://code.claude.com/docs/en/features-overview) and [OpenCode TUI](https://opencode.ai/docs/cli/tui/). Product-specific hosted services and proprietary assets are outside the local executable. Recheck references before implementation.

@@ -1,0 +1,51 @@
+# Lithocode progress
+
+## 2026-12-17 · Roadmap and baseline
+
+Consolidated the [ordered work and acceptance checks](ROADMAP.md) and separated this history. After fetch, `git log origin/main..origin/dev` was empty. Both branches pointed to `80ea2b6`. Push runs [dev](https://github.com/cameronfenton/lithocode/actions/runs/50083426606) and [main](https://github.com/cameronfenton/lithocode/actions/runs/50093652859) passed after a previous dev failure. [Scheduled checks](https://github.com/cameronfenton/lithocode/actions/runs/50103441066) passed too.
+
+Inspected the launcher, manifests, extension, loaders, restart test, surveys, dependencies, workers, MCP and hunk tests. Verified the latest release is v0.4.0. Rust formatting, Clippy, locked tests, release build, 14 editor tests and the offline MCP fixture passed on Windows in a clean worktree. No live provider, installed editor or device tests in this review. Four pre-existing local commits through `296d870` and an unstaged worker test were excluded. Next is A, the Claude billing guard.
+
+## Earlier notes
+
+These historical reports retain their original context. The roadmap supersedes their next steps. The proposal entry describes local work only.
+
+2026-12-17 - Desktop formatting and recovery, worker budgets, checklist dependencies, local surveys and hunk review are in source. The 0.4.1 VSIX is a local test package. The public release is still 0.4.0. Test the installed VSIX on Linux and verify the Claude handoff on an authorized machine. For the next code increment, start with isolated write workers, conflict detection and rollback fixtures. Keep local inference as the default.
+
+2026-12-17 - Added `/propose FILE TASK` and `/apply ID` for background edit proposals. Workers draft replacements as JSON, validate structure and size, then require human approval even in auto mode. Conflict detection refuses stale proposals. All tests pass including workspace, workers and hunk review. Next: isolated write workers with separate budgets, conflict resolution fixtures and rollback tests.
+
+2026-12-17 - Formatting commit `36c702f` passed on both branches. The 0.4.1 VSIX adds a subscription handoff to Anthropic's extension. Twelve editor tests cover the desktop workflows including confirmation, missing extension and disabled cloud access. Verify browser sign-in on a clean host with an eligible account. No live subscription prompt was sent. Resume the desktop priorities above after this handoff.
+
+2026-12-17 - Added a shared original 20 by 14 red panda to the interactive terminal, VS Code and Android. Windows unsigned APK assembly passed. Linux coverage now includes Android assembly, bridge pairing fixtures and a separate installed VSIX script. Real Linux desktop, Tailscale, phone and signing tests remain open. Named and automatic session loaders now share version checks, a 32 MB bound and tool result matching. Complete the interruption test with a real side effect before marking step 2 done. Next investigate a trusted local MCP transport with explicit read grants.
+
+2026-12-17 - `bb1fa9c` passed dev including Ubuntu APK assembly. The next increment covers list rendering, recovery after a file write, local stdio MCP, read-worker limits, task dependencies, permission revocation during approval, local surveys and per-hunk edit decisions. Tests use local fixtures. Open work includes isolated write workers, OS sandboxing, VS Code hunk review and mobile formatting. A follow-up passed ten consecutive optimized Linux terminal runs in a local container after moving survey input away from a window resize. The previous Ubuntu job timed out in the PTY test. The follow-up adds a Linux process restart test in `tests/restart_pty.py`, typed survey answers, and bounded paginated MCP discovery including prompts.
+
+### Desktop and Android updates after 0.4.0
+
+- The terminal supports slash completion, automatic and manual summaries, optional text draft recovery and read-only workers with phase and step counts. Tests cover stalled token counting, streaming and shell cancellation. The editor cancellation suite also covers startup health checks. Exercise disconnections on real SSH hosts.
+- Mobile SSH resize events redraw the prompt without clearing the transcript. Unit tests cover narrow widths, Unicode and rotation. Linux CI runs a PTY test with a local fixture server. Physical phone and SSH host combinations still need testing.
+- Windows and Linux CI run Rust and VS Code runner tests and install release binaries into a fresh directory. The packaged VSIX passed activation, command registration and selection checks in a clean Windows profile with cloud access off.
+
+- The VS Code active file review command compares staged and unstaged edits. Provider diagnostics suppress account output. Test actual review navigation in the editor and provider checks with authenticated clients.
+- Android migrates legacy tokens to Keystore encryption. The unsigned build checks compilation, packaging and alignment without signing credentials. Failed and cancelled requests restore text into an empty composer. Verify upgrade, token clearing and reconnection on a physical device.
+
+- Ctrl+R supports fuzzy recall. The /history pager wraps the current conversation for narrow screens and toggles tool results. Long-term scrollback beyond retained context remains open.
+
+- The Android client uses a Rust library for routing, direct and bridge messages, bounded history and response parsing. Native Android code handles UI, TLS, image capture and Keystore. ARM64 iOS device and simulator type checks cover the shared core. The [iOS feasibility notes](mobile/README.md) track the remaining native work.
+
+### Version 0.4.0
+
+- Desktop and VS Code share the Rust CLI. Local requests are the default. An explicit handoff supports installed Codex and Claude Code clients, provider login, account status and one-shot prompts. Access and billing come from the official clients. An installed CLI alone does not establish entitlement.
+- The VSIX supports a selection draft, local streaming, stop control, provider selection and terminal launch. Verified activation, command registration, selection, default-off cloud settings and a live local request. Paid cloud execution, enterprise policies, remote extension hosts and interactive approval flows need separate acceptance tests.
+- Project task lists, undo and redo in the prompt, substring recall, ephemeral chat, JSON error reporting and atomic final-answer output are available.
+
+### Earlier desktop additions
+
+Explicit project guidance, user Markdown skills, read-only side questions, clipboard copy and conversation rewind are implemented on the desktop. Remaining work includes nested instruction precedence, skill discovery in trusted repositories, executable hooks, remote MCP and persistent session trees.
+
+### Version 0.3.0
+
+- Delivered the signed Android client, Tailscale direct access, optional authenticated bridge, named session snapshots, transcript search, Markdown exports, turn trimming, typed file mentions and read-only Git reviews.
+- Verified release signing, Android manifest, desktop-to-tailnet vision requests, local bridge authentication, text and vision. Physical Android testing is pending. Test keyboard insets, image URI permissions, reconnection, cancellation and upgrades on real devices.
+- Next mobile milestones include device verification of Keystore migration, QR pairing, streaming responses, synchronized history and recovery after process death. Remote writes remain disabled.
+- Named snapshots provide branching by copy. Add an interactive tree, automatic summaries and recovery of interrupted turns. Git review still needs inline comments, per-hunk actions and large-diff pagination.
