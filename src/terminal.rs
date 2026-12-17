@@ -349,7 +349,7 @@ pub fn chat_with_persistence(
         loop {
             execute!(out, cursor::Show)?;
             let (prefix, width) = prompt_layout(
-                terminal::size()?.0,
+                cols,
                 agent.workspace.access == "auto",
                 agent.planning,
             );
