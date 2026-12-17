@@ -91,6 +91,14 @@ impl MarkdownStream {
             return format!("\x1b[1m{text}\x1b[0m");
         }
         if trimmed.starts_with('|') && trimmed[1..].contains('|') {
+            // Divider rows like |---|---| render dim; content rows stay cyan.
+            let cells = trimmed
+                .trim_matches('|')
+                .split('|')
+                .all(|c| c.trim().chars().all(|x| x == '-' || x == ':'));
+            if cells {
+                return format!("\x1b[90m{}\x1b[0m", line);
+            }
             return format!("\x1b[36m{}\x1b[0m", line);
         }
         // Inline emphasis and code: scan for `code`, **bold** and *italic* anywhere in the line.
