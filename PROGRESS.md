@@ -1,5 +1,9 @@
 # Lithocode progress
 
+## 2026-12-17 · Visibility 1 · README badges
+
+[First-visit update](https://github.com/cameronfenton/lithocode/actions/runs/50140409980) rendered on GitHub at 390 and 1420 pixels. Added linked build, release, license and Rust edition SVGs to the root README. Checked SVG responses, accessible names and link targets. The build and release badges use Shields.io and may briefly lag GitHub. Next is B after both branches pass.
+
 ## 2026-12-17 · Visibility 1 · First visit and baseline
 
 Billing commit `082ab3d` passed on [dev](https://github.com/cameronfenton/lithocode/actions/runs/50135368625) and [main](https://github.com/cameronfenton/lithocode/actions/runs/50136605854). The installed Windows terminal passed both modes and refused explicit API billing without a key. Replacing a same-version VSIX with `--force` updated the installed code.

@@ -2,6 +2,7 @@
 from pathlib import Path
 import re
 import struct
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -32,10 +33,28 @@ def check_guide(name):
             require(fragment in anchors, f"{name}: broken section {link}")
 
 
+def check_badges():
+    header = (ROOT / "README.md").read_text(encoding="utf-8").split("## Quickstart")[0]
+    package = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["package"]
+    badges = {target: (label, url) for label, url, target in re.findall(
+        r"\[!\[([^\]]+)\]\((https://img\.shields\.io/[^)]+)\)\]\(([^)]+)\)", header
+    )}
+    repo = package["repository"]
+    checks = {
+        repo + "/actions/workflows/ci.yml?query=branch%3Amain": "/ci.yml?branch=main",
+        repo + "/releases/latest": "/github/v/release/" + repo.split("github.com/")[1],
+        "LICENSE": package["license"].replace("-", "--"),
+        "Cargo.toml": "Rust-" + package["edition"],
+    }
+    for target, expected in checks.items():
+        require(target in badges and expected in badges[target][1], f"Missing or stale badge for {target}")
+
+
 if __name__ == "__main__":
     for doc in ("README.md", "vscode/README.md", "CONTRIBUTING.md", "SECURITY.md", "ROADMAP.md", "PROGRESS.md"):
         check_guide(doc)
     preview = (ROOT / "docs/assets/social-preview.png").read_bytes()
     require(preview.startswith(b"\x89PNG\r\n\x1a\n") and len(preview) < 1_000_000, "Invalid preview PNG")
     require(struct.unpack(">II", preview[16:24]) == (1280, 640), "Expected a 1280 x 640 preview")
-    print("Guide links, image descriptions and social preview passed")
+    check_badges()
+    print("Guide links, badges, image descriptions and social preview passed")
