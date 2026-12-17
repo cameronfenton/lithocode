@@ -17,7 +17,14 @@ button:hover{background:var(--vscode-button-secondaryHoverBackground)}button:dis
 footer{flex-wrap:wrap;gap:6px}
 #ask{background:var(--mint);color:var(--ink);flex:1 0 65px;font-weight:600;border-color:transparent}
 #ask:hover{background:#84edc7}
-#output{flex:1;min-height:48px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;border-top:1px solid var(--edge);padding:14px 1px}
+#output{white-space:pre-wrap;flex:1;min-height:48px;overflow:auto;overflow-wrap:anywhere;line-height:1.6;border-top:1px solid var(--edge);padding:14px 1px}
+#output p{margin:0}
+#output pre{white-space:pre;overflow:auto;padding:10px;background:var(--vscode-textCodeBlock-background);border-radius:5px}
+#output code{font-family:var(--vscode-editor-font-family,monospace)}
+#output table{border-collapse:collapse;display:block;overflow:auto}
+#output th,#output td{border:1px solid var(--edge);padding:4px 8px;text-align:left}
+#output .kw{color:var(--vscode-symbolIcon-keywordForeground,#c586c0)}
+#output .str{color:var(--vscode-debugTokenExpression-string,#ce9178)}
 #status,small{color:var(--vscode-descriptionForeground);font-size:12px}
 #settings{margin-left:auto;border:0;background:none;color:var(--vscode-textLink-foreground);font-size:12px;padding:4px}
 #status{overflow-wrap:anywhere}#status.bad{color:var(--vscode-errorForeground)}
@@ -37,6 +44,114 @@ footer{flex-wrap:wrap;gap:6px}
 <script nonce="__NONCE__">
 const api=acquireVsCodeApi(), get=id=>document.getElementById(id);
 const provider=get('provider'), promptBox=get('prompt'), output=get('output'), statusBox=get('status');
+let reply='';
+function isDivider(line, header) {
+  const cells = (s) =>
+    s
+      .trim()
+      .replace(/^\||\|$/g, '')
+      .split('|');
+  const parts = cells(line);
+  return (
+    parts.length > 1 &&
+    parts.length === cells(header).length &&
+    parts.every((s) => /^:?-{3,}:?$/.test(s.trim()))
+  );
+}
+function highlight(parent, text, lang) {
+  if (!/^(rust|rs|js|javascript|ts|typescript|py|python)$/i.test(lang)) {
+    parent.textContent = text;
+    return;
+  }
+  const token =
+    /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\b(?:fn|pub|let|mut|use|struct|impl|const|function|class|async|await|def|return|if|else|for|in|while|match|import|from|true|false|None|True|False)\b/g;
+  let at = 0;
+  for (const m of text.matchAll(token)) {
+    parent.append(document.createTextNode(text.slice(at, m.index)));
+    const span = document.createElement('span');
+    span.className = /^['"]/.test(m[0]) ? 'str' : 'kw';
+    span.textContent = m[0];
+    parent.append(span);
+    at = m.index + m[0].length;
+  }
+  parent.append(document.createTextNode(text.slice(at)));
+}
+function renderMarkdown(src) {
+  if (src.length > 64000) return;
+  output.replaceChildren();
+  const lines = src.split(/\r?\n/);
+  let i = 0;
+  const inline = (parent, s) => {
+    let at = 0;
+    const re = /(`[^`]*`|\*\*[^*]+\*\*|\*[^*]+\*)/g;
+    let m;
+    while ((m = re.exec(s))) {
+      parent.append(document.createTextNode(s.slice(at, m.index)));
+      const tag =
+        m[0][0] === '`' ? 'code' : m[0].startsWith('**') ? 'strong' : 'em';
+      const n = document.createElement(tag);
+      n.textContent = m[0].slice(
+        tag === 'code' ? 1 : tag === 'strong' ? 2 : 1,
+        tag === 'code' ? -1 : tag === 'strong' ? -2 : -1,
+      );
+      parent.append(n);
+      at = re.lastIndex;
+    }
+    parent.append(document.createTextNode(s.slice(at)));
+  };
+  while (i < lines.length) {
+    let line = lines[i];
+    if (/^\s*```/.test(line)) {
+      const lang = line.trim().slice(3).trim();
+      let code = [];
+      i++;
+      while (i < lines.length && !/^\s*```/.test(lines[i]))
+        code.push(lines[i++]);
+      i++;
+      const pre = document.createElement('pre'),
+        el = document.createElement('code');
+      highlight(el, code.join('\n'), lang);
+      if (lang) el.className = 'language-' + lang.replace(/[^\w+-]/g, '');
+      pre.append(el);
+      output.append(pre);
+      continue;
+    }
+    if (
+      line.includes('|') &&
+      i + 1 < lines.length &&
+      isDivider(lines[i + 1], line)
+    ) {
+      const rows = [line];
+      i += 2;
+      while (i < lines.length && lines[i].includes('|')) rows.push(lines[i++]);
+      const table = document.createElement('table');
+      rows.forEach((r, ri) => {
+        const tr = document.createElement('tr');
+        r.replace(/^\s*\|/, '')
+          .replace(/\|\s*$/, '')
+          .split('|')
+          .forEach((c) => {
+            const cell = document.createElement(ri ? 'td' : 'th');
+            inline(cell, c.trim());
+            tr.append(cell);
+          });
+        table.append(tr);
+      });
+      output.append(table);
+      continue;
+    }
+    if (!line.trim()) {
+      output.append(document.createElement('br'));
+      i++;
+      continue;
+    }
+    const h = line.match(/^(#{1,6})\s+(.*)$/),
+      el = document.createElement(h ? 'h' + h[1].length : 'p');
+    inline(el, h ? h[2] : line);
+    output.append(el);
+    i++;
+  }
+}
 function refresh(){
  const local=provider.value==='local';
  get('login').hidden=local;
@@ -46,16 +161,16 @@ function busy(on){for(const id of ['ask','terminal','login','provider'])get(id).
 function send(type){api.postMessage({type,provider:provider.value,prompt:type==='ask'?promptBox.value:undefined});}
 for(const id of ['settings','terminal','login','ask'])get(id).onclick=()=>{if(id==='ask')busy(true);send(id);};
 get('stop').onclick=()=>send('cancel');
-provider.onchange=()=>{output.textContent='';promptBox.value='';refresh();};
+provider.onchange=()=>{output.textContent='';reply='';promptBox.value='';refresh();};
 promptBox.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();get('ask').click();}};
 window.addEventListener('message',({data:{type,value}})=>{
  if(type==='cloud'){for(const option of provider.options)if(option.value!=='local')option.disabled=!value;if(!value)provider.value='local';refresh();}
  if(type==='draft'){promptBox.value=value;promptBox.focus();}
- if(type==='started'){output.textContent='';statusBox.textContent='Starting '+value+'…';statusBox.className='';}
- if(type==='text'){output.append(document.createTextNode(value));output.scrollTop=output.scrollHeight;}
+ if(type==='started'){output.textContent='';reply='';statusBox.textContent='Starting '+value+'…';statusBox.className='';}
+ if(type==='text'){reply+=value;output.append(document.createTextNode(value));output.scrollTop=output.scrollHeight;}
  if(type==='status')statusBox.textContent=value;
  if(type==='error'){statusBox.className='bad';statusBox.textContent=value;}
- if(type==='idle')busy(false);
+ if(type==='idle'){busy(false);if(reply)renderMarkdown(reply);}
 });
 send('ready');
 </script></body></html>

@@ -21,6 +21,77 @@ use std::{
     sync::atomic::AtomicBool,
 };
 
+#[derive(Default)]
+struct MarkdownStream {
+    pending: String,
+    code: bool,
+    plain_line: bool,
+    no_color: bool,
+}
+impl MarkdownStream {
+    fn push(&mut self, text: &str) -> Vec<String> {
+        if self.no_color {
+            return vec![text.to_owned()];
+        }
+        let mut out = Vec::new();
+        for part in text.split_inclusive('\n') {
+            self.pending.push_str(part);
+            let start = self.pending.trim_start();
+            // Stream prose immediately. Only hold possible markup and short code lines.
+            if self.plain_line
+                || self.pending.len() > 4096
+                || (!self.code && !start.is_empty() && !start.starts_with(['`', '|', '#']))
+            {
+                out.push(std::mem::take(&mut self.pending));
+                self.plain_line = !part.ends_with('\n');
+            } else if part.ends_with('\n') {
+                let line = std::mem::take(&mut self.pending);
+                out.push(self.format_line(line));
+            }
+        }
+        out
+    }
+    fn finish(&mut self) -> Option<String> {
+        if self.pending.is_empty() {
+            None
+        } else {
+            let line = std::mem::take(&mut self.pending);
+            Some(self.format_line(line))
+        }
+    }
+    fn format_line(&mut self, line: String) -> String {
+        let trimmed = line.trim();
+        if trimmed.starts_with("```") && (!self.code || trimmed.trim_matches('`').is_empty()) {
+            self.code = !self.code;
+            return format!("\x1b[90m{}\x1b[0m", line);
+        }
+        if self.code {
+            let color = if trimmed.starts_with(['#', '/']) {
+                "\x1b[32m"
+            } else if trimmed.contains("fn ")
+                || trimmed.contains("let ")
+                || trimmed.contains("def ")
+                || trimmed.contains("const ")
+            {
+                "\x1b[36m"
+            } else {
+                return line;
+            };
+            return format!("{}{}\x1b[0m", color, line);
+        }
+        if let Some((prefix, _)) = trimmed.split_once(' ')
+            && (1..=6).contains(&prefix.len())
+            && prefix.bytes().all(|b| b == b'#')
+        {
+            return format!("\x1b[1m{line}\x1b[0m");
+        }
+        if trimmed.starts_with('|') && trimmed[1..].contains('|') {
+            return format!("\x1b[36m{}\x1b[0m", line);
+        }
+        line
+    }
+}
+
 // Reserve the last cell to prevent terminal autowrap on narrow SSH screens.
 fn prompt_layout(cols: u16, auto: bool, planning: bool) -> (&'static str, usize) {
     let room = usize::from(cols.saturating_sub(1));
@@ -626,13 +697,26 @@ pub fn chat_with_persistence(
                         out.flush()?;
 
                         cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+                        let mut markdown = MarkdownStream {
+                            no_color: std::env::var_os("NO_COLOR").is_some()
+                                || std::env::var("TERM").as_deref() == Ok("dumb"),
+                            ..Default::default()
+                        };
                         let mut render = |kind: &str, p: Value| {
+                            if matches!(kind, "status" | "tool")
+                                && let Some(last) = markdown.finish()
+                            {
+                                let _ = write!(out, "{last}");
+                            }
                             match kind {
                                 "text" => {
                                     if let Some(s) =
                                         p.as_str().or_else(|| p.get("text").and_then(Value::as_str))
                                     {
-                                        let _ = write!(out, "{}", crate::tools::clean(s));
+                                        let safe = crate::tools::clean(s);
+                                        for line in markdown.push(&safe) {
+                                            let _ = write!(out, "{}", line);
+                                        }
                                     }
                                 }
                                 "status" => {
@@ -661,6 +745,9 @@ pub fn chat_with_persistence(
                         let outcome = while_busy(&mut line, &cancel, |permit| {
                             agent.turn_with((&query, &images), max, &cancel, &mut render, permit)
                         });
+                        if let Some(last) = markdown.finish() {
+                            write!(out, "{}", last)?;
+                        }
                         if let Some((history, used)) = saved {
                             agent.history = history;
                             agent.used = used;
@@ -943,6 +1030,21 @@ fn pick(label: &str, options: &[String], initial: &str) -> Result<Option<String>
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn markdown_stream_handles_split_fences_and_flushes_partial_line() {
+        let mut stream = MarkdownStream::default();
+        assert!(stream.push("```ru").is_empty());
+        let lines = stream.push("st\nlet x = 1;\n```\n| a | b |\n");
+        assert!(lines[0].contains("\x1b[90m"));
+        assert!(lines[1].contains("\x1b[36m"));
+        assert!(lines[3].contains("\x1b[36m"));
+        assert_eq!(stream.push("tail"), ["tail"]);
+        assert_eq!(stream.push("# prose\n"), ["# prose\n"]);
+        stream.push("# title");
+        assert_eq!(stream.finish().unwrap(), "\x1b[1m# title\x1b[0m");
+        stream.no_color = true;
+        assert_eq!(stream.push("```rs\nlet x"), ["```rs\nlet x"]);
+    }
     #[test]
     fn queued_input_never_submits() {
         let mut line = Draft::default();

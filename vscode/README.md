@@ -10,6 +10,10 @@ Open the Lithocode activity bar icon or run **Lithocode: Open Assistant**. Ask a
 
 *Source build preview with a real local model response to a question about this repository.*
 
+## Reading replies from source
+
+After v0.4.0, the sidebar streams plain text and formats headings, emphasis, inline code, fenced blocks and simple pipe tables when the request ends. Use a language label such as `rust`, `js`, `ts` or `python` for basic keyword and string highlighting. HTML stays literal. Replies over 64,000 UTF-16 code units stay plain to limit rendering work.
+
 ## Review changes from source
 
 Run **Lithocode: Review Active File Changes** for a tracked file in a trusted Git workspace. If both staged and unstaged changes exist, choose the comparison. This command is in the source build after v0.4.0.

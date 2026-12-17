@@ -1,0 +1,56 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const vm = require('node:vm');
+
+function panel() {
+  const html = readFileSync(require.resolve('../media/panel.html'), 'utf8');
+  const elements = {};
+  function createElement(tag) {
+    return {
+      tag, children: [],
+      append(...nodes) { this.children.push(...nodes); },
+      replaceChildren() { this.children = []; },
+      set textContent(value) { this.children = [value]; },
+      get textContent() { return this.children.map(n => typeof n === 'string' ? n : n.textContent).join(''); }
+    };
+  }
+  let receive;
+  vm.runInNewContext(html.match(/<script [^>]+>([\s\S]+)<\/script>/)[1], {
+    document: {
+      createElement, createTextNode: s => s,
+      getElementById: id => elements[id] ??= createElement(id)
+    },
+    window: {addEventListener: (_, callback) => {receive = callback;}},
+    acquireVsCodeApi: () => ({postMessage() {}})
+  });
+  const emit = (type, value) => receive({data: {type, value}});
+  emit('started', 'local');
+  return {emit, output: elements.output};
+}
+
+test('streams literal text and formats split Markdown only at idle', () => {
+  const {emit,output} = panel();
+  emit('text', '# Title\n``');
+  emit('text', '`rust\nlet x = "<img onerror=bad>";\n```\nA | B\n--- | ---\n1 | **two**');
+  assert.match(output.textContent, /^# Title/);
+  emit('idle');
+  const [title, pre, table] = output.children;
+  assert.deepEqual([title.tag, pre.tag, table.tag], ['h1','pre','table']);
+  assert.equal(pre.textContent, 'let x = "<img onerror=bad>";');
+  assert.deepEqual(pre.children[0].children.filter(n => n.tag).map(n => n.className), ['kw','str']);
+  assert.equal(table.children[1].children[1].textContent, 'two');
+});
+
+test('preserves malformed dividers, unfinished fences and oversized plain replies', () => {
+  const {emit,output} = panel();
+  emit('text','x | y\n--- keep me\n```text\n<script>bad()</script>');
+  emit('idle');
+  assert.match(output.textContent,/--- keep me/);
+  assert.equal(output.children.at(-1).textContent,'<script>bad()</script>');
+  emit('started','local');
+  const long = '# x'.repeat(30000);
+  emit('text',long);
+  emit('idle');
+  assert.equal(output.textContent,long);
+});

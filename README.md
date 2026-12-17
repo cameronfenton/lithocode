@@ -2,7 +2,7 @@
 
 **A local AI coding agent for the terminal, VS Code and Android.** Run a compatible model on your computer, ask questions about a repository, and review edits before they land. The Rust CLI uses local inference by default. Cloud handoff is optional.
 
-**Current focus:** Improving response formatting across all platforms, adding voice and sketch input, better artifact serving, bridge workspace awareness, tool call formatting, runtime permission controls, and multiple connection profiles for Android.
+**Current focus** is desktop CLI and VS Code reliability, starting with response formatting and session recovery. See the [development order](ROADMAP.md#active-development-order).
 
 [Quickstart](#quickstart) | [VS Code](#vs-code-and-official-provider-clis) | [Android](#android-over-tailscale) | [Releases](https://github.com/cameronfenton/lithocode/releases) | [Roadmap](ROADMAP.md)
 
@@ -98,6 +98,10 @@ Run `litho --doctor` for offline JSON diagnostics. To narrow workspace tools, pu
 Optional `projects` entries map existing absolute project directories to additional denials with the same keys. Invalid configuration blocks workspace initialization. Any path denial also disables the unsandboxed shell tool. Restart desktop sessions after edits. These controls apply to workspace tools. They do not sandbox the OS, external CLIs, manual attachments or editor selections.
 
 The authenticated bridge checks the policy between turns and drops saved context when permissions change. Only enable `--read` if you trust the paired client and model with the project. When read tools are available, the model receives the host directory and project name. The response keeps `answer` and adds `tools` with up to eight read results of 4 KiB each. The shared mobile client displays these beneath the answer. Existing APKs display just the answer.
+
+## Reading replies in source builds after v0.4.0
+
+The interactive terminal streams prose and styles headings, pipe-delimited rows and fenced code with basic line coloring. Set `NO_COLOR=1` to disable reply styling. Markdown markers stay visible. One-shot and JSON output are unchanged. The [VS Code sidebar](vscode/README.md) formats completed replies.
 
 ## Paste images and long text
 
