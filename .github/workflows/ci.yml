@@ -49,15 +49,28 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Check shared Rust client
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+          cargo fmt --manifest-path mobile/Cargo.toml --check
+          if ($LASTEXITCODE) { exit 1 }
+          cargo test --manifest-path mobile/Cargo.toml --locked
+      - name: Exercise the Java to Rust interface
+        run: |
+          cargo build --locked --manifest-path mobile/Cargo.toml
+          if ($LASTEXITCODE) { exit 1 }
+          javac --release 8 -d mobile/target android/src/dev/lithocode/MobileCore.java android/test/MobileCoreTest.java
+          if ($LASTEXITCODE) { exit 1 }
+          java "-Djava.library.path=mobile/target/debug" -cp mobile/target dev.lithocode.MobileCoreTest
       - name: Install Android SDK components
         shell: pwsh
         run: |
           $sdk = $env:ANDROID_HOME
-          if (!(Test-Path "$sdk/platforms/android-35/android.jar") -or !(Test-Path "$sdk/build-tools/35.0.0/aapt2.exe")) {
+          if (!(Test-Path "$sdk/ndk/27.2.12479018") -or !(Test-Path "$sdk/platforms/android-35/android.jar") -or !(Test-Path "$sdk/build-tools/35.0.0/aapt2.exe")) {
             $manager = Get-ChildItem "$sdk/cmdline-tools" -Recurse -Filter sdkmanager.bat |
               Sort-Object FullName -Descending | Select-Object -First 1
             if (!$manager) { throw "Missing Android SDK command-line tools" }
-            & $manager.FullName "--sdk_root=$sdk" "platforms;android-35" "build-tools;35.0.0"
+            & $manager.FullName "--sdk_root=$sdk" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
           }
       - name: Build and verify alignment without signing credentials
         run: ./android/build.ps1 -Unsigned

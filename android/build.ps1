@@ -14,6 +14,23 @@ $classes = Join-Path $work 'classes'
 $dex = Join-Path $work 'dex'
 New-Item -ItemType Directory -Path $classes,$dex -Force | Out-Null
 function Test-LithoBuildStep { if ($LASTEXITCODE -ne 0) { throw "Android build failed with code $LASTEXITCODE" } }
+$ndkBin = Join-Path $Sdk 'ndk\27.2.12479018\toolchains\llvm\prebuilt\windows-x86_64\bin'
+if (!(Test-Path "$ndkBin\clang.exe")) { throw 'Install Android NDK 27.2.12479018.' }
+$targets = @{
+    'arm64-v8a' = 'aarch64-linux-android'
+    'armeabi-v7a' = 'armv7-linux-androideabi'
+    'x86_64' = 'x86_64-linux-android'
+    'x86' = 'i686-linux-android'
+}
+foreach ($abi in $targets.Keys) {
+    $target = $targets[$abi]
+    $triple = $target.Replace('armv7-', 'armv7a-')
+    $libDir = Join-Path $work "lib\$abi"
+    New-Item -ItemType Directory -Path $libDir | Out-Null
+    & cargo rustc --locked --release --manifest-path "$root\mobile\Cargo.toml" --target-dir "$root\mobile\target" --target $target --lib -- -C "linker=$ndkBin\clang.exe" -C "link-arg=--target=${triple}26" -C 'link-arg=-Wl,-z,max-page-size=16384'
+    Test-LithoBuildStep
+    Copy-Item -LiteralPath "$root\mobile\target\$target\release\liblitho_mobile.so" -Destination $libDir
+}
 $files = @(Get-ChildItem "$PSScriptRoot\src" -Recurse -Filter '*.java' -File | ForEach-Object FullName)
 & javac -encoding UTF-8 --release 8 -classpath $platform -d $classes $files
 Test-LithoBuildStep
@@ -25,12 +42,12 @@ Test-LithoBuildStep
 Test-LithoBuildStep
 & "$tools\aapt2.exe" link "$work\resources.zip" -I $platform --manifest "$PSScriptRoot\AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --version-code $code --version-name "$version" -o "$work\base.apk"
 Test-LithoBuildStep
-& jar uf "$work\base.apk" -C $dex classes.dex
+& jar uf "$work\base.apk" -C $dex classes.dex -C $work lib
 Test-LithoBuildStep
-& "$tools\zipalign.exe" -f 4 "$work\base.apk" "$work\aligned.apk"
+& "$tools\zipalign.exe" -P 16 -f 4 "$work\base.apk" "$work\aligned.apk"
 Test-LithoBuildStep
 if ($Unsigned) {
-    & "$tools\zipalign.exe" -c 4 "$work\aligned.apk"
+    & "$tools\zipalign.exe" -c -P 16 4 "$work\aligned.apk"
     Test-LithoBuildStep
     Write-Output "Verified unsigned APK at $work\aligned.apk"
     return
