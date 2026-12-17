@@ -13,10 +13,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm test
@@ -42,14 +42,22 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
       - name: Install Android SDK components
-        run: sdkmanager.bat "platforms;android-35" "build-tools;35.0.0"
+        shell: pwsh
+        run: |
+          $sdk = $env:ANDROID_HOME
+          if (!(Test-Path "$sdk/platforms/android-35/android.jar") -or !(Test-Path "$sdk/build-tools/35.0.0/aapt2.exe")) {
+            $manager = Get-ChildItem "$sdk/cmdline-tools" -Recurse -Filter sdkmanager.bat |
+              Sort-Object FullName -Descending | Select-Object -First 1
+            if (!$manager) { throw "Missing Android SDK command-line tools" }
+            & $manager.FullName "--sdk_root=$sdk" "platforms;android-35" "build-tools;35.0.0"
+          }
       - name: Build and verify alignment without signing credentials
         run: ./android/build.ps1 -Unsigned
