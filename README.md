@@ -1,54 +1,126 @@
-# <img src="vscode/media/lithocode.png" width="42" alt=""> Lithocode
+# <img src="vscode/media/lithocode.png" width="38" alt="Mint terminal prompt logo"> Lithocode · Local AI coding agent
 
-**A local AI coding agent for the terminal, VS Code and Android.** Run a compatible model on your computer, ask questions about a repository, and review edits before they land. The Rust CLI uses local inference by default. Cloud handoff is optional.
+Ask about selected code in **VS Code**, review a Git diff in the **terminal** or check a project from **Android**. Lithocode is a Rust coding assistant that runs against your own local model. Explore a repository in read-only mode and approve edits when you’re ready. Cloud access is off by default.
 
-**Current focus** is desktop CLI and VS Code reliability. See the [development order](ROADMAP.md#active-development-order).
-
-[Quickstart](#quickstart) | [VS Code](#vs-code-and-official-provider-clis) | [Android](#android-over-tailscale) | [Releases](https://github.com/cameronfenton/lithocode/releases) | [Roadmap](ROADMAP.md)
-
-The source builds share a small red panda in the VS Code and Android headers and on the interactive CLI welcome screen. It stays out of prompts and transcripts. Narrow views hide it. Set `NO_COLOR=1` to hide terminal artwork.
+[Quickstart](#quickstart) · [VS Code](#vs-code-extension) · [Android](#android-over-tailscale) · [Permissions](#select-permissions) · [Releases](https://github.com/cameronfenton/lithocode/releases) · [CI](https://github.com/cameronfenton/lithocode/actions/workflows/ci.yml)
 
 ## Quickstart
 
-Install [stable Rust](https://rustup.rs/) and start a local model server with at least 16K context. Lithocode expects Basalt-compatible `/health`, `/v1/messages/count_tokens` and streaming `/v1/messages` endpoints. It connects to `http://127.0.0.1:8080` by default. Set `LITHO_URL` for another loopback address.
+You need [Git](https://git-scm.com/downloads), [stable Rust](https://rustup.rs/), a native linker and a local model server with at least 16K context. We tested [Basalt 0.8.0 with Qwen4-35B-A3B](#local-model-setup) on Windows x64 with an NVIDIA Blackwell GPU. Other servers are untested.
 
 ```sh
 git clone https://github.com/cameronfenton/lithocode.git
 cd lithocode
 cargo install --locked --path .
 litho --status
-litho --plan -p "Trace a prompt from the terminal to the model. Which files handle cancellation?"
 ```
 
-Run `litho` in your own project to start an interactive session. Try these commands in the current source build.
+Try a read-only question in the checkout. The CLI shows which tool it used.
 
-| Goal | In chat |
+```console
+$ litho --plan -p "Read Cargo.toml. Default binary and edition?"
+* read_file
+Default binary: `litho`
+Edition: `2024`
+```
+
+Run `litho` inside your own repository for interactive chat. Use `/help` to see commands and `/plan` to keep the session read-only.
+
+## VS Code extension
+
+1. Install the CLI on the machine that opens your project. Download the [v0.4.0 VSIX](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix) and [checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix.sha256).
+2. Run **Extensions: Install from VSIX…** in VS Code 1.95 or newer. Open a trusted folder and choose **Lithocode: Open Assistant**.
+3. Select code and choose **Ask About Selection**. Edit the draft and press **Ctrl+Enter** to send. Each question starts fresh. Choose **Terminal** for an interactive editing session.
+
+<img src="vscode/media/local-review.png" width="365" alt="Lithocode sidebar showing a read-only local model explaining how the Android client handles pairing tokens">
+
+**Source and release differences** · The [published v0.4.0 clients](https://github.com/cameronfenton/lithocode/releases/tag/v0.4.0) predate the Claude billing guard, sidebar formatting, active-file diff command and shared Rust mobile client. Follow the [VS Code install and update guide](vscode/README.md#install-or-update) to build a matching VSIX and CLI.
+
+## Local model setup
+
+1. On Windows x64, use a Blackwell GPU, recent NVIDIA driver, CUDA 13 cuBLAS, sufficient system RAM and [uv](https://docs.astral.sh/uv/getting-started/installation/). Unpack [Basalt 0.8.0](https://github.com/jesdga95/basalt/releases/tag/v0.8.0). Run `uv sync` and `.\bin\basalt.exe doctor` in its folder.
+2. Follow the [Basalt quick start](https://github.com/jesdga95/basalt/blob/v0.8.0/README.md#quick-start) to obtain the Qwen4-35B-A3B NVFP4 model and create `basalt_config.json`. Set `max-context` to at least `16384` and use port `8080`. Our running server reported 131072 tokens. Choose a size that fits your machine.
+3. Run `.\bin\basalt.exe serve --config basalt_config.json`. Wait for the model to load. In another terminal, follow the [CLI quickstart](#quickstart). The install and read-only question were tested against an already running server.
+4. The default address is `http://127.0.0.1:8080`. Set `LITHO_URL` for another loopback address. The server must provide Basalt-style `/health`, `/v1/messages/count_tokens` and streaming `/v1/messages`. A listening port alone is insufficient.
+
+## Code review and everyday commands
+
+| What you want to do | In an interactive session |
 |---|---|
-| Find a bug without editing files | `/plan` then ask how to reproduce it |
-| Investigate a second question in parallel | `/spawn Find where session files are saved` then `/jobs` |
-| Review a change from a phone over SSH | `/changes` then `/review` |
-| Read earlier replies on a narrow screen | `/history` then press **t** to expand tool output |
-| Save a conversation before experimenting | `/branch before-refactor` |
+| Understand a file without changing it | `/plan`, then ask about `@src/main.rs` |
+| Inspect work before committing | `/changes`, `/staged` or `/review` |
+| Ask a side question without changing the conversation | `/btw How is this tested?` |
+| Save a conversation before experimenting | `/branch before-refactor`, then `/load before-refactor` to return |
+| Investigate a second question in parallel | `/spawn Find the session loader`, then `/jobs` and `/result 1` in source builds |
 
-**Prefer a packaged client?** [v0.4.0](https://github.com/cameronfenton/lithocode/releases/tag/v0.4.0) includes the signed Android APK and VS Code extension. The source build adds the Rust mobile client, worker monitor, history viewer and active file diff review.
+## Select permissions
 
-If Lithocode helps you ship a fix, [star the repository](https://github.com/cameronfenton/lithocode) or [share a reproducible issue](https://github.com/cameronfenton/lithocode/issues) with your OS, terminal and model configuration. Remove tokens and private project details first.
+Interactive sessions ask before edits and shell commands by default. A single question with `-p` defaults to read access. Choose `--tools none` for a question without workspace tools. Use `--plan` or `/plan` to restrict the agent to reading, and `/plan off` to restore approval prompts.
 
-## VS Code and official provider CLIs
+> [!WARNING]
+> Shell commands run with your OS account’s privileges. Review commands before approving them. File filters do not sandbox the shell. History and audit logs can contain private source code.
 
-[Download the 0.4.0 VSIX](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix). Install the Rust CLI on the workspace host using the [quickstart](#quickstart). In VS Code run **Extensions: Install from VSIX**, choose the file and open a trusted folder. The [extension source and setup guide](vscode/README.md) live in this repository.
+<details>
+<summary>Local policy, audit logs and automatic approval</summary>
 
-The sidebar opens in local mode. Right-click selected code and choose **Ask About Selection** to prepare a draft. Ctrl+Enter submits one question. The local sidebar uses read tools. Open **Terminal** for interactive editing and conversation history. Each sidebar question starts fresh.
+**YOLO mode** automatically approves edits and unsandboxed commands under your OS account. Use it only in an isolated environment you trust. Run `litho --yolo`, or explicitly opt in for one task with `litho --yolo --max-steps 8 -p "Run the tests and fix the failure"`. In chat, `/yolo` toggles the mode and `/yolo off` returns to ask. The prompt shows the active mode. Auto-approved actions are recorded in the project-specific `*.actions.log` beneath the settings directory. A failed log write blocks the action. The flag never modifies the defaults. Editor requests cannot select YOLO.
 
-![Lithocode VS Code sidebar showing a local model reviewing the Android client](vscode/media/local-review.png)
+### Local policy and diagnostics (source builds after 0.4.0)
 
-*Source build preview with a real local model response to a question about this repository.*
+Run `litho --doctor` for offline JSON diagnostics. To narrow workspace tools, put a `policy.json` in `LITHO_HOME` (default `~/.lithocode`). For example, this disables search and excludes two project-relative subtrees.
 
-### Claude subscription in VS Code
+```json
+{"denyTools":["search"],"denyPaths":["private","data/raw"]}
+```
+
+Optional `projects` entries map existing absolute project directories to additional denials with the same keys. Invalid configuration blocks workspace initialization. Any path denial also disables the unsandboxed shell tool. Restart desktop sessions after edits. These controls apply to workspace tools. They do not sandbox the OS, external CLIs, manual attachments or editor selections.
+
+The authenticated bridge checks the policy between turns and drops saved context when permissions change. Only enable `--read` if you trust the paired client and model with the project. When read tools are available, the model receives the host directory and project name. The response keeps `answer` and adds `tools` with up to eight read results of 4 KiB each. The shared mobile client displays these beneath the answer. Existing APKs display just the answer.
+
+</details>
+
+## Android over Tailscale
+
+[Download the signed Android 0.4.0 APK](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.apk) and [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.apk.sha256). Android 8 or newer is required. The app supports multiline prompts, clipboard text and images, image selection and selectable replies. It connects by HTTPS to a Tailscale DNS name. It does not run the model on the phone.
+
+1. Connect the computer and Android device to the same tailnet. Start the local model server.
+2. Choose one connection method below. Keep pairing information private.
+3. Install the APK and open **Setup**. Enter the server address, including the HTTPS scheme and port. Send a test prompt. Open **Setup** again to change settings.
+
+<details>
+<summary>Direct and bridge connections, Linux hosts and building the APK</summary>
+
+**Direct model access** uses an existing Tailscale Serve HTTPS route on port 8443 to a compatible local Messages server. Run `./android/connect.ps1 -Direct` on Windows to display the address locally. Leave the token empty. Direct mode uses tailnet permissions, has no workspace tools and retains up to eight recent text turns in memory. Restrict the route to trusted devices using Tailscale access controls. This option does not create or secure the route for you.
+
+**Optional authenticated bridge** uses port 8446. Install the Rust binaries, then run `./android/connect.ps1` in PowerShell. Run `./android/connect.ps1 -Pair` locally to display the HTTPS address and token. Windows may require an administrator to configure Serve. If so, run `tailscale serve --bg --https=8446 http://127.0.0.1:8787` in an elevated terminal once and rerun the script as your regular user. Use `-Read` only to share the current project's read tools. The bridge defaults to no tools and never enables shell or writes. It serializes turns, checks a bearer token and expires idle conversations on the next request after 30 minutes. Restart the bridge after reboot. To disconnect, stop `litho-bridge` and disable that route with `tailscale serve --https=8446 off`.
+
+The development app keeps the address in private preferences and encrypts the token with Android Keystore. Previously saved plaintext tokens migrate on first load. The Windows pairing script stores an encrypted token under the current user's local application data. Never publish pairing output. Cancel closes the client request and server generation may continue.
+
+### Linux hosts
+
+Use a current stable Rust toolchain, a native linker (for example `build-essential` on Ubuntu), Git and a UTF-8 terminal. Install with `cargo install --locked --path .` and put `$HOME/.cargo/bin` or your custom Cargo bin directory on PATH. Verify with `litho --doctor`. The local model runs separately. Desktop clipboard access requires a graphical session. Over SSH, use file attachments and terminal paste.
+
+For Linux pairing install Tailscale, Bash, Python 3, OpenSSL, curl and iproute2. In the desired project run `bash /path/to/lithocode/android/connect.sh`, adding `--read` only for project read access. Use `--pair` separately to display private connection details or `--direct` for the existing model route. The Linux script stores the token as plaintext in a mode 600 file under `$XDG_CONFIG_HOME/lithocode` (default `~/.config/lithocode`). Keep it private.
+
+### Build the APK
+
+The source build uses the [shared Rust client](mobile/README.md) with Android views, Keystore and HTTPS. Use stable Rust, JDK 17 and the Android SDK with platform 35, build tools 35.0.0 and NDK 27.2.12479018 on Windows or x86-64 Linux. On Linux run the same Rust commands below and replace the final command with `bash android/build.sh --unsigned`. Set `ANDROID_HOME` or pass `--sdk PATH`. Omit `--unsigned` to sign with a private local key. Use the original signing key to update an existing installation.
+
+```powershell
+rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+cargo test --locked --manifest-path mobile/Cargo.toml
+./android/build.ps1 -Unsigned
+```
+
+The unsigned build checks packaging and alignment without accessing signing credentials. For a signed build, omit `-Unsigned`. Set `ANDROID_HOME` before building or pass `-Sdk` to `./android/build.ps1`. The script takes the version from Cargo.toml, writes the APK under `target/android` and verifies its signature. Back up the private signing directory `~/.lithocode-signing` securely. Android updates must use the same signing key.
+
+</details>
+
+## Optional Claude Code and Codex access
 
 The 0.4.1 extension source adds [Open Claude Code](vscode/README.md#claude-subscription-without-a-local-server). This opens Anthropic's official extension for sign-in and chat without Basalt or the Rust CLI. The published 0.4.0 VSIX only offers CLI handoff.
 
-### Optional cloud handoff
+### Use the official CLIs
 
 Install the official Codex CLI or Claude Code separately. Select an approved account in that CLI. No local inference server is needed for these commands.
 
@@ -71,19 +143,27 @@ For VS Code, enable `lithocode.allowCloud` on the workspace host only where perm
 
 **Workplace use** requires an approved account, repository and provider configuration. Check billing and data retention with your administrator. A personal subscription does not confer permission to upload work code. API credentials, gateways or environment settings can change where requests go and who pays. Verify the official CLI's status before sending data. See [Codex authentication](https://developers.openai.com/codex/auth/), [Claude Code authentication](https://code.claude.com/docs/en/authentication) and [Claude Code usage terms](https://code.claude.com/docs/en/legal-and-compliance).
 
-### Tasks and automation
+## Troubleshooting
 
-- Use `/task TEXT`, `/tasks`, `/done ID`, `/reopen ID` and `/drop ID` for the current project's local checklist.
-- Ctrl+Z and Ctrl+Y undo and redo draft edits. Ctrl+R recalls the latest matching prompt, then tries fuzzy matching.
-- `litho --ephemeral` disables automatic session restore, conversation persistence and stored task commands. It still honors configuration and records auto-approval audit entries.
-- `--output-last-message PATH` atomically writes the final local answer, replacing the selected file on success. Use `--json` or `--jsonl` for machine-readable errors and check the process exit code.
+| Symptom | First check |
+|---|---|
+| `litho` is missing | Add Cargo’s bin directory to PATH and reopen the terminal. In VS Code set `lithocode.executable` to the absolute binary path on the workspace host. |
+| No local response | Run `litho --status` in the workspace. Check the server has loaded a model and that the address and context size match. |
+| New command or setting is missing | Compare the installed VSIX with the [latest release](https://github.com/cameronfenton/lithocode/releases). Update both components and reload VS Code. |
+| Unexpected provider billing | Stop sending prompts. Check [Claude billing mode](#use-the-official-clis) and the official client’s active account. |
 
+Source builds offer `litho --doctor` for offline checks. Remove secrets and private paths before [reporting a bug](https://github.com/cameronfenton/lithocode/issues/new/choose). Use the [security policy](SECURITY.md) for vulnerabilities.
+
+## CLI reference
+
+<details>
+<summary>Settings, task lists and JSON automation</summary>
 
 ## CLI configuration
 
-Use `litho --help` for flags and `/help` in chat. One-shot mode accepts piped text and defaults to read access. Only an explicit --yolo flag enables one-shot changes. Use `none` to disable tools. Interactive `ask` requires confirmation for changes and commands. **Auto mode runs commands with your full account privileges.** File filters do not sandbox commands. Only use auto in a trusted, isolated environment. Sessions and auto-approval logs are plaintext and may contain source code and command output. Keep the settings directory private.
+Use `litho --help` to inspect flags. You can pipe text to a one-shot command.
 
-`litho --bench` measures model throughput and writes calibration data. Use `--context 32 --save-default` to persist a 32K working budget. Settings live under `LITHO_HOME`, defaulting to `~/.lithocode` with legacy settings support. Example `config.json` with project overrides and higher-priority CLI flags
+`litho --bench` measures model throughput and writes calibration data. Use `--context 32 --save-default` to persist a 32K working budget. Settings live under `LITHO_HOME`, defaulting to `~/.lithocode` with legacy settings support. In `config.json`, project overrides take precedence over defaults. Explicit CLI flags win.
 
 ```json
 {"defaults":{"budget":64,"mode":"low","tools":"read"},"projects":{"E:/work/app":{"budget":32}}}
@@ -91,23 +171,17 @@ Use `litho --help` for flags and `/help` in chat. One-shot mode accepts piped te
 
 Run `litho-editor --help` for the newline-delimited JSON-RPC bridge. Start with `{"jsonrpc":"2.0","id":1,"method":"initialize"}`. The editor allows only none or read access. Cancellation tests cover stalled model health checks, token counts and streamed responses.
 
-## Select permissions
+### Tasks and automation
 
-Use `litho --plan` or `/plan` for a read-only implementation plan. Use `/plan off` to return to approval prompts.
+- Use `/task TEXT`, `/tasks`, `/done ID`, `/reopen ID` and `/drop ID` for the current project's local checklist.
+- Ctrl+Z and Ctrl+Y undo and redo draft edits. Ctrl+R recalls the latest matching prompt, then tries fuzzy matching.
+- `litho --ephemeral` disables automatic session restore, conversation persistence and stored task commands. It still honors configuration and records auto-approval audit entries.
+- `--output-last-message PATH` atomically writes the final local answer, replacing the selected file on success. Use `--json` or `--jsonl` for machine-readable errors and check the process exit code.
 
-**YOLO mode** automatically approves edits and unsandboxed commands under your OS account. Use it only in an isolated environment you trust. Run `litho --yolo`, or explicitly opt in for one task with `litho --yolo --max-steps 8 -p "Run the tests and fix the failure"`. In chat, `/yolo` toggles the mode and `/yolo off` returns to ask. The prompt shows the active mode. Auto-approved actions are recorded in the project-specific `*.actions.log` beneath the settings directory. A failed log write blocks the action. The flag never modifies the defaults. Editor requests cannot select YOLO.
+</details>
 
-### Local policy and diagnostics (source builds after 0.4.0)
-
-Run `litho --doctor` for offline JSON diagnostics. To narrow workspace tools, put a `policy.json` in `LITHO_HOME` (default `~/.lithocode`). For example, this disables search and excludes two project-relative subtrees.
-
-```json
-{"denyTools":["search"],"denyPaths":["private","data/raw"]}
-```
-
-Optional `projects` entries map existing absolute project directories to additional denials with the same keys. Invalid configuration blocks workspace initialization. Any path denial also disables the unsandboxed shell tool. Restart desktop sessions after edits. These controls apply to workspace tools. They do not sandbox the OS, external CLIs, manual attachments or editor selections.
-
-The authenticated bridge checks the policy between turns and drops saved context when permissions change. Only enable `--read` if you trust the paired client and model with the project. When read tools are available, the model receives the host directory and project name. The response keeps `answer` and adds `tools` with up to eight read results of 4 KiB each. The shared mobile client displays these beneath the answer. Existing APKs display just the answer.
+<details>
+<summary>Read-only workers, surveys, task dependencies and MCP</summary>
 
 ## Local workflows in source builds after v0.4.0
 
@@ -127,6 +201,11 @@ Use the [stdio transport](https://modelcontextprotocol.io/specification/2025-11-
 `litho mcp` lists configured names without starting servers. Run `litho mcp notes tools`, `litho mcp notes resources` or `litho mcp notes call lookup '{"q":"example"}'` to start a temporary process. Interactive `/mcp` accepts the same arguments. No model server is needed for the standalone commands. Use `litho mcp notes prompts` to discover named prompts. Discovery follows up to 16 pages and limits the catalogue to 1 MiB. Remove a grant from `readTools` to revoke it. Calls require a matching read-only annotation and recheck configuration before dispatch.
 
 **Trust the executable and every argument.** Servers run under your OS account and can access files and networks. Annotations are declarations, not isolation. Avoid secrets in command-line arguments. Results display locally and are never automatically sent to the model. Responses are limited to 1 MiB per line with a ten-second session timeout.
+
+</details>
+
+<details>
+<summary>Screenshots, long prompts, keyboard shortcuts and Markdown</summary>
 
 ## Reading replies in source builds after v0.4.0
 
@@ -154,38 +233,10 @@ litho --jsonl --max-steps 8 -p "Explain the test failures"
 
 Attach up to four images. JSONL writes one event per line and ends successful turns with a result event.
 
+</details>
 
-## Android over Tailscale
-
-[Download the signed Android 0.4.0 APK](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.apk) and [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.apk.sha256). Android 8 or newer is required. The app supports multiline prompts, clipboard text and images, image selection and selectable replies. It connects by HTTPS to a Tailscale DNS name. It does not run the model on the phone.
-
-1. Connect the computer and Android device to the same tailnet. Start the local model server.
-2. Choose one connection method below. Keep pairing information private.
-3. Install the APK and open **Setup**. Enter the server address, including the HTTPS scheme and port. Send a test prompt. Open **Setup** again to change settings.
-
-**Direct model access** uses an existing Tailscale Serve HTTPS route on port 8443 to a compatible local Messages server. Run `./android/connect.ps1 -Direct` on Windows to display the address locally. Leave the token empty. Direct mode uses tailnet permissions, has no workspace tools and retains up to eight recent text turns in memory. Restrict the route to trusted devices using Tailscale access controls. This option does not create or secure the route for you.
-
-**Optional authenticated bridge** uses port 8446. Install the Rust binaries, then run `./android/connect.ps1` in PowerShell. Run `./android/connect.ps1 -Pair` locally to display the HTTPS address and token. Windows may require an administrator to configure Serve. If so, run `tailscale serve --bg --https=8446 http://127.0.0.1:8787` in an elevated terminal once and rerun the script as your regular user. Use `-Read` only to share the current project's read tools. The bridge defaults to no tools and never enables shell or writes. It serializes turns, checks a bearer token and expires idle conversations on the next request after 30 minutes. Restart the bridge after reboot. To disconnect, stop `litho-bridge` and disable that route with `tailscale serve --https=8446 off`.
-
-The development app keeps the address in private preferences and encrypts the token with Android Keystore. Previously saved plaintext tokens migrate on first load. The Windows pairing script stores an encrypted token under the current user's local application data. Never publish pairing output. Cancel closes the client request and server generation may continue.
-
-### Linux hosts
-
-Use a current stable Rust toolchain, a native linker (for example `build-essential` on Ubuntu), Git and a UTF-8 terminal. Install with `cargo install --locked --path .` and put `$HOME/.cargo/bin` or your custom Cargo bin directory on PATH. Verify with `litho --doctor`. The local model runs separately. Desktop clipboard access requires a graphical session. Over SSH, use file attachments and terminal paste.
-
-For Linux pairing install Tailscale, Bash, Python 3, OpenSSL, curl and iproute2. In the desired project run `bash /path/to/lithocode/android/connect.sh`, adding `--read` only for project read access. Use `--pair` separately to display private connection details or `--direct` for the existing model route. The Linux script stores the token as plaintext in a mode 600 file under `$XDG_CONFIG_HOME/lithocode` (default `~/.config/lithocode`). Keep it private.
-
-### Build the APK
-
-The source build uses the [shared Rust client](mobile/README.md) with Android views, Keystore and HTTPS. Use stable Rust, JDK 17 and the Android SDK with platform 35, build tools 35.0.0 and NDK 27.2.12479018 on Windows or x86-64 Linux. On Linux run the same Rust commands below and replace the final command with `bash android/build.sh --unsigned`. Set `ANDROID_HOME` or pass `--sdk PATH`. Omit `--unsigned` to sign with a private local key. Use the original signing key to update an existing installation.
-
-```powershell
-rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
-cargo test --locked --manifest-path mobile/Cargo.toml
-./android/build.ps1 -Unsigned
-```
-
-The unsigned build checks packaging and alignment without accessing signing credentials. For a signed build, omit `-Unsigned`. Set `ANDROID_HOME` before building or pass `-Sdk` to `./android/build.ps1`. The script takes the version from Cargo.toml, writes the APK under `target/android` and verifies its signature. Back up the private signing directory `~/.lithocode-signing` securely. Android updates must use the same signing key.
+<details>
+<summary>Instructions, skills, Git review and session recovery</summary>
 
 ## Reusable instructions and side questions
 
@@ -225,19 +276,15 @@ Use `/spawn TASK` for an independent read-only worker, `/jobs` for progress, `/r
 
 Run `litho cloud codex --doctor` or `litho cloud claude --doctor` for a redacted CLI status check. A successful check does not establish paid access.
 
-## Measurements
+</details>
 
-Windows, local Qwen4-35B-A3B, 128K capacity. Median wall time in milliseconds including process startup. Each command ran once to warm up and ten times for measurement.
+## Development
 
-| Task | Previous TypeScript CLI | Rust release | Speedup |
-|---|---:|---:|---:|
-| Help | 46.64 | 6.81 | 6.85x |
-| Status JSON | 66.81 | 11.95 | 5.59x |
-| Short fast-mode reply | 98.22 | 38.60 | 2.54x |
+Contributions target `dev`. See the [roadmap](ROADMAP.md), [progress](PROGRESS.md), [contributing guide](CONTRIBUTING.md) and [security policy](SECURITY.md). Source-only changes are labeled throughout this guide.
 
-Run `cargo build --release --locked` then `python bench/timing.py target/release/litho.exe` on Windows. The same driver took `node dist/cli.js` for the previous build. It checks the short reply and prints all samples. These sequential measurements include warm caches. Longer generation, editing quality and model throughput need separate evaluation.
+For repeatable local timings, run `cargo build --release --locked`, then `python bench/timing.py target/release/litho.exe` on Windows. The [benchmark driver](bench/timing.py) reports samples for help, status and a short reply. Compare runs only with the same model and cache conditions.
 
-See [the roadmap](ROADMAP.md) for current limitations and planned work.
+The small red panda in the CLI, Android and VS Code headers stays out of prompts and transcripts. Narrow views hide it. Set `NO_COLOR=1` to hide terminal artwork.
 
 ## License
 

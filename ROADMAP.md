@@ -2,7 +2,7 @@
 
 ## Resume here
 
-After A passes on both branches, start **Visibility 1** on `dev`. Recheck repository metadata, listings and metrics before editing the first screen. Keep local inference as the default and cloud off. See [progress](PROGRESS.md).
+Next on `dev` is **B**. Reproduce the unclear Claude labels and active-file diff command in VS Code. Keep local inference as the default and cloud off. See [progress](PROGRESS.md) for checks and pending GitHub settings.
 
 ## Active development order
 
@@ -13,9 +13,9 @@ Follow the rows from top to bottom. P0–P2 record earlier test priorities witho
 | Order | Status and current support | Remaining work | Acceptance check |
 |---|---|---|---|
 | A · Claude billing blocker | Verified. [Launcher](src/cloud.rs) removes the key by default for Claude. CLI flag and machine setting opt in. Windows VSIX checked with fixtures. | Include in next release. Live account comparison remains untested. | [Fake Claude](tests/cloud.rs) sees the key only on opt-in. Check “Claude sign-in” and “API key” in doctor, panel and confirmation and warn before opening Anthropic’s extension. Keep other providers unchanged and never print the key. |
-| Visibility 1 · Discovery | Not started. | Recheck repository, community files and both stores. Record stars, views, clones and release downloads. Propose a plain audience-focused description and 10–15 accurate topics. | Show exact metadata, Discussions choice and setting locations before changes. Capture traffic within 14 days and review monthly. Mark inaccessible metrics unknown. |
-| Visibility 1 · First visit | In source. Existing READMEs and setup commands. | Put purpose, benefits, install, requirements, tested servers and visual in one screen. Use natural search terms in title, intro and headings. Move development and mascot notes lower. Fix links and add descriptive alt text. | Reproduce a common setup through a real local reply. Check desktop and phone navigation, images and downloads. Claim only tested support. |
-| Visibility 1 · Community | Not started. | Add short contribution and security guides, bug and feature forms and PR template. Prepare social preview with upload directions. | Validate forms and links and inspect the 1280×640 preview. |
+| Visibility 1 · Discovery | In source. Public baseline, store checks and exact settings in [progress](PROGRESS.md). | Apply approved About details with repository access. Capture missing views and clones while available and review monthly. | Check public description, topics and Discussions choice. Preserve traffic snapshots at least every 14 days. |
+| Visibility 1 · First visit | In source. Searchable first screen, tested local quickstart, updated extension guide and troubleshooting. | Check rendered GitHub pages after push and replace visuals in part 2. | Repeat the Windows Basalt setup through a real local reply. Check phone and desktop navigation, images and downloads. |
+| Visibility 1 · Community | In source. Contribution and security guides, issue forms, PR template and [social preview](docs/assets/social-preview.png). | Upload the preview with repository admin access. | Validate both forms and links and inspect the 1280×640 preview on GitHub. |
 | B · Labels | Not started. Claude uses plan mode and the review command opens a diff. | Say “Read-only” and direct edits elsewhere. Distinguish the official extension from the CLI terminal. Rename the diff command. | Request an edit in VS Code, identify both launch paths and navigate staged and unstaged diffs. |
 | C · Conversation | In source. Single-question sidebar and provider picker. | Preserve drafts and replies across switches. Remember provider on reload. Show questions and previous answers, add New Chat and label fresh turns or carry context. | Switch twice mid-draft, reload, ask a follow-up and reset. Check visible history and actual request context. |
 | C · Controls | In source. Selection draft, local stream and confirmation. | Stream Claude text and tools. Add reversible workspace confirmation preferences, append selection with path and lines, copy, clickable links and file paths. Pause auto-scroll on scroll-up. | Exercise a fake stream, selection, links, copy, scrolling and confirmation reset in isolated workspaces. Check narrow widths and keyboard-only use in light, dark and high contrast. |
@@ -75,6 +75,7 @@ This reference distinguishes development tools from product features. Use the or
 | GitHub release and documentation checks | Automated checks for rendered READMEs, parent-directory links, icons, downloads, tags and checksums | Detect a broken anchor or stale release link in a fixture and identify the exact branch and commit. |
 | Session continuity and steering | Summaries, optional drafts, cancellation and read-only side questions | Recover an interrupted tool turn and accept new instructions without replaying completed edits. |
 | Shared pixel art | Development uses a hand-authored pixel grid. Source apps load the same packaged PNG. | Check 1x and 2x scaling and ensure the mascot never overlaps controls at high font sizes. |
+| Repository artwork and metadata | External image generation and browser typesetting produced the social preview. Development registry searches check extension availability. | Validate the PNG, inspect a shared link and compare both store IDs with the manifest. |
 | Cross-platform packaging | Windows and Linux build scripts, local Alpine Linux container checks and isolated VS Code test profiles | Exercise Linux signing with a temporary key and installed VSIX activation on a clean desktop. |
 | Local diagnostics | Offline `litho --doctor` and redacted provider checks. External tests use a native fake CLI and an isolated VS Code profile. | Check billing mode and invalid-setting redaction on each OS, without a provider request. |
 

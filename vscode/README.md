@@ -1,4 +1,4 @@
-# <img src="media/lithocode.png" width="42" alt=""> Lithocode for VS Code
+# <img src="media/lithocode.png" width="42" alt="Mint terminal prompt logo"> Lithocode for VS Code
 
 Use a local model to explain selected code or review Git changes from VS Code. The sidebar runs the Lithocode Rust CLI on the workspace host.
 
@@ -28,11 +28,15 @@ This command needs no Basalt server, Rust binary or separate CLI. It passes no d
 
 Check the CLI mode with `litho cloud claude --doctor` or `litho cloud claude --doctor --use-api-key`. The flag applies to one command. These labels indicate the chosen environment, and provider configuration still determines charges. Lithocode warns if it detects a key before opening Anthropic’s separate extension. It cannot control that extension’s billing.
 
-## Install
+## Install or update
+
+Install the [published VSIX](https://github.com/cameronfenton/lithocode/releases) or build from source with Node.js 22 or later. From the repository root, run `cd vscode` then `npx @vscode/vsce package --no-dependencies`. The published v0.4.0 package predates the billing guard.
+
+Use **Extensions: Install from VSIX…** to install over an existing copy, then **Developer: Reload Window**. For a same-version replacement, run `code --install-extension path/to/lithocode.vsix --force`. In a Remote SSH window check the extension is installed on the remote host. [VSIX updates are manual by default](https://code.visualstudio.com/docs/configure/extensions/extension-marketplace#_install-from-a-vsix).
 
 Build the matching Rust executable from [Lithocode](https://github.com/cameronfenton/lithocode) with `cargo install --locked --path .`. Install the VSIX in VS Code and open a trusted project folder. On Linux and Windows the extension checks `CARGO_HOME/bin`, defaulting to `~/.cargo/bin`. A small red panda appears beside the title when the panel has room. Test a Linux package with `bash vscode/test/installed.sh /path/to/package.vsix` in a desktop session with Code and Node on PATH. Set `lithocode.executable` in user settings for a different absolute path. For SSH, WSL and containers, install the CLI on the workspace host.
 
-Local sidebar requests use read tools and require a running local model server. Each question starts a fresh conversation. The terminal uses your normal CLI settings.
+Local sidebar requests use read tools and require a running [local model server](../README.md#local-model-setup). Windows with Basalt 0.8.0 and Qwen4-35B-A3B is the tested setup. Each question starts a fresh conversation. The terminal uses your normal CLI settings.
 
 ## Optional provider CLIs
 

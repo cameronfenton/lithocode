@@ -38,6 +38,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - name: Check guide links, image descriptions and social preview
+        run: python tools/check_docs.py
       - run: npm test
         working-directory: vscode
       - run: rustup update stable --no-self-update

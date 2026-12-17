@@ -1,0 +1,36 @@
+name: Bug report
+description: Report a reproducible problem in Lithocode
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please search existing issues first. Do not include passwords, API keys, tokens, private source code, personal data, or confidential logs. For a suspected security issue, follow [SECURITY.md](https://github.com/cameronfenton/lithocode/blob/main/SECURITY.md).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Describe the result and the result you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce it?
+      description: Give the smallest safe set of steps or a minimal example.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Lithocode version or commit, and VS Code version or terminal if relevant. Include local or Remote SSH.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Safe logs or extra context
+      description: Remove private data, credentials, tokens, and confidential paths before sharing.
+    validations:
+      required: false

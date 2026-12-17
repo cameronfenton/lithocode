@@ -1,5 +1,15 @@
 # Lithocode progress
 
+## 2026-12-17 · Visibility 1 · First visit and baseline
+
+Billing commit `082ab3d` passed on [dev](https://github.com/cameronfenton/lithocode/actions/runs/50135368625) and [main](https://github.com/cameronfenton/lithocode/actions/runs/50136605854). The installed Windows terminal passed both modes and refused explicit API billing without a key. Replacing a same-version VSIX with `--force` updated the installed code.
+
+Reworked the READMEs, added troubleshooting, contribution and security guides, issue forms, PR template and an original social preview. A clean clone and separate Cargo install on Windows reached an existing Basalt 0.8.0 server running Qwen4-35B-A3B at 128K. Tested status, a reply without tools and read-only manifest inspection. Other servers and a fresh GPU installation are untested. Checked external links, YAML, local anchors, alt text and preview dimensions. Next is B.
+
+At the first public check the repo had **2 stars**. Downloads were **32 APK and 29 VSIX** for v0.4.0 and **28 APK** for v0.3.0, excluding checksums. Automated download checks contribute to these counts. Views, unique visitors, clones and unique cloners were unavailable (HTTP 401). Record these privately from **Insights → Traffic** at least every [14 days](https://docs.github.com/en/repositories/viewing-activity-and-data-for-your-repository/viewing-traffic-to-a-repository) and review monthly. The Marketplace and Open VSX had no exact Lithocode match.
+
+Repository administration was unavailable. Use the **About** gear for the description “Local AI coding agent for developers using VS Code, the terminal and Android. Run your own model and review edits before applying them. Written in Rust.” Topics are `local-llm`, `ai-coding-agent`, `vscode-extension`, `rust`, `cli`, `code-review`, `android`, `local-ai`, `developer-tools`, `terminal`, `mcp-client` and `privacy`. Leave Discussions off in **Settings → General → Features**. Upload the [1280×640 PNG](docs/assets/social-preview.png) under **Settings → General → Social preview → Edit**. Set the homepage after Pages is live.
+
 ## 2026-12-17 · A · Claude billing
 
 [Roadmap commit c54b7ba](https://github.com/cameronfenton/lithocode/actions/runs/50133785126) passed. GitHub rendered both READMEs at 390 and 1420 pixels and the published asset checksums matched. Reproduced inherited API billing with a synthetic key in the CLI and installed VSIX. The Claude launcher now removes the variable by default. The explicit flag and machine setting require a key. Diagnostics, panel and confirmation identify the mode.

@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest an improvement to Lithocode
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please search existing issues first. Do not include passwords, API keys, tokens, private source code, personal data, or confidential logs. For a suspected security issue, follow [SECURITY.md](https://github.com/cameronfenton/lithocode/blob/main/SECURITY.md).
+  - type: textarea
+    id: need
+    attributes:
+      label: What problem would this solve?
+      description: Explain the user need and who it affects.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+      description: Describe the behavior or workflow you propose.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or extra context
+      description: Share alternatives, constraints, or a safe example. Remove private data and credentials.
+    validations:
+      required: false
