@@ -230,6 +230,16 @@ impl Draft {
         }
         out
     }
+    pub fn mention(&self) -> Option<String> {
+        if self.pos != self.units.len() || !self.plain() {
+            return None;
+        }
+        self.text()
+            .rsplit(char::is_whitespace)
+            .next()?
+            .strip_prefix('@')
+            .map(str::to_owned)
+    }
     pub fn plain(&self) -> bool {
         self.units.iter().all(|u| matches!(u, Unit::Key(_)))
     }

@@ -112,17 +112,22 @@ fn export(agent: &crate::agent::Agent) -> String {
     }
     out
 }
-fn list() -> Result<String> {
+pub(crate) fn names() -> Result<Vec<String>> {
     let d = dir().join(root_hash()?.1);
     if !d.exists() {
-        return Ok("No saved sessions.".into());
+        return Ok(vec![]);
     }
     let mut names = fs::read_dir(d)?
         .filter_map(|e| e.ok())
         .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
         .filter_map(|e| e.path().file_stem()?.to_str().map(str::to_owned))
+        .filter(|name| valid_name(name))
         .collect::<Vec<_>>();
     names.sort();
+    Ok(names)
+}
+fn list() -> Result<String> {
+    let names = names()?;
     Ok(if names.is_empty() {
         "No saved sessions.".into()
     } else {

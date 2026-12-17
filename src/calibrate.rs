@@ -167,7 +167,7 @@ pub fn calibrate(
         let mut n = target / 20;
         if n > 0 {
             for _ in 0..3 {
-                let count = api.count(&prompt(n, k))?;
+                let count = api.count_with_cancel(&prompt(n, k), cancel)?;
                 if count.abs_diff(target) < 256 {
                     break;
                 }

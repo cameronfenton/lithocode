@@ -125,6 +125,9 @@ pub struct Workspace {
     changes: Vec<Change>,
 }
 impl Workspace {
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
     pub fn diff(&self) -> String {
         let mut lines = Vec::new();
         for c in &self.changes {

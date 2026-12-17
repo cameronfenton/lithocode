@@ -18,7 +18,7 @@ crossterm = "0.29"
 ctrlc = "3"
 dirs = "6"
 regex = "1"
-reqwest = {version = "0.12", default-features = false, features = ["blocking","json"]}
+reqwest = {version = "0.12", default-features = false, features = ["json"]}
 serde = {version="1", features=["derive"]}
 serde_json = "1"
 sha2 = "0.10"
@@ -28,5 +28,6 @@ arboard = "3"
 base64 = "0.22"
 image = {version = "0.25",default-features = false,features = ["png","jpeg","gif","webp"]}
 unicode-width = "0.2"
+tokio = {version = "1",features = ["rt","time","net"]}
 tiny_http = "0.12"
 subtle = "2.6"

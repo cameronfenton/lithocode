@@ -127,6 +127,7 @@ pub fn chat_with_persistence(
     let mut stash = Draft::default();
     let mut recall: Vec<Draft> = Vec::new();
     let mut recall_at = 0usize;
+    let mut workers = crate::workers::Workers::default();
     let result = (|| -> Result<()> {
         execute!(out, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
         writeln!(
@@ -266,12 +267,75 @@ pub fn chat_with_persistence(
                                 }
                                 continue;
                             }
+
+                            if query == "/load" {
+                                match crate::sessions::names()
+                                    .and_then(|names| pick("Session", &names, ""))
+                                {
+                                    Ok(Some(name)) => query = format!("/load {name}"),
+                                    Ok(None) => continue,
+                                    Err(e) => {
+                                        writeln!(
+                                            out,
+                                            "\r\n{}",
+                                            crate::tools::clean(&e.to_string())
+                                        )?;
+                                        continue;
+                                    }
+                                }
+                            }
                             if query == "/help" {
                                 writeln!(
                                     out,
-                                    "\r\nCtrl+V / Alt+V paste | /paste | /image PATH | Ctrl+S stash | Ctrl+U clear | Alt+Enter newline\r\n/context 16|32|64|128  /mode fast|low|high  /tools none|read|ask|auto /yolo [on|off] /plan [off]  /save /resume /diff /bench /default /status\r\n/sessions /save NAME /load NAME /branch NAME /compact N /search TEXT /export NAME\r\n/copy /btw QUESTION /rewind N /skills /skill NAME TASK /instructions FILE|off\r\nCtrl+Z undo / Ctrl+Y redo / Ctrl+R recall match\r\n/tasks /task TEXT /done ID /reopen ID /drop ID\r\n/git /changes /staged /branches /review @path  /clear  /undo  /exit"
+                                    "\r\n{}",
+                                    crate::completion::help().replace('\n', "\r\n")
                                 )?;
                                 continue;
+                            }
+                            if query == "/summarize" || query.starts_with("/summarize ") {
+                                let Some(n) = query
+                                    .split_once(' ')
+                                    .and_then(|(_, n)| n.trim().parse::<usize>().ok())
+                                    .filter(|n| *n > 0)
+                                else {
+                                    writeln!(
+                                        out,
+                                        "\r\nUsage: /summarize N (keep at least one recent turn)"
+                                    )?;
+                                    continue;
+                                };
+                                writeln!(out, "\r\nSummarizing older messages. Ctrl+C cancels.")?;
+                                match while_busy(&mut line, &cancel, |_| {
+                                    crate::summary::summarize(&mut agent, n, &cancel)
+                                }) {
+                                    Ok(summary) => {
+                                        writeln!(out, "\r\n{}", crate::tools::clean(&summary))?;
+                                        if persist && let Err(e) = save_session(&agent) {
+                                            writeln!(out, "\r\nCould not save: {e}")?;
+                                        }
+                                    }
+                                    Err(e) => writeln!(
+                                        out,
+                                        "\r\n{}",
+                                        crate::tools::clean(&e.to_string())
+                                    )?,
+                                }
+                                continue;
+                            }
+                            match workers.command(&query, &agent) {
+                                Ok(Some(message)) => {
+                                    writeln!(
+                                        out,
+                                        "\r\n{}",
+                                        crate::tools::clean(&message).replace('\n', "\r\n")
+                                    )?;
+                                    continue;
+                                }
+                                Err(e) => {
+                                    writeln!(out, "\r\n{}", crate::tools::clean(&e.to_string()))?;
+                                    continue;
+                                }
+                                Ok(None) => {}
                             }
                             if let Some(arg) = query.strip_prefix("/context ") {
                                 let n: usize = arg.trim_end_matches('K').parse().unwrap_or(0);
@@ -357,13 +421,12 @@ pub fn chat_with_persistence(
                                 continue;
                             }
                             if query == "/bench" {
-                                cancel.store(false, std::sync::atomic::Ordering::Relaxed);
-                                if let Err(e) =
+                                if let Err(e) = while_busy(&mut line, &cancel, |_| {
                                     crate::calibrate::calibrate(&agent.api, &cancel, |s| {
                                         println!("\r\n{}", crate::tools::clean(s))
                                     })
-                                {
-                                    writeln!(out, "\r\n{e}")?;
+                                }) {
+                                    writeln!(out, "\r\n{}", crate::tools::clean(&e.to_string()))?;
                                 }
                                 continue;
                             }
@@ -477,14 +540,6 @@ pub fn chat_with_persistence(
 
                         cancel.store(false, std::sync::atomic::Ordering::Relaxed);
                         let mut render = |kind: &str, p: Value| {
-                            if event::poll(std::time::Duration::ZERO).unwrap_or(false)
-                                && let Ok(Event::Key(key)) = event::read()
-                                && key.code == KeyCode::Char('c')
-                                && key.modifiers.contains(KeyModifiers::CONTROL)
-                            {
-                                cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-                            }
-
                             match kind {
                                 "text" => {
                                     if let Some(s) =
@@ -516,13 +571,9 @@ pub fn chat_with_persistence(
                                 if access == "none" { "none" } else { "read" }.into();
                             agent.planning = false;
                         }
-                        let outcome = agent.turn_with(
-                            (&query, &images),
-                            max,
-                            &cancel,
-                            &mut render,
-                            &mut approve,
-                        );
+                        let outcome = while_busy(&mut line, &cancel, |permit| {
+                            agent.turn_with((&query, &images), max, &cancel, &mut render, permit)
+                        });
                         if let Some((history, used)) = saved {
                             agent.history = history;
                             agent.used = used;
@@ -532,7 +583,9 @@ pub fn chat_with_persistence(
                         match outcome {
                             Err(e) => {
                                 writeln!(out, "\r\n{}", crate::tools::clean(&e.to_string()))?;
-                                line = draft;
+                                if line.empty() {
+                                    line = draft;
+                                }
                             }
                             Ok(_) => {
                                 if persist && let Err(e) = save_session(&agent) {
@@ -545,6 +598,50 @@ pub fn chat_with_persistence(
                             }
                         }
                         writeln!(out, "\r\n")?;
+                    }
+                    KeyCode::Tab if line.is_command() => {
+                        let matches = crate::completion::complete(&line.text());
+                        if let [one] = matches.as_slice() {
+                            line.go(isize::MAX);
+                            for c in one[line.text().len()..].chars() {
+                                line.push(c);
+                            }
+                        } else if !matches.is_empty() {
+                            writeln!(out, "\r\n{}", matches.join("   "))?;
+                        }
+                    }
+                    KeyCode::Tab if line.mention().is_some() => {
+                        let token = line.mention().unwrap();
+                        let listing = agent.workspace.run(
+                            "list_files",
+                            &serde_json::json!({}),
+                            &mut |_| false,
+                            &AtomicBool::new(false),
+                        );
+                        let result = listing.and_then(|paths| {
+                            let choices = paths
+                                .lines()
+                                .filter(|p| {
+                                    !p.chars().any(|c| c.is_control() || c.is_whitespace())
+                                        && crate::tools::clean(p) == *p
+                                })
+                                .map(str::to_owned)
+                                .collect::<Vec<_>>();
+                            pick("File", &choices, &token)
+                        });
+                        match result {
+                            Ok(Some(path)) => {
+                                for _ in token.chars() {
+                                    line.pop();
+                                }
+                                for c in path.chars() {
+                                    line.push(c)
+                                }
+                                line.push(' ');
+                            }
+                            Ok(None) => {}
+                            Err(e) => writeln!(out, "\r\n{}", crate::tools::clean(&e.to_string()))?,
+                        }
                     }
                     KeyCode::Tab => {
                         let choices: Vec<_> = crate::calibrate::PRESETS
@@ -616,5 +713,169 @@ fn approve(preview: &str) -> bool {
             Ok(Event::Key(_)) => continue,
             _ => return false,
         }
+    }
+}
+
+// Only the UI thread reads terminal events. The worker waits for each approval.
+// Typed input during generation is a draft and is never submitted automatically.
+fn while_busy<T: Send>(
+    draft: &mut Draft,
+    cancel: &AtomicBool,
+    work: impl FnOnce(&mut dyn FnMut(&str) -> bool) -> Result<T> + Send,
+) -> Result<T> {
+    use std::sync::{atomic::Ordering, mpsc};
+    cancel.store(false, Ordering::Release);
+    std::thread::scope(|scope| {
+        let (request, requests) = mpsc::channel::<String>();
+        let (answer, answers) = mpsc::channel::<bool>();
+        let handle = scope.spawn(move || {
+            work(&mut |preview| {
+                if cancel.load(Ordering::Acquire) || request.send(preview.to_owned()).is_err() {
+                    return false;
+                }
+                answers.recv().unwrap_or(false)
+            })
+        });
+        while !handle.is_finished() {
+            if let Ok(preview) = requests.try_recv() {
+                let allowed = !cancel.load(Ordering::Acquire) && approve(&preview);
+                let _ = answer.send(allowed);
+                continue;
+            }
+            match event::poll(std::time::Duration::from_millis(20)).and_then(|ready| {
+                if ready {
+                    event::read().map(Some)
+                } else {
+                    Ok(None)
+                }
+            }) {
+                Ok(Some(e)) => {
+                    if let Err(e) = buffer_input(draft, cancel, e) {
+                        eprintln!("\r\n{}", crate::tools::clean(&e.to_string()));
+                    }
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    cancel.store(true, Ordering::Release);
+                    drop(answer);
+                    return Err(e.into());
+                }
+            }
+        }
+        handle
+            .join()
+            .map_err(|_| anyhow::anyhow!("Request worker stopped unexpectedly"))?
+    })
+}
+fn buffer_input(draft: &mut Draft, cancel: &AtomicBool, input: Event) -> Result<()> {
+    match input {
+        Event::Paste(text) => draft.paste(Paste::Text(text))?,
+        Event::Key(k) if k.kind == KeyEventKind::Press => match k.code {
+            KeyCode::Char('c' | 'C') if k.modifiers.contains(KeyModifiers::CONTROL) => {
+                cancel.store(true, std::sync::atomic::Ordering::Release)
+            }
+            KeyCode::Char('v' | 'V')
+                if k.modifiers
+                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+            {
+                draft.paste(attachments::clipboard()?)?
+            }
+            KeyCode::Char(c) if !k.modifiers.contains(KeyModifiers::CONTROL) => draft.push(c),
+            KeyCode::Backspace => draft.pop(),
+            KeyCode::Enter => draft.push('\n'),
+            _ => {}
+        },
+        _ => {}
+    }
+    Ok(())
+}
+
+fn pick(label: &str, options: &[String], initial: &str) -> Result<Option<String>> {
+    use unicode_width::UnicodeWidthChar;
+    anyhow::ensure!(!options.is_empty(), "No available entries");
+    let mut filter = initial.to_owned();
+    let mut index = 0usize;
+    let mut out = io::stdout();
+    writeln!(
+        out,
+        "\r\n{label}: type to filter, arrows to browse, Enter to choose, Esc to cancel"
+    )?;
+    let result = loop {
+        let found = crate::completion::filtered(options, &filter);
+        let selected = found.get(index).copied().unwrap_or("No match");
+        let count = found.len();
+        let mut room = terminal::size()?.0.saturating_sub(1) as usize;
+        let display = format!(
+            "[{}/{}] {} > {}",
+            (index + 1).min(count),
+            count,
+            filter,
+            selected
+        );
+        let visible = display
+            .chars()
+            .take_while(|c| {
+                let Some(left) = room.checked_sub(c.width().unwrap_or_default()) else {
+                    return false;
+                };
+                room = left;
+                true
+            })
+            .collect::<String>();
+        execute!(out, cursor::MoveToColumn(0), Clear(ClearType::CurrentLine))?;
+        write!(out, "{visible}")?;
+        out.flush()?;
+        let Event::Key(key) = event::read()? else {
+            continue;
+        };
+        if key.kind != KeyEventKind::Press {
+            continue;
+        }
+        match key.code {
+            KeyCode::Esc => break None,
+            KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => break None,
+            KeyCode::Enter if count > 0 => break Some(selected.to_owned()),
+            KeyCode::Down if count > 0 => index = (index + 1) % count,
+            KeyCode::Up if count > 0 => index = (index + count - 1) % count,
+            KeyCode::Backspace => {
+                filter.pop();
+                index = 0;
+            }
+            KeyCode::Char(c) if !c.is_control() && filter.len() < 512 => {
+                filter.push(c);
+                index = 0;
+            }
+            _ => {}
+        }
+    };
+    writeln!(out, "\r\n")?;
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn queued_input_never_submits() {
+        let mut line = Draft::default();
+        let cancel = AtomicBool::new(false);
+        buffer_input(&mut line, &cancel, Event::Paste("next".into())).unwrap();
+        buffer_input(
+            &mut line,
+            &cancel,
+            Event::Key(event::KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+        )
+        .unwrap();
+        buffer_input(
+            &mut line,
+            &cancel,
+            Event::Key(event::KeyEvent::new(
+                KeyCode::Char('c'),
+                KeyModifiers::CONTROL,
+            )),
+        )
+        .unwrap();
+        assert_eq!(line.text(), "next\n");
+        assert!(cancel.load(std::sync::atomic::Ordering::Acquire));
     }
 }

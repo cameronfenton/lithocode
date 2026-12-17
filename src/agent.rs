@@ -126,7 +126,7 @@ impl Agent {
             req.as_object_mut().unwrap().remove("max_tokens");
             let count = loop {
                 req["messages"] = Value::Array(messages);
-                let n = self.api.count(&req)?;
+                let n = self.api.count_with_cancel(&req, cancel)?;
                 messages = std::mem::take(req["messages"].as_array_mut().unwrap());
                 if n.saturating_add(max.min(2048) + 128) <= budget || !trim_oldest(&mut messages) {
                     break n;

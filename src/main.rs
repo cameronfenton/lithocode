@@ -134,7 +134,10 @@ fn run(opt: Options) -> Result<()> {
     let cfg = project_defaults(&cwd)?;
     let mut settings = load()?;
     let mut api = Basalt::new()?;
-    api.connect()?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    let flag = cancel.clone();
+    ctrlc::set_handler(move || flag.store(true, Ordering::Relaxed))?;
+    api.connect_with_cancel(&cancel)?;
     let cap: Vec<_> = PRESETS
         .into_iter()
         .filter(|n| n * 1024 <= api.capacity)
@@ -150,9 +153,6 @@ fn run(opt: Options) -> Result<()> {
         settings.budget = Some(k);
         save(&settings)?;
     }
-    let cancel = Arc::new(AtomicBool::new(false));
-    let flag = cancel.clone();
-    ctrlc::set_handler(move || flag.store(true, Ordering::Relaxed))?;
     if opt.bench {
         let points = calibrate(&api, &cancel, |s| {
             if !opt.json {
