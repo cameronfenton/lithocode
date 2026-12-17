@@ -48,6 +48,9 @@ fn project_root() -> Result<String> {
         .trim_start_matches(r"\\?\")
         .to_owned())
 }
+pub fn audit_path(agent: &crate::agent::Agent) -> Result<PathBuf> {
+    Ok(session_path(agent)?.with_extension("json.actions.log"))
+}
 fn save_session(agent: &crate::agent::Agent) -> Result<()> {
     let path = session_path(agent)?;
     let dir = path.parent().unwrap();
@@ -120,7 +123,7 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
         execute!(out, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
         writeln!(
             out,
-            "◆ LITHOCODE  {} · {}K · {} · /help for commands",
+            "â—† LITHOCODE  {} Â· {}K Â· {} Â· /help for commands",
             crate::tools::clean(&agent.api.model),
             agent.budget / 1024,
             agent.mode
@@ -128,11 +131,18 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
         out.flush()?;
         loop {
             execute!(out, cursor::Show)?;
-            let width = terminal::size()?.0.saturating_sub(4) as usize;
+            let prefix = if agent.workspace.access == "auto" {
+                "[YOLO] > "
+            } else if agent.planning {
+                "[PLAN] > "
+            } else {
+                "> "
+            };
+            let width = (terminal::size()?.0 as usize).saturating_sub(prefix.len() + 2);
             let (preview, col) = line.preview(width);
             execute!(out, cursor::MoveToColumn(0), Clear(ClearType::CurrentLine))?;
-            write!(out, "> {preview}")?;
-            execute!(out, cursor::MoveToColumn(col + 2))?;
+            write!(out, "{prefix}{preview}")?;
+            execute!(out, cursor::MoveToColumn(col + prefix.len() as u16))?;
             out.flush()?;
             match event::read()? {
                 Event::Key(key) if key.kind == KeyEventKind::Press => match key.code {
@@ -207,7 +217,7 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                             if query == "/help" {
                                 writeln!(
                                     out,
-                                    "\r\nCtrl+V / Alt+V paste | /paste | /image PATH | Ctrl+S stash | Ctrl+U clear | Alt+Enter newline\r\n/context 16|32|64|128  /mode fast|low|high  /tools none|read|ask|auto  /save /resume /diff /bench /default /status  /clear  /undo  /exit"
+                                    "\r\nCtrl+V / Alt+V paste | /paste | /image PATH | Ctrl+S stash | Ctrl+U clear | Alt+Enter newline\r\n/context 16|32|64|128  /mode fast|low|high  /tools none|read|ask|auto /yolo [on|off] /plan [off]  /save /resume /diff /bench /default /status  /clear  /undo  /exit"
                                 )?;
                                 continue;
                             }
@@ -232,13 +242,41 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                             if query == "/status" {
                                 writeln!(
                                     out,
-                                    "\r\n{} · {} context · {} used / {} budget · {} messages · tools {}",
+                                    "\r\n{} Â· {} context Â· {} used / {} budget Â· {} messages Â· tools {}",
                                     crate::tools::clean(&agent.api.model),
                                     agent.api.capacity,
                                     agent.used,
                                     agent.budget,
                                     agent.history.len(),
                                     agent.workspace.access
+                                )?;
+                                continue;
+                            }
+                            if matches!(
+                                query.as_str(),
+                                "/yolo" | "/yolo on" | "/yolo off" | "/plan" | "/plan off"
+                            ) {
+                                agent.planning = query == "/plan";
+                                let auto = query == "/yolo on"
+                                    || (query == "/yolo" && agent.workspace.access != "auto");
+                                agent.workspace.access = if auto {
+                                    "auto"
+                                } else if agent.planning {
+                                    "read"
+                                } else {
+                                    "ask"
+                                }
+                                .to_owned();
+                                writeln!(
+                                    out,
+                                    "\r\n{}",
+                                    if auto {
+                                        "YOLO enabled. Edits and unsandboxed commands run without confirmation."
+                                    } else if agent.planning {
+                                        "Planning with read-only tools."
+                                    } else {
+                                        "Ask before editing or running commands."
+                                    }
                                 )?;
                                 continue;
                             }
@@ -254,6 +292,7 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                                     next
                                 };
                                 if ["none", "read", "ask", "auto"].contains(&next) {
+                                    agent.planning = false;
                                     agent.workspace.access = next.to_owned();
                                     writeln!(out, "\r\nTools: {next}")?;
                                 } else {

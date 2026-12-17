@@ -33,6 +33,7 @@ pub struct Agent {
     pub used: usize,
     pub history: Vec<Value>,
     pub max_steps: usize,
+    pub planning: bool,
 }
 impl Agent {
     pub fn new(api: Basalt, workspace: Workspace, budget: usize, mode: String) -> Self {
@@ -44,6 +45,7 @@ impl Agent {
             used: 0,
             history: vec![],
             max_steps: 64,
+            planning: false,
         }
     }
     pub fn clear(&mut self) {
@@ -90,6 +92,15 @@ impl Agent {
         };
         messages.push(json!({"role":"user","content":content}));
         let mut req = json!({"system":SYSTEM});
+        if self.planning {
+            ensure!(
+                matches!(self.workspace.access.as_str(), "read" | "none"),
+                "Plan mode requires read-only access"
+            );
+            req["system"] = json!(format!(
+                "{SYSTEM} Produce an implementation plan with scope, risks and verification. Do not change any files or execute commands."
+            ));
+        }
         let defs = schemas(&self.workspace.access);
         if !defs.is_empty() {
             req["tools"] = json!(defs);

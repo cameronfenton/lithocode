@@ -15,7 +15,7 @@ litho --tools none --mode fast --json -p "Reply with OK"
 litho
 ```
 
-Use `litho --help` for flags and `/help` in chat. One-shot mode accepts piped text. It defaults to read access. Use `none` to disable tools. Interactive `ask` requires confirmation for changes and commands. **Auto mode runs commands with your full account privileges.** File filters do not sandbox commands. Only use auto in a trusted, isolated environment. Sessions and auto-approval logs are plaintext and may contain source code and command output. Keep the settings directory private.
+Use `litho --help` for flags and `/help` in chat. One-shot mode accepts piped text and defaults to read access. Only an explicit --yolo flag enables one-shot changes. Use `none` to disable tools. Interactive `ask` requires confirmation for changes and commands. **Auto mode runs commands with your full account privileges.** File filters do not sandbox commands. Only use auto in a trusted, isolated environment. Sessions and auto-approval logs are plaintext and may contain source code and command output. Keep the settings directory private.
 
 `litho --bench` measures model throughput and writes calibration data. Use `--context 32 --save-default` to persist a 32K working budget. Settings live under `LITHO_HOME`, defaulting to `~/.lithocode` with legacy settings support. Example `config.json` with project overrides and higher-priority CLI flags
 
@@ -24,6 +24,12 @@ Use `litho --help` for flags and `/help` in chat. One-shot mode accepts piped te
 ```
 
 Run `litho-editor --help` for the newline-delimited JSON-RPC bridge. Start with `{"jsonrpc":"2.0","id":1,"method":"initialize"}`. The editor allows only none or read access. Cancellation is cooperative and can be delayed while waiting for a blocking server read.
+
+## Select permissions
+
+Use `litho --plan` or `/plan` for a read-only implementation plan. Use `/plan off` to return to approval prompts.
+
+**YOLO mode** automatically approves edits and unsandboxed commands under your OS account. Use it only in an isolated environment you trust. Run `litho --yolo`, or explicitly opt in for one task with `litho --yolo --max-steps 8 -p "Run the tests and fix the failure"`. In chat, `/yolo` toggles the mode and `/yolo off` returns to ask. The prompt shows the active mode. Auto-approved actions are recorded in the project-specific `*.actions.log` beneath the settings directory. A failed log write blocks the action. The flag never modifies the defaults. Editor requests cannot select YOLO.
 
 ## Paste images and long text
 
@@ -54,9 +60,9 @@ Windows, local Qwen4-35B-A3B, 128K capacity. Median wall time in milliseconds in
 
 | Task | Previous TypeScript CLI | Rust release | Speedup |
 |---|---:|---:|---:|
-| Help | 46.64 | 6.81 | 6.85Ã— |
-| Status JSON | 66.81 | 11.95 | 5.59Ã— |
-| Short fast-mode reply | 98.22 | 38.60 | 2.54Ã— |
+| Help | 46.64 | 6.81 | 6.85Ãƒâ€” |
+| Status JSON | 66.81 | 11.95 | 5.59Ãƒâ€” |
+| Short fast-mode reply | 98.22 | 38.60 | 2.54Ãƒâ€” |
 
 Run `cargo build --release --locked` then `python bench/timing.py target/release/litho.exe` on Windows. The same driver took `node dist/cli.js` for the previous build. It checks the short reply and prints all samples. These sequential measurements include warm caches. Longer generation, editing quality and model throughput need separate evaluation.
 

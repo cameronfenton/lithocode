@@ -33,6 +33,12 @@ struct Options {
     /// ask and auto require interactive chat. Shell commands are unsandboxed.
     #[arg(long,value_parser=["none","read","ask","auto"])]
     tools: Option<String>,
+    /// Automatically approve edits and unsandboxed shell commands for this invocation
+    #[arg(long,conflicts_with_all=["tools","plan"])]
+    yolo: bool,
+    /// Restrict the agent to read-only planning
+    #[arg(long, conflicts_with = "tools")]
+    plan: bool,
     /// Emit machine-readable results
     #[arg(long)]
     json: bool,
@@ -154,7 +160,14 @@ fn run() -> Result<()> {
         && !opt.json
         && !opt.jsonl;
     let mode = opt.mode.or(cfg.mode).unwrap_or_else(|| "low".into());
-    let access = opt.tools.or(cfg.tools).unwrap_or_else(|| {
+    let access = if opt.yolo {
+        Some("auto".into())
+    } else if opt.plan {
+        Some("read".into())
+    } else {
+        opt.tools.or(cfg.tools)
+    }
+    .unwrap_or_else(|| {
         if interactive {
             "ask".into()
         } else {
@@ -167,7 +180,7 @@ fn run() -> Result<()> {
         "Invalid mode or access"
     );
     ensure!(
-        interactive || matches!(access.as_str(), "read" | "none"),
+        opt.yolo || interactive || matches!(access.as_str(), "read" | "none"),
         "Approval mode requires an interactive terminal"
     );
     ensure!(
@@ -181,6 +194,11 @@ fn run() -> Result<()> {
     let mut agent = Agent::new(api, Workspace::new(cwd, access)?, k * 1024, mode);
     ensure!((1..=512).contains(&opt.max_steps), "Choose 1 to 512 steps");
     agent.max_steps = opt.max_steps;
+    agent.planning = opt.plan;
+    if opt.yolo {
+        eprintln!("YOLO enabled. Edits and unsandboxed shell commands are automatically approved.");
+        agent.workspace.audit_path = Some(terminal::audit_path(&agent)?);
+    }
     if interactive {
         return terminal::chat(agent, opt.max_tokens);
     }

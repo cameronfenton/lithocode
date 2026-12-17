@@ -13,6 +13,10 @@ Each milestone starts on `dev`, passes formatting, lint, tests and a release bui
 | Transcript | Streamed text and tool events | Scrollback, collapsible tools, Markdown and syntax rendering, accessibility, themes, configurable keymap, notifications, voice and speech input. |
 | Automation | JSON results, JSONL events, step ceilings, editor RPC | Strict output schemas, stream input, cancellation deadlines, reproducible retries, budgets, event replay and machine-readable failures. |
 
+### Permissions
+
+Shipped read-only planning, interactive per-action approval, explicit YOLO execution and local audit logging. A policy engine and OS-level sandbox are still open. Test rollback, network isolation and untrusted project configuration before unattended use.
+
 ### Cross-harness backlog
 
 | Track | Scope and exit criteria |
