@@ -6,7 +6,9 @@ pub mod terminal;
 pub mod tools;
 
 pub mod attachments;
+pub mod cloud;
 mod composer;
 pub mod prompts;
 pub mod review;
 pub mod sessions;
+pub mod tasks;

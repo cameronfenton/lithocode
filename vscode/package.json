@@ -1,0 +1,105 @@
+{
+  "name": "lithocode",
+  "displayName": "Lithocode",
+  "description": "Ask a local coding agent, review a selection, or launch your own Codex or Claude Code CLI.",
+  "publisher": "cameronfenton",
+  "version": "0.4.0",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cameronfenton/lithocode.git",
+    "directory": "vscode"
+  },
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onView:lithocode.chat"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "lithocode.open",
+        "title": "Open Assistant",
+        "category": "Lithocode"
+      },
+      {
+        "command": "lithocode.selection",
+        "title": "Ask About Selection",
+        "category": "Lithocode"
+      },
+      {
+        "command": "lithocode.terminal",
+        "title": "Open Agent Terminal",
+        "category": "Lithocode"
+      },
+      {
+        "command": "lithocode.login",
+        "title": "Sign In With Official CLI",
+        "category": "Lithocode"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "lithocode.selection",
+          "when": "editorHasSelection",
+          "group": "navigation@21"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "lithocode",
+          "title": "Lithocode",
+          "icon": "media/logo.svg"
+        }
+      ]
+    },
+    "views": {
+      "lithocode": [
+        {
+          "type": "webview",
+          "id": "lithocode.chat",
+          "name": "Assistant"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Lithocode",
+      "properties": {
+        "lithocode.executable": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to the Rust litho executable. Defaults to the Cargo bin directory."
+        },
+        "lithocode.allowCloud": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Allow explicit handoff to the installed Codex and Claude Code CLIs. Verify employer policy and billing before enabling."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

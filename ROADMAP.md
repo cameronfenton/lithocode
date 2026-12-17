@@ -4,7 +4,14 @@
 
 Each milestone starts on `dev`, passes formatting, lint, tests and a release build, then goes to `main`. This is a living inventory. A row stays open until the listed workflows are tested. Hosted services require separate provider access and infrastructure.
 
-### After 0.3.0
+### Version 0.4.0
+
+- Desktop and VS Code share the Rust CLI. Local requests are the default. An explicit handoff supports installed Codex and Claude Code clients, provider login, account status and one-shot prompts. Access and billing come from the official clients. An installed CLI alone does not establish entitlement.
+- The VSIX supports a selection draft, local streaming, stop control, provider selection and terminal launch. Verified activation, command registration, selection, default-off cloud settings and a live local request. Paid cloud execution, enterprise policies, remote extension hosts and interactive approval flows need separate acceptance tests.
+- Project task lists, undo and redo in the prompt, substring recall, ephemeral chat, JSON error reporting and atomic final-answer output are available.
+- Next priorities are a repeatable installation test on clean Windows and Unix hosts, CI for the Rust and VSIX suites, signed desktop binaries, a provider diagnostic that redacts account details, tool isolation and an IDE diff view. Keep cloud configuration separate from repository defaults.
+
+### Earlier desktop additions
 
 Explicit project guidance, user Markdown skills, read-only side questions, clipboard copy and conversation rewind are implemented on the desktop. Remaining work includes nested instruction precedence, skill discovery in trusted repositories, executable hooks, MCP and persistent session trees.
 
@@ -20,9 +27,9 @@ Explicit project guidance, user Markdown skills, read-only side questions, clipb
 | Workflow | Shipped | Remaining acceptance checks |
 |---|---|---|
 | Screenshots | Clipboard bitmap input, image files, repeated CLI attachments and visual model requests | Graphical clipboard matrix across Windows Terminal, WSL, SSH, Wayland and macOS. Test terminal-specific drag and drop and inline previews. |
-| Long prompts | Bracketed paste and clipboard text, compact labels, one-key removal, editable draft, stash, history, newline, cursor movement | External editor, fuzzy history, selection, completion, undo/redo, Vim bindings, queue prompts during generation and recover drafts after crashes. |
+| Long prompts | Bracketed paste and clipboard text, compact labels, one-key removal, editable draft, stash, history, newline, cursor movement | External editor, fuzzy history, selection, completion, Vim bindings, queue prompts during generation and recover drafts after crashes. |
 | Transcript | Streamed text and tool events | Scrollback, collapsible tools, Markdown and syntax rendering, accessibility, themes, configurable keymap, notifications, voice and speech input. |
-| Automation | JSON results, JSONL events, step ceilings, editor RPC | Strict output schemas, stream input, cancellation deadlines, reproducible retries, budgets, event replay and machine-readable failures. |
+| Automation | JSON results, JSONL events, step ceilings, editor RPC | Strict output schemas, stream input, cancellation deadlines, reproducible retries, budgets, event replay and stable error codes. |
 
 ### Permissions
 

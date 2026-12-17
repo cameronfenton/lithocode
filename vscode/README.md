@@ -1,0 +1,17 @@
+# Lithocode for VS Code
+
+Open the Lithocode activity bar icon or run **Lithocode: Open Assistant**. Ask a single question with Ctrl+Enter or choose **Ask About Selection** from the editor context menu. Selected text appears in an editable draft. Only clicking Ask or using the shortcut submits it. Use Terminal for a full interactive session.
+
+## Install
+
+Build the matching Rust executable from [Lithocode](https://github.com/cameronfenton/lithocode) with `cargo install --locked --path .`. Install the VSIX in VS Code and open a trusted project folder. The extension looks in the current user's Cargo bin directory. Set `lithocode.executable` in user settings for a different absolute path. For SSH, WSL and containers, install the CLI on the workspace host.
+
+Local sidebar requests use read tools and require a running local model server. Each question starts a fresh conversation. The terminal uses your normal CLI settings.
+
+## Optional provider CLIs
+
+Cloud is disabled by default. If allowed by your organization, install Codex or Claude Code on the workspace host and enable `lithocode.allowCloud` in user settings. Choose that provider and sign in using its official CLI. No local model server is required for these providers. The extension does not store provider credentials or bundle either CLI.
+
+Cloud requests require confirmation. They can include project context, local instructions and configured integrations. The provider's active account and configuration determine billing, retention and available features. Verify the active account first. See [Codex sign-in](https://developers.openai.com/codex/auth/) and [Claude Code authentication](https://code.claude.com/docs/en/authentication).
+
+This independent extension is distributed under AGPL-3.0-only.

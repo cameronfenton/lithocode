@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-__NONCE__'; script-src 'nonce-__NONCE__';">
+<style nonce="__NONCE__">
+*{box-sizing:border-box}body{padding:12px;display:flex;flex-direction:column;gap:10px;height:100vh;color:var(--vscode-foreground)}
+header,footer{display:flex;gap:6px;align-items:center}select,textarea,button{font:inherit;color:inherit;border:1px solid var(--vscode-panel-border);border-radius:4px;padding:7px}
+select,textarea{background:var(--vscode-input-background);color:var(--vscode-input-foreground);width:100%}
+textarea{resize:vertical;min-height:70px;max-height:45vh;font-family:var(--vscode-editor-font-family)}
+button{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground);cursor:pointer;white-space:nowrap}
+button:hover{background:var(--vscode-button-secondaryHoverBackground)}button:disabled{opacity:.5;cursor:default}
+#ask{background:var(--vscode-button-background);color:var(--vscode-button-foreground);flex:1}
+#output{flex:1;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+#status,small{color:var(--vscode-descriptionForeground);font-size:12px}
+#settings{border:0;background:none;padding:3px;text-decoration:underline}
+#status{overflow-wrap:anywhere}#status.bad{color:var(--vscode-errorForeground)}
+</style></head><body>
+<header><select id="provider" aria-label="Provider"><option value="local">Local model</option><option value="codex">Codex CLI</option><option value="claude">Claude Code</option></select><button id="settings">Settings</button></header>
+<small id="hint"></small>
+<div id="output" role="log" tabindex="0">Ask about this project or right-click selected code and choose Ask About Selection.</div>
+<div id="status" role="status">Ready</div>
+<textarea id="prompt" rows="6" placeholder="Ask a question…  Ctrl+Enter to send" aria-label="Prompt"></textarea>
+<footer><button id="ask">Ask</button><button id="stop" disabled>Stop</button><button id="terminal">Terminal</button><button id="login" hidden>Sign in</button></footer>
+<script nonce="__NONCE__">
+const api=acquireVsCodeApi(), get=id=>document.getElementById(id);
+const provider=get('provider'), promptBox=get('prompt'), output=get('output'), statusBox=get('status');
+function refresh(){
+ const local=provider.value==='local';
+ get('login').hidden=local;
+ get('hint').textContent=local?'Local · read tools · one question at a time':'Official CLI · may send project context to the provider';
+}
+function busy(on){for(const id of ['ask','terminal','login','provider'])get(id).disabled=on;get('stop').disabled=!on;}
+function send(type){api.postMessage({type,provider:provider.value,prompt:type==='ask'?promptBox.value:undefined});}
+for(const id of ['settings','terminal','login','ask'])get(id).onclick=()=>{if(id==='ask')busy(true);send(id);};
+get('stop').onclick=()=>send('cancel');
+provider.onchange=()=>{output.textContent='';promptBox.value='';refresh();};
+promptBox.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();get('ask').click();}};
+window.addEventListener('message',({data:{type,value}})=>{
+ if(type==='cloud'){for(const option of provider.options)if(option.value!=='local')option.disabled=!value;if(!value)provider.value='local';refresh();}
+ if(type==='draft'){promptBox.value=value;promptBox.focus();}
+ if(type==='started'){output.textContent='';statusBox.textContent='Starting '+value+'…';statusBox.className='';}
+ if(type==='text'){output.append(document.createTextNode(value));output.scrollTop=output.scrollHeight;}
+ if(type==='status')statusBox.textContent=value;
+ if(type==='error'){statusBox.className='bad';statusBox.textContent=value;}
+ if(type==='idle')busy(false);
+});
+send('ready');
+</script></body></html>

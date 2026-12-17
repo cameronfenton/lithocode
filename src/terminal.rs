@@ -96,8 +96,16 @@ fn restore_session(agent: &mut crate::agent::Agent) -> Result<usize> {
 
 /// Interactive crossterm chat loop. Commands are handled locally; other lines
 /// are sent to the agent and its events are rendered as they arrive.
-pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
-    if session_path(&agent)?.exists()
+pub fn chat(agent: crate::agent::Agent, max: usize) -> Result<()> {
+    chat_with_persistence(agent, max, true)
+}
+pub fn chat_with_persistence(
+    mut agent: crate::agent::Agent,
+    max: usize,
+    persist: bool,
+) -> Result<()> {
+    if persist
+        && session_path(&agent)?.exists()
         && let Err(e) = restore_session(&mut agent)
     {
         eprintln!(
@@ -168,6 +176,24 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                             writeln!(out, "\r\n{}", crate::tools::clean(&e.to_string()))?;
                         }
                     }
+                    KeyCode::Char('z') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                        line.undo()
+                    }
+                    KeyCode::Char('y') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                        line.redo()
+                    }
+                    KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                        let term = line.text();
+                        if let Some((i, found)) = recall
+                            .iter()
+                            .enumerate()
+                            .rev()
+                            .find(|(_, d)| d.matches(&term))
+                        {
+                            recall_at = i;
+                            line = found.clone();
+                        }
+                    }
                     KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                         std::mem::swap(&mut line, &mut stash)
                     }
@@ -202,6 +228,30 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                             if query == "/exit" || query == "/quit" {
                                 break;
                             }
+                            if !persist
+                                && matches!(
+                                    query.split_whitespace().next(),
+                                    Some(
+                                        "/sessions"
+                                            | "/save"
+                                            | "/resume"
+                                            | "/load"
+                                            | "/branch"
+                                            | "/export"
+                                            | "/task"
+                                            | "/tasks"
+                                            | "/done"
+                                            | "/reopen"
+                                            | "/drop"
+                                    )
+                                )
+                            {
+                                writeln!(
+                                    out,
+                                    "\r\nSession and task storage disabled in ephemeral mode."
+                                )?;
+                                continue;
+                            }
                             if query == "/paste" || query.starts_with("/image ") {
                                 let paste = if query == "/paste" {
                                     attachments::clipboard()
@@ -219,7 +269,7 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                             if query == "/help" {
                                 writeln!(
                                     out,
-                                    "\r\nCtrl+V / Alt+V paste | /paste | /image PATH | Ctrl+S stash | Ctrl+U clear | Alt+Enter newline\r\n/context 16|32|64|128  /mode fast|low|high  /tools none|read|ask|auto /yolo [on|off] /plan [off]  /save /resume /diff /bench /default /status\r\n/sessions /save NAME /load NAME /branch NAME /compact N /search TEXT /export NAME\r\n/copy /btw QUESTION /rewind N /skills /skill NAME TASK /instructions FILE|off\r\n/git /changes /staged /branches /review @path  /clear  /undo  /exit"
+                                    "\r\nCtrl+V / Alt+V paste | /paste | /image PATH | Ctrl+S stash | Ctrl+U clear | Alt+Enter newline\r\n/context 16|32|64|128  /mode fast|low|high  /tools none|read|ask|auto /yolo [on|off] /plan [off]  /save /resume /diff /bench /default /status\r\n/sessions /save NAME /load NAME /branch NAME /compact N /search TEXT /export NAME\r\n/copy /btw QUESTION /rewind N /skills /skill NAME TASK /instructions FILE|off\r\nCtrl+Z undo / Ctrl+Y redo / Ctrl+R recall match\r\n/tasks /task TEXT /done ID /reopen ID /drop ID\r\n/git /changes /staged /branches /review @path  /clear  /undo  /exit"
                                 )?;
                                 continue;
                             }
@@ -326,7 +376,9 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                             }
                             if query == "/clear" {
                                 agent.clear();
-                                save_session(&agent)?;
+                                if persist {
+                                    save_session(&agent)?;
+                                }
                                 writeln!(out, "\r\nConversation cleared")?;
                                 continue;
                             }
@@ -389,7 +441,10 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                                 ) {
                                     crate::review::command(&query)
                                 } else {
-                                    crate::sessions::command(&mut agent, &query)
+                                    crate::tasks::command(&query).and_then(|notice| match notice {
+                                        Some(n) => Ok(Some(n)),
+                                        None => crate::sessions::command(&mut agent, &query),
+                                    })
                                 };
                                 let notice = match response {
                                     Ok(Some(text)) => text,
@@ -480,7 +535,7 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                                 line = draft;
                             }
                             Ok(_) => {
-                                if let Err(e) = save_session(&agent) {
+                                if persist && let Err(e) = save_session(&agent) {
                                     writeln!(
                                         out,
                                         "\r\nSession was not saved: {}",

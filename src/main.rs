@@ -16,7 +16,7 @@ use std::{
     },
 };
 
-/// Local coding agent. Start without arguments for interactive chat.
+/// Local coding agent. Start without arguments for chat. For official CLI handoff see litho cloud --help.
 #[derive(Parser)]
 #[command(name = "litho", version, disable_version_flag = true)]
 struct Options {
@@ -51,6 +51,12 @@ struct Options {
     /// Emit machine-readable results
     #[arg(long)]
     json: bool,
+    /// Write only the final answer to this path
+    #[arg(long)]
+    output_last_message: Option<std::path::PathBuf>,
+    /// Do not read or write the interactive session file
+    #[arg(long)]
+    ephemeral: bool,
     /// Measure local model speed across context sizes
     #[arg(long)]
     bench: bool,
@@ -76,13 +82,50 @@ struct Options {
 }
 
 fn main() {
-    if let Err(e) = run() {
-        eprintln!("{}", clean(&format!("{e:#}")));
-        std::process::exit(1)
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|a| a == "cloud") {
+        if matches!(args.get(2).map(String::as_str), Some("--help" | "-h")) {
+            println!(
+                "litho cloud <codex|claude> [--login|--status|--ask]\nRuns the installed official CLI with its own account, provider settings and permissions. Pipe your prompt to --ask. Omit flags to open its interactive terminal."
+            );
+            return;
+        }
+        if let Err(e) = lithocode::cloud::run(args.into_iter().skip(2).collect()) {
+            eprintln!("{}", clean(&format!("{e:#}")));
+            std::process::exit(1);
+        }
+        return;
+    }
+    let machine_jsonl = args.iter().any(|a| a == "--jsonl");
+    let machine_json = args.iter().any(|a| a == "--json");
+    let parsed = Options::try_parse_from(args);
+    let exit_code = if parsed.is_err() { 2 } else { 1 };
+    let result = match parsed {
+        Ok(opt) => run(opt),
+        Err(e)
+            if matches!(
+                e.kind(),
+                clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
+            ) =>
+        {
+            print!("{e}");
+            return;
+        }
+        Err(e) => Err(anyhow::anyhow!(e.to_string())),
+    };
+    if let Err(e) = result {
+        let message = clean(&format!("{e:#}"));
+        if machine_jsonl {
+            println!("{}", json!({"type":"error","error":message}));
+        } else if machine_json {
+            println!("{}", json!({"error":message}));
+        } else {
+            eprintln!("{message}");
+        }
+        std::process::exit(exit_code)
     }
 }
-fn run() -> Result<()> {
-    let opt = Options::parse();
+fn run(opt: Options) -> Result<()> {
     if opt.list_skills {
         println!("{}", clean(&lithocode::prompts::list()?));
         return Ok(());
@@ -171,6 +214,7 @@ fn run() -> Result<()> {
         && prompt.is_empty()
         && opt.skill.is_none()
         && opt.images.is_empty()
+        && opt.output_last_message.is_none()
         && !opt.json
         && !opt.jsonl;
     let mode = opt.mode.or(cfg.mode).unwrap_or_else(|| "low".into());
@@ -219,7 +263,7 @@ fn run() -> Result<()> {
         agent.workspace.audit_path = Some(terminal::audit_path(&agent)?);
     }
     if interactive {
-        return terminal::chat(agent, opt.max_tokens);
+        return terminal::chat_with_persistence(agent, opt.max_tokens, !opt.ephemeral);
     }
     if !io::stdin().is_terminal() {
         let mut s = String::new();
@@ -263,6 +307,12 @@ fn run() -> Result<()> {
         },
         &mut |_| false,
     )?;
+    if let Some(path) = &opt.output_last_message {
+        atomic_write(
+            path,
+            result["answer"].as_str().unwrap_or_default().as_bytes(),
+        )?;
+    }
     if opt.json || opt.jsonl {
         result["model"] = json!(agent.api.model);
         result["budget"] = json!(agent.budget);
@@ -277,5 +327,18 @@ fn run() -> Result<()> {
             eprintln!("Output limit reached.")
         }
     }
+    Ok(())
+}
+
+fn atomic_write(path: &std::path::Path, contents: &[u8]) -> Result<()> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(std::path::Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    file.write_all(contents)?;
+    file.as_file().sync_all()?;
+    file.persist(path).map_err(|e| e.error)?;
     Ok(())
 }

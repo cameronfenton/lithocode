@@ -2,9 +2,42 @@
 
 Run a coding agent against a local model server from a terminal or editor. The Rust library handles token budgets, streamed replies and tools. The CLI, editor and optional mobile bridge share that library.
 
+## VS Code and official provider CLIs
+
+[Download the 0.4.0 VSIX](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix). Install the Rust CLI on the workspace host using the commands below. In VS Code run **Extensions: Install from VSIX**, choose the file and open a trusted folder. The [extension source and setup guide](vscode/README.md) live in this repository.
+
+The sidebar opens in local mode. Right-click selected code and choose **Ask About Selection** to prepare a draft. Ctrl+Enter submits one question. The local sidebar uses read tools. Open **Terminal** for interactive editing and conversation history. Each sidebar question starts fresh.
+
+### Optional cloud handoff
+
+Install the official Codex CLI or Claude Code separately. Select an approved account in that CLI. No local inference server is needed for these commands.
+
+```sh
+litho cloud codex --status
+litho cloud codex --login
+litho cloud codex
+litho cloud claude --status
+litho cloud claude --login
+litho cloud claude
+```
+
+Pipe a question to `litho cloud codex --ask` or `litho cloud claude --ask` for one-shot use. Codex uses ephemeral execution with a read-only sandbox. Claude Code uses plan mode with Read, Grep and Glob as the built-in tools. Interactive launches follow the official client's normal permissions. No Lithocode YOLO flag is forwarded. Provider configuration, project instructions, hooks and connected servers may still apply.
+
+For VS Code, set `lithocode.allowCloud` to true in **user settings** only where permitted. Select the provider, then choose **Sign in** for the official login flow. Each cloud action requires confirmation. The extension does not copy your provider credentials, switch accounts automatically, or fall back to a cloud service when local inference fails.
+
+**Workplace use** requires an approved account, repository and provider configuration. Check billing and data retention with your administrator. A personal subscription does not confer permission to upload work code. API credentials, gateways or environment settings can change where requests go and who pays. Verify the official CLI's status before sending data. See [Codex authentication](https://developers.openai.com/codex/auth/), [Claude Code authentication](https://code.claude.com/docs/en/authentication) and [Claude Code usage terms](https://code.claude.com/docs/en/legal-and-compliance).
+
+### Tasks and automation
+
+- Use `/task TEXT`, `/tasks`, `/done ID`, `/reopen ID` and `/drop ID` for the current project's local checklist.
+- Ctrl+Z and Ctrl+Y undo and redo draft edits. Ctrl+R recalls the latest prompt containing the typed text.
+- `litho --ephemeral` disables automatic session restore, conversation persistence and stored task commands. It still honors configuration and records auto-approval audit entries.
+- `--output-last-message PATH` atomically writes the final local answer, replacing the selected file on success. Use `--json` or `--jsonl` for machine-readable errors and check the process exit code.
+
+
 ## Getting started
 
-Install stable Rust and start a loopback HTTP server with a loaded model, at least 16K context, and the Basalt health, token counting and streaming Messages endpoints. The default address is `http://127.0.0.1:8080`. Set `LITHO_URL` to change it.
+Install stable Rust. For local inference, start a loopback HTTP server with a loaded model, at least 16K context, and the Basalt health, token counting and streaming Messages endpoints. The default address is `http://127.0.0.1:8080`. Set `LITHO_URL` to change it.
 
 ```sh
 cargo test --locked
@@ -56,7 +89,7 @@ Attach up to four images. JSONL writes one event per line and ends successful tu
 
 ## Android over Tailscale
 
-[Download the signed Android 0.3.0 APK](https://github.com/cameronfenton/lithocode/releases/download/v0.3.0/lithocode-0.3.0.apk) and [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.3.0/lithocode-0.3.0.apk.sha256). Android 8 or newer is required. The app supports multiline prompts, clipboard text and images, image selection and selectable replies. It connects by HTTPS to a Tailscale DNS name. It does not run the model on the phone.
+[Download the signed Android 0.4.0 APK](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.apk) and [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.apk.sha256). Android 8 or newer is required. The app supports multiline prompts, clipboard text and images, image selection and selectable replies. It connects by HTTPS to a Tailscale DNS name. It does not run the model on the phone.
 
 1. Connect the computer and Android device to the same tailnet. Start the local model server.
 2. Choose one connection method below. Keep pairing information private.
