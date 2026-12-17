@@ -39,6 +39,46 @@ fn route(address: &str, token_len: u64) -> Result<(&str, bool)> {
     }
 }
 
+fn bridge_answer(reply: &Value) -> Result<String> {
+    let mut answer = reply["answer"]
+        .as_str()
+        .ok_or("Invalid bridge reply.")?
+        .to_owned();
+    if let Some(tools) = reply["tools"].as_array() {
+        for tool in tools.iter().take(8) {
+            let Some(name @ ("read_file" | "list_files" | "search")) = tool["name"].as_str() else {
+                continue;
+            };
+            let Some(content) = tool["content"].as_str() else {
+                continue;
+            };
+            let status = if tool["isError"] == true {
+                " (failed)"
+            } else {
+                ""
+            };
+            answer.push_str(&format!("\n\nTool: {name}{status}\n"));
+            let end = content.floor_char_boundary(4096);
+            answer.extend(content[..end].chars().filter(|c| {
+                matches!(c, '\n' | '\t')
+                    || !(c.is_control()
+                        || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))
+            }));
+            if end < content.len() || tool["truncated"] == true {
+                answer.push_str("\n[truncated]");
+            }
+        }
+    }
+    Ok(answer)
+}
+
+#[test]
+fn bridge_tools_are_bounded_and_optional() {
+    assert_eq!(bridge_answer(&json!({"answer":"ok"})).unwrap(), "ok");
+    let shown=bridge_answer(&json!({"answer":"ok","tools":[{"name":"search","content":"\u{202e}hit","truncated":true},{"name":"unknown","content":"hidden"}]})).unwrap();
+    assert_eq!(shown, "ok\n\nTool: search\nhit\n[truncated]");
+}
+
 fn dispatch(input: &Value) -> Result<Value> {
     let (origin, direct) = route(
         input["address"].as_str().ok_or(ADDRESS)?,
@@ -65,10 +105,7 @@ fn dispatch(input: &Value) -> Result<Value> {
                 .filter_map(|b| b["text"].as_str())
                 .collect::<String>()
         } else {
-            reply["answer"]
-                .as_str()
-                .ok_or("Invalid bridge reply.")?
-                .to_owned()
+            bridge_answer(reply)?
         };
         if answer.trim().is_empty() {
             return Err("No visible model reply.");

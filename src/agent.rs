@@ -1,6 +1,6 @@
 use crate::{
     api::{Basalt, Block},
-    tools::{Workspace, schemas},
+    tools::Workspace,
 };
 use anyhow::{Result, bail, ensure};
 use serde_json::{Value, json};
@@ -72,6 +72,18 @@ impl Agent {
         event: &mut dyn FnMut(&str, Value),
         approve: &mut dyn FnMut(&str) -> bool,
     ) -> Result<Value> {
+        self.turn_observed(input, max, cancel, event, approve, &mut |_, _| {})
+    }
+    /// Observe completed tools separately from public progress events.
+    pub fn turn_observed(
+        &mut self,
+        input: (&str, &[&crate::attachments::Attachment]),
+        max: usize,
+        cancel: &AtomicBool,
+        event: &mut dyn FnMut(&str, Value),
+        approve: &mut dyn FnMut(&str) -> bool,
+        observe: &mut dyn FnMut(&str, &Value),
+    ) -> Result<Value> {
         let (prompt, images) = input;
         ensure!(
             !prompt.trim().is_empty() || !images.is_empty(),
@@ -107,7 +119,7 @@ impl Agent {
             let base = req["system"].as_str().unwrap_or(SYSTEM);
             req["system"] = json!(format!("{base}\nUser-selected project guidance:\n{rules}"));
         }
-        let defs = schemas(&self.workspace.access);
+        let defs = self.workspace.schemas();
         if !defs.is_empty() {
             req["tools"] = json!(defs);
         }
@@ -249,6 +261,7 @@ impl Agent {
                         event("status", json!({"status":e.to_string()}));
                     }
                 }
+                observe(name, &result);
                 results.push(result);
             }
             messages.push(json!({"role":"user","content":results}));

@@ -2,6 +2,8 @@
 
 Use a local model to explain selected code or review Git changes from VS Code. The sidebar runs the Lithocode Rust CLI on the workspace host.
 
+With a CLI built from source after 0.4.0, user-local [workspace policy](../README.md#select-permissions) can restrict model tools. Explicit editor selections and Git review text are sent separately.
+
 Open the Lithocode activity bar icon or run **Lithocode: Open Assistant**. Ask a single question with Ctrl+Enter or choose **Ask About Selection** from the editor context menu. Selected text appears in an editable draft. Only clicking Ask or using the shortcut submits it. Use Terminal for a full interactive session.
 
 ![Lithocode VS Code sidebar showing a local model reviewing the Android client](media/local-review.png)

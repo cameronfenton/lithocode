@@ -20,6 +20,9 @@ use std::{
 #[derive(Parser)]
 #[command(name = "litho", version, disable_version_flag = true)]
 struct Options {
+    /// Report local diagnostics as JSON without contacting a provider
+    #[arg(long, exclusive = true)]
+    doctor: bool,
     #[arg(short='v',long,action=clap::ArgAction::Version)]
     version: Option<bool>,
     /// Run a single task, optionally appending piped input
@@ -101,6 +104,10 @@ fn main() {
     let parsed = Options::try_parse_from(args);
     let exit_code = if parsed.is_err() { 2 } else { 1 };
     let result = match parsed {
+        Ok(opt) if opt.doctor => {
+            println!("{}", lithocode::doctor::report());
+            return;
+        }
         Ok(opt) => run(opt),
         Err(e)
             if matches!(

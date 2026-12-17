@@ -87,6 +87,18 @@ Use `litho --plan` or `/plan` for a read-only implementation plan. Use `/plan of
 
 **YOLO mode** automatically approves edits and unsandboxed commands under your OS account. Use it only in an isolated environment you trust. Run `litho --yolo`, or explicitly opt in for one task with `litho --yolo --max-steps 8 -p "Run the tests and fix the failure"`. In chat, `/yolo` toggles the mode and `/yolo off` returns to ask. The prompt shows the active mode. Auto-approved actions are recorded in the project-specific `*.actions.log` beneath the settings directory. A failed log write blocks the action. The flag never modifies the defaults. Editor requests cannot select YOLO.
 
+### Local policy and diagnostics (source builds after 0.4.0)
+
+Run `litho --doctor` for offline JSON diagnostics. To narrow workspace tools, put a `policy.json` in `LITHO_HOME` (default `~/.lithocode`). For example, this disables search and excludes two project-relative subtrees.
+
+```json
+{"denyTools":["search"],"denyPaths":["private","data/raw"]}
+```
+
+Optional `projects` entries map existing absolute project directories to additional denials with the same keys. Invalid configuration blocks workspace initialization. Any path denial also disables the unsandboxed shell tool. Restart desktop sessions after edits. These controls apply to workspace tools. They do not sandbox the OS, external CLIs, manual attachments or editor selections.
+
+The authenticated bridge checks the policy between turns and drops saved context when permissions change. Only enable `--read` if you trust the paired client and model with the project. When read tools are available, the model receives the host directory and project name. The response keeps `answer` and adds `tools` with up to eight read results of 4 KiB each. The shared mobile client displays these beneath the answer. Existing APKs display just the answer.
+
 ## Paste images and long text
 
 Start `litho`, copy a screenshot, then press **Alt+V** or **Ctrl+V**. If your terminal intercepts the shortcut, type `/paste` and press Enter. The image appears as a label. Type your question and press Enter to send. Use `/image "C:\work\screen shot.png"` to load a file into an empty draft. A vision-capable server is required. Images are sent to the configured loopback endpoint and may be stored in local session history.

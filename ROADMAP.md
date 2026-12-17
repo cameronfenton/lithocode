@@ -8,12 +8,13 @@ Whenever a contributor uses a useful agent capability to build Lithocode, add it
 |---|---|---|
 | Reusable skills and project instructions | Explicit Markdown skills and instruction files | Select a trusted repository skill with supporting files. Reject path escapes and show which instructions applied. |
 | MCP and plugin discovery | Planned | Discover a local MCP server, list tools and resources, call a permitted read tool, revoke access and confirm further calls fail. |
-| Parallel agents and model selection | Read workers share one local model and report progress | Give workers different budgets and isolated worktrees. Compare cost, resolve conflicting edits and preserve unrelated changes. |
+| Parallel agents and model selection | External development agents work in parallel. Built-in read workers share one local model. | Test separate model budgets, isolated worktrees and conflicting edits. |
 | Scheduled jobs and CI repair | GitHub workflow checks the repository. The Windows repair task is external to the CLI. | Diagnose a failed run, test an isolated fix, check the resulting commit on GitHub and report recovery without repeated pushes. |
 | Browser and desktop automation | External browser checks and an isolated VSIX smoke test | Inspect an approved page at phone and desktop widths, record rendering problems and repeat after repair. |
 | Web research and connected services | Explicit handoff to installed CLIs | Retrieve approved documentation with source links. Verify offline mode and show when any workspace data leaves the device. |
 | GitHub release and documentation checks | Automated checks for rendered READMEs, icons, downloads, tags and checksums | Detect a broken anchor or stale release link in a fixture and identify the exact branch and commit. |
 | Session continuity and steering | Summaries, optional drafts, cancellation and read-only side questions | Recover an interrupted tool turn and accept new instructions without replaying completed edits. |
+| Local diagnostics | Source builds include an offline `litho --doctor` report. | Check redaction against synthetic private values and verify clean installs on each OS. |
 
 ## Delivery tracker
 
@@ -62,15 +63,15 @@ Explicit project guidance, user Markdown skills, read-only side questions, clipb
 | Sketch to prompt | Not started. Whiteboard-style sketch canvas in the mobile and desktop clients: the user draws what they want, submits the sketch with a prompt, and the agent interprets it. Before acting, the agent must survey the user about the sketch, confirm its interpretation and only then proceed. | Test sketch capture, submission and interpretation on real devices. Verify the agent always asks clarifying questions and waits for explicit approval before any edit or tool call. |
 | Response formatting | Not started. Target is consistent, properly formatted responses across all platforms: terminal, VS Code, Android and iOS. Markdown rendering, code blocks, tables and structured output should display cleanly everywhere. | Verify formatting parity across all four surfaces. Test Markdown, code blocks, tables, lists and inline elements on each platform. |
 | Artifact serving | Not started. Target is better support for image generation prompts and other artifacts (files, links, media). Generated outputs should be easily linked, served or accessed from any client. | Test artifact creation, linking and serving across CLI, VS Code, Android and iOS. Verify generated images, files and links are accessible and properly referenced. |
-| Bridge workspace context | Not started. Target is for the bridge to tell the model which directory it's running from and what project it's serving, so prompts and sessions have real workspace awareness instead of hallucinated paths. | Verify the model receives accurate cwd and project context. Test that responses reference real files and directories from the bridge's working directory. |
-| Tool call formatting and serving | Not started. Target is for tool calls to be properly formatted in responses and for their results to actually be served and accessible to the client. Tool outputs should be readable, linked and usable. | Test tool call display across all platforms. Verify tool results are properly formatted, accessible and correctly referenced in responses. |
-| Bridge permission controls | Not started. Target is for the person running the bridge to be able to modify permissions and gate capabilities: which tools are available, what the model can access, what actions require approval. Runtime permission configuration without restarting the bridge. | Test permission changes at runtime. Verify gating works for tools, file access, commands and model capabilities. Confirm changes take effect immediately. |
+| Bridge workspace context | Read-enabled source builds give the model the working directory and project name when tools are available. Tool-free requests omit host metadata. | Verify relative paths with a live model on Windows and Linux. |
+| Tool call formatting and serving | Source bridge returns up to eight bounded read results. Shared mobile code labels failures and truncated output. | Test long results on a phone and add expandable output with links in each client. |
+| Bridge permission controls | Host policy narrows read tools and file subtrees between turns. Policy changes invalidate saved sessions. | Test live revocation during generation and add host-side per-action approvals. |
 | Android connection profiles | Not started. Target is for the Android app to save multiple connection profiles (different servers, tokens, modes) and switch between them easily. | Test profile creation, switching and persistence. Verify tokens are encrypted and profiles survive app restarts. |
 | Formatting robustness tests | Not started. Target is comprehensive test coverage for formatting of requests, responses, tool calls and artifacts across all platforms: terminal, VS Code, Android and iOS. | Build test suites covering Markdown, code blocks, tables, tool call display, artifact links and structured output on each platform. Verify consistent rendering and no regressions. |
 
 ### Permissions
 
-Shipped read-only planning, interactive per-action approval, explicit YOLO execution and local audit logging. A policy engine and OS-level sandbox are still open. Test rollback, network isolation and untrusted project configuration before unattended use.
+Shipped read-only planning, interactive per-action approval, explicit YOLO execution and local audit logging. Source builds support user-local tool and path denials. OS-level sandboxing remains open. Test rollback, network isolation and untrusted project configuration before unattended use.
 
 ### Cross-harness backlog
 

@@ -1,3 +1,4 @@
+use crate::policy::Policy;
 use anyhow::{Context, Result, bail};
 use regex::Regex;
 use serde_json::{Value, json};
@@ -104,6 +105,16 @@ pub fn schemas(access: &str) -> Vec<Value> {
     }
     v
 }
+pub fn schemas_with_policy(access: &str, policy: &Policy) -> Vec<Value> {
+    schemas(access)
+        .into_iter()
+        .filter(|item| {
+            item["name"]
+                .as_str()
+                .is_some_and(|name| policy.allows_tool(name))
+        })
+        .collect()
+}
 fn schema(n: &str, d: &str, req: &[&str], opt: &[&str]) -> Value {
     let mut p = serde_json::Map::new();
     for x in req.iter().chain(opt) {
@@ -119,6 +130,7 @@ struct Change {
 }
 pub struct Workspace {
     pub audit_path: Option<PathBuf>,
+    pub policy: Policy,
     root: PathBuf,
     pub access: String,
     reads: HashMap<PathBuf, String>,
@@ -131,6 +143,9 @@ impl Workspace {
     pub fn diff(&self) -> String {
         let mut lines = Vec::new();
         for c in &self.changes {
+            if !self.policy.allows_path(&c.path) {
+                continue;
+            }
             lines.push(format!("--- {}\n+++ {}", c.path, c.path));
             let before = c.before.as_deref().unwrap_or("");
             let skip = before
@@ -153,13 +168,18 @@ impl Workspace {
     }
     pub fn new(root: PathBuf, access: String) -> Result<Self> {
         let root = fs::canonicalize(root)?;
+        let policy = Policy::load(&root)?;
         Ok(Self {
             root,
             access,
+            policy,
             reads: HashMap::new(),
             changes: vec![],
             audit_path: None,
         })
+    }
+    pub fn schemas(&self) -> Vec<Value> {
+        schemas_with_policy(&self.access, &self.policy)
     }
     fn permit(&self, preview: &str, approve: &mut dyn FnMut(&str) -> bool) -> bool {
         if self.access == "auto" {
@@ -191,6 +211,9 @@ impl Workspace {
         let Some(c) = self.changes.last().cloned() else {
             return Ok("No edits in this session.".into());
         };
+        if !self.policy.allows_path(&c.path) {
+            bail!("Path is denied by local policy");
+        }
         let p = safe(&self.root, &c.path)?;
         if read(&p)? != c.after {
             bail!("File changed since the edit. Refusing to overwrite.")
@@ -220,7 +243,7 @@ impl Workspace {
         if cancel.load(Ordering::Relaxed) {
             bail!("Cancelled")
         }
-        if !schemas(&self.access).iter().any(|x| x["name"] == name) {
+        if !self.policy.allows_tool(name) || !self.schemas().iter().any(|x| x["name"] == name) {
             bail!("Tool not enabled")
         }
         let required = match name {
@@ -263,6 +286,7 @@ impl Workspace {
                 .filter(|x| {
                     !x.is_empty()
                         && (filter.is_empty() || x.contains(&filter))
+                        && self.policy.allows_path(x)
                         && !x.split('/').any(|s| blocked(s) || ignored(s))
                 })
                 .collect();
@@ -287,7 +311,9 @@ impl Workspace {
             let q = prop(input, "query");
             let mut out = vec![];
             for f in files.iter().take(4000) {
-                if let Ok(s) = read(&safe(&self.root, f)?) {
+                if self.policy.allows_path(f)
+                    && let Ok(s) = read(&safe(&self.root, f)?)
+                {
                     for (i, l) in s.lines().enumerate() {
                         if l.contains(&q) {
                             out.push(format!(
@@ -330,6 +356,9 @@ impl Workspace {
             return shell(&self.root, &cmd, cancel);
         }
         let rel = prop(input, "path");
+        if !self.policy.allows_path(&rel) {
+            bail!("Path is denied by local policy");
+        }
         let p = safe(&self.root, &rel)?;
         if name == "read_file" {
             let s = read(&p)?;

@@ -1,8 +1,10 @@
 pub mod agent;
 pub mod api;
 pub mod calibrate;
+pub mod doctor;
 pub mod editor;
 mod history;
+pub mod policy;
 pub mod terminal;
 pub mod tools;
 
