@@ -15,7 +15,11 @@ const MAX_RESULT: usize = 12_000;
 
 #[derive(Clone)]
 enum State {
-    Running,
+    Running {
+        phase: &'static str,
+        step: usize,
+        tools: usize,
+    },
     Finished(Result<String, String>),
 }
 struct Job {
@@ -48,7 +52,7 @@ fn parse_id(query: &str, prefix: &str) -> Result<u64> {
 fn active(job: &Job) -> bool {
     matches!(
         *job.state.lock().unwrap_or_else(|e| e.into_inner()),
-        State::Running
+        State::Running { .. }
     )
 }
 impl Workers {
@@ -94,10 +98,17 @@ impl Workers {
             let budget = parent.budget.min(capacity).max(1024);
             let mode = parent.mode.clone();
             let steps = parent.max_steps.min(8);
-            let id = self.next_id.saturating_add(1).max(1);
+            let id = self
+                .next_id
+                .checked_add(1)
+                .context("Worker IDs exhausted")?;
             self.next_id = id;
             let cancel = Arc::new(AtomicBool::new(false));
-            let state = Arc::new(Mutex::new(State::Running));
+            let state = Arc::new(Mutex::new(State::Running {
+                phase: "connecting",
+                step: 0,
+                tools: 0,
+            }));
             let cc = cancel.clone();
             let ss = state.clone();
             let task_owned = task.to_owned();
@@ -114,7 +125,18 @@ impl Workers {
                         let mut agent = crate::agent::Agent::new(api, workspace, budget, mode);
                         agent.max_steps = steps;
                         agent.instructions=Some("Investigate the requested task independently. Report evidence, file locations when relevant, and uncertainties. Do not change files.".into());
-                        let mut event = |_: &str, _: serde_json::Value| {};
+                        let mut event = |kind: &str, data: serde_json::Value| {
+                            if !matches!(kind, "tool" | "status") { return; }
+                            let mut state = ss.lock().unwrap_or_else(|e| e.into_inner());
+                            if let State::Running {phase, step, tools} = &mut *state {
+                                match (kind, data["status"].as_str()) {
+                                    ("tool", _) => { *tools += 1; *phase = "reading"; }
+                                    (_, Some("Counting context")) => { *step += 1; *phase = "counting"; }
+                                    (_, Some("Generating")) => *phase = "generating",
+                                    _ => {}
+                                }
+                            }
+                        };
                         let mut approve = |_: &str| false;
                         let value = agent.turn(&task_owned, 2048, &cc, &mut event, &mut approve)?;
                         let answer = value
@@ -151,8 +173,13 @@ impl Workers {
                         "{} [{}] {}",
                         j.id,
                         match &*j.state.lock().unwrap_or_else(|e| e.into_inner()) {
-                            State::Running if j.cancel.load(Ordering::Relaxed) => "cancelling",
-                            State::Running => "running",
+                            State::Running { .. } if j.cancel.load(Ordering::Relaxed) =>
+                                "cancelling",
+                            State::Running { phase, step, tools } =>
+                                return format!(
+                                    "{} [running: {phase}, step {step}, {tools} tools] {}",
+                                    j.id, j.task
+                                ),
                             State::Finished(Ok(_)) => "finished",
                             State::Finished(Err(_)) if j.cancel.load(Ordering::Relaxed) =>
                                 "cancelled",
@@ -171,7 +198,7 @@ impl Workers {
             };
             let state = job.state.lock().unwrap_or_else(|e| e.into_inner()).clone();
             return Ok(Some(match state {
-                State::Running => format!("Worker {id} is still running."),
+                State::Running { .. } => format!("Worker {id} is still running."),
                 State::Finished(Ok(s)) => s,
                 State::Finished(Err(e)) => format!("Worker {id} failed: {e}"),
             }));

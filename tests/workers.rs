@@ -144,6 +144,8 @@ fn worker_cancel() {
     let mut w = Workers::default();
     w.command("/spawn cancel me", &p).unwrap();
     let _ = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+    let jobs = w.command("/jobs", &p).unwrap().unwrap();
+    assert!(jobs.contains("generating, step 1, 0 tools"), "{jobs}");
     assert!(
         w.command("/cancel 1", &p)
             .unwrap()
