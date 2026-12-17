@@ -35,7 +35,8 @@ footer{flex-wrap:wrap;gap:6px}
 @media(max-height:400px){body{gap:5px;padding:6px}.brand svg{height:23px;width:23px}textarea{height:62px}}
 </style></head><body>
 <div class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><path fill="#0C1016" d="M0,0H108V108H0Z"/><path fill="#5FE2B2" d="M26,26L54,54L26,82L18,74L38,54L18,34Z"/><path fill="#E2E9F1" d="M54,68H90V79H54Z"/></svg>LITHOCODE<button id="settings">Settings</button></div>
-<header><select id="provider" aria-label="Provider"><option value="local">Local model</option><option value="codex">Codex CLI</option><option value="claude">Claude Code</option></select></header>
+<header><select id="provider" aria-label="Provider"><option value="local">Local model</option><option value="codex">Codex CLI</option><option value="claude">Claude Code CLI</option></select></header>
+<button id="openClaude" title="Sign in and chat in Anthropic’s official extension. No local server required.">Open Claude Code</button>
 <small id="hint"></small>
 <div id="output" role="log" tabindex="0">Ask about this project or right-click selected code and choose Ask About Selection.</div>
 <div id="status" role="status">Ready</div>
@@ -157,7 +158,8 @@ function refresh(){
  get('login').hidden=local;
  get('hint').textContent=local?'Read-only tools · One question at a time':'Official CLI · may send project context to the provider';
 }
-function busy(on){for(const id of ['ask','terminal','login','provider'])get(id).disabled=on;get('stop').disabled=!on;}
+function busy(on){for(const id of ['ask','terminal','login','provider','openClaude'])get(id).disabled=on;get('stop').disabled=!on;}
+get('openClaude').onclick=()=>api.postMessage({type:'openClaude'});
 function send(type){api.postMessage({type,provider:provider.value,prompt:type==='ask'?promptBox.value:undefined});}
 for(const id of ['settings','terminal','login','ask'])get(id).onclick=()=>{if(id==='ask')busy(true);send(id);};
 get('stop').onclick=()=>send('cancel');

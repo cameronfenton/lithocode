@@ -42,6 +42,10 @@ The sidebar opens in local mode. Right-click selected code and choose **Ask Abou
 
 *Source build preview with a real local model response to a question about this repository.*
 
+### Claude subscription in VS Code
+
+The 0.4.1 extension source adds [Open Claude Code](vscode/README.md#claude-subscription-without-a-local-server). This opens Anthropic's official extension for sign-in and chat without Basalt or the Rust CLI. The published 0.4.0 VSIX only offers CLI handoff.
+
 ### Optional cloud handoff
 
 Install the official Codex CLI or Claude Code separately. Select an approved account in that CLI. No local inference server is needed for these commands.

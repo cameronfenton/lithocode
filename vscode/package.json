@@ -4,7 +4,7 @@
   "displayName": "Lithocode - Local AI Coding Agent",
   "description": "Ask a local AI coding agent about selected code, review Git changes and open the Rust CLI in VS Code.",
   "publisher": "cameronfenton",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
@@ -35,6 +35,11 @@
   ],
   "contributes": {
     "commands": [
+      {
+        "command": "lithocode.openClaude",
+        "title": "Open Claude Code for Subscription Sign-In and Chat",
+        "category": "Lithocode"
+      },
       {
         "command": "lithocode.open",
         "title": "Open Assistant",
@@ -101,7 +106,7 @@
           "type": "boolean",
           "default": false,
           "scope": "machine",
-          "description": "Allow explicit handoff to the installed Codex and Claude Code CLIs. Verify employer policy and billing before enabling."
+          "description": "Allow explicit handoff to the official Claude Code extension and installed Codex and Claude Code CLIs. Verify employer policy and billing before enabling."
         }
       }
     }

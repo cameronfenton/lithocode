@@ -49,6 +49,32 @@ function activate(context) {
     if (provider) await launch(provider,action);
   }
   register('open',open);
+  register('openClaude',async()=>{
+    if (!workspace.isTrusted) throw Error('Lithocode requires a trusted workspace.');
+    if (!enabled()) {
+      const choice = await window.showInformationMessage(
+        'Enable Lithocode: Allow Cloud in user settings to open Claude Code, then try again.',
+        'Open Settings');
+      if (choice) await commands.executeCommand('workbench.action.openSettings','lithocode.allowCloud');
+      return;
+    }
+    const id = 'anthropic.claude-code';
+    const extension = vscode.extensions.getExtension(id);
+    if (!extension) {
+      await commands.executeCommand('extension.open',id);
+      window.showInformationMessage('Install or enable Claude Code by Anthropic, then choose Open Claude Code again.');
+      return;
+    }
+    const choice = await window.showInformationMessage(
+      'Open Anthropic’s Claude Code for sign-in and chat? Check the active account and billing there. Your Lithocode draft stays here.',
+      {modal:true}, 'Open Claude Code');
+    if (!choice) return;
+    const available = extension.packageJSON.contributes?.commands ?? [];
+    const command = ['claude-vscode.sidebar.open','claude-vscode.editor.open']
+      .find(name => available.some(item => item.command === name));
+    if (!command) throw Error('Update Claude Code or open it from its icon in VS Code.');
+    await commands.executeCommand(command);
+  });
   register('terminal',()=>choose('terminal'));
   register('login',()=>choose('login'));
   register('selection',async()=>{
@@ -77,6 +103,7 @@ function activate(context) {
             return;
           }
           if (m.type==='cancel') {job?.cancel();return;}
+          if (m.type==='openClaude') {await commands.executeCommand('lithocode.openClaude');return;}
           if (m.type==='settings') {commands.executeCommand('workbench.action.openSettings','lithocode.allowCloud');return;}
           if (locked || !['ask','login','terminal'].includes(m.type)) return;
           locked=true;

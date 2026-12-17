@@ -34,7 +34,7 @@ Whenever a contributor uses a useful agent capability to build Lithocode, add it
 | Priority surveys and handoff | External development surveys feed the ordered queue and dev checkpoint above. Lithocode supports project tasks. | Resume from the checkpoint in a fresh session and verify the first unfinished item and its tests. |
 | Scheduled jobs and CI repair | GitHub workflow checks the repository. The Windows repair task is external to the CLI. | Diagnose a failed run, test an isolated fix, check the resulting commit on GitHub and report recovery without repeated pushes. |
 | Browser and desktop automation | External browser checks and an isolated VSIX smoke test | Inspect an approved page at phone and desktop widths, record rendering problems and repeat after repair. |
-| Web research and connected services | Explicit handoff to installed CLIs | Retrieve approved documentation with source links. Verify offline mode and show when any workspace data leaves the device. |
+| Web research and connected services | Explicit CLI handoff and a source VS Code command opening the official Claude Code UI. External development checks use provider documentation and the installed extension manifest. | Retrieve approved documentation with source links. Verify offline mode and show when any workspace data leaves the device. |
 | GitHub release and documentation checks | Automated checks for rendered READMEs, parent-directory links, icons, downloads, tags and checksums | Detect a broken anchor or stale release link in a fixture and identify the exact branch and commit. |
 | Session continuity and steering | Summaries, optional drafts, cancellation and read-only side questions | Recover an interrupted tool turn and accept new instructions without replaying completed edits. |
 | Local diagnostics | Source builds include an offline `litho --doctor` report. | Synthetic invalid settings test redaction. Verify clean installs on each OS. |
@@ -42,6 +42,8 @@ Whenever a contributor uses a useful agent capability to build Lithocode, add it
 ## Delivery tracker
 
 Each milestone starts on `dev`, passes formatting, lint, tests and a release build, then goes to `main`. This is a living inventory. A row stays open until the listed workflows are tested. Hosted services require separate provider access and infrastructure.
+
+2026-12-17 - Formatting commit `36c702f` passed on both branches. The 0.4.1 VSIX adds a subscription handoff to Anthropic's extension. Twelve editor tests cover the desktop workflows including confirmation, missing extension and disabled cloud access. Verify browser sign-in on a clean host with an eligible account. No live subscription prompt was sent. Resume the desktop priorities above after this handoff.
 
 ### Desktop and Android updates after 0.4.0
 

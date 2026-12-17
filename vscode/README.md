@@ -18,6 +18,12 @@ After v0.4.0, the sidebar streams plain text and formats headings, emphasis, inl
 
 Run **Lithocode: Review Active File Changes** for a tracked file in a trusted Git workspace. If both staged and unstaged changes exist, choose the comparison. This command is in the source build after v0.4.0.
 
+## Claude subscription without a local server
+
+The 0.4.1 source build adds **Open Claude Code**. The published 0.4.0 VSIX lacks this button. Install the new VSIX and [Claude Code by Anthropic](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) in VS Code. Open a trusted folder and enable `lithocode.allowCloud` in user settings if permitted. Choose **Open Claude Code** in Lithocode and confirm. Sign in with your Claude subscription and enter prompts in Anthropic's panel. If the Marketplace opens, install or enable the extension and repeat the action.
+
+This command needs no Basalt server, Rust binary or separate CLI. It passes no draft or credentials. Check the account and provider in Claude Code before sending project data. A configured API key or gateway can change billing. See [Anthropic authentication](https://code.claude.com/docs/en/authentication). The provider dropdown and **Sign in** button are separate CLI workflows.
+
 ## Install
 
 Build the matching Rust executable from [Lithocode](https://github.com/cameronfenton/lithocode) with `cargo install --locked --path .`. Install the VSIX in VS Code and open a trusted project folder. The extension looks in the current user's Cargo bin directory. Set `lithocode.executable` in user settings for a different absolute path. For SSH, WSL and containers, install the CLI on the workspace host.
