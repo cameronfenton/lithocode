@@ -48,6 +48,15 @@ struct Options {
     save_default: bool,
     #[arg(long, default_value_t = 4096)]
     max_tokens: usize,
+    /// Attach a local image to a one-shot request (repeat up to four times)
+    #[arg(short = 'i', long = "image")]
+    images: Vec<std::path::PathBuf>,
+    /// Stream newline-delimited events followed by a result
+    #[arg(long,conflicts_with_all=["json","bench","status","save_default"])]
+    jsonl: bool,
+    /// Bound model calls per turn
+    #[arg(long, default_value_t = 64)]
+    max_steps: usize,
     prompt: Vec<String>,
 }
 
@@ -138,8 +147,12 @@ fn run() -> Result<()> {
         .chain(opt.prompt)
         .collect::<Vec<_>>()
         .join(" ");
-    let interactive =
-        io::stdin().is_terminal() && io::stdout().is_terminal() && prompt.is_empty() && !opt.json;
+    let interactive = io::stdin().is_terminal()
+        && io::stdout().is_terminal()
+        && prompt.is_empty()
+        && opt.images.is_empty()
+        && !opt.json
+        && !opt.jsonl;
     let mode = opt.mode.or(cfg.mode).unwrap_or_else(|| "low".into());
     let access = opt.tools.or(cfg.tools).unwrap_or_else(|| {
         if interactive {
@@ -166,6 +179,8 @@ fn run() -> Result<()> {
         "Invalid output limit"
     );
     let mut agent = Agent::new(api, Workspace::new(cwd, access)?, k * 1024, mode);
+    ensure!((1..=512).contains(&opt.max_steps), "Choose 1 to 512 steps");
+    agent.max_steps = opt.max_steps;
     if interactive {
         return terminal::chat(agent, opt.max_tokens);
     }
@@ -179,11 +194,21 @@ fn run() -> Result<()> {
             prompt.push_str(&s);
         }
     }
-    let mut result = agent.turn(
-        &prompt,
+    ensure!(opt.images.len() <= 4, "At most four images per prompt");
+    let images = opt
+        .images
+        .iter()
+        .map(|p| lithocode::attachments::from_path(p))
+        .collect::<Result<Vec<_>>>()?;
+    let mut result = agent.turn_with(
+        (&prompt, &images.iter().collect::<Vec<_>>()),
         opt.max_tokens,
         &cancel,
         &mut |kind, v| {
+            if opt.jsonl {
+                println!("{}", json!({"type":kind,"data":v}));
+                return;
+            }
             if opt.json {
                 return;
             }
@@ -198,10 +223,14 @@ fn run() -> Result<()> {
         },
         &mut |_| false,
     )?;
-    if opt.json {
+    if opt.json || opt.jsonl {
         result["model"] = json!(agent.api.model);
         result["budget"] = json!(agent.budget);
-        println!("{result}");
+        if opt.jsonl {
+            println!("{}", json!({"type":"result","data":result}))
+        } else {
+            println!("{result}");
+        }
     } else {
         println!();
         if result["truncated"] == true {

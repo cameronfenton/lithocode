@@ -1,5 +1,37 @@
 # CLI harness roadmap
 
+## Delivery tracker
+
+Each milestone starts on `dev`, passes formatting, lint, tests and a release build, then goes to `main`. This is a living inventory. A row stays open until the listed workflows are tested. Hosted services require separate provider access and infrastructure.
+
+### Input and interaction
+
+| Workflow | Shipped | Remaining acceptance checks |
+|---|---|---|
+| Screenshots | Clipboard bitmap input, image files, repeated CLI attachments and visual model requests | Graphical clipboard matrix across Windows Terminal, WSL, SSH, Wayland and macOS. Test terminal-specific drag and drop and inline previews. |
+| Long prompts | Bracketed paste and clipboard text, compact labels, one-key removal, editable draft, stash, history, newline, cursor movement | External editor, fuzzy history, selection, completion, undo/redo, Vim bindings, queue prompts during generation and recover drafts after crashes. |
+| Transcript | Streamed text and tool events | Scrollback, collapsible tools, Markdown and syntax rendering, accessibility, themes, configurable keymap, notifications, voice and speech input. |
+| Automation | JSON results, JSONL events, step ceilings, editor RPC | Strict output schemas, stream input, cancellation deadlines, reproducible retries, budgets, event replay and machine-readable failures. |
+
+### Cross-harness backlog
+
+| Track | Scope and exit criteria |
+|---|---|
+| Tasks | Interactive clarification, editable plans, checklists, dependency graphs, scheduled routines, background processes and a task monitor. Resume interrupted work without repeating completed actions. |
+| Project context | File picker, repository maps, LSP symbols and diagnostics, nested instructions, user preferences, memory inspection, imports and scoped overrides. Demonstrate trust boundaries on a hostile checkout. |
+| Change control | Per-hunk acceptance, annotated review, checkpoints, rewind, branch isolation, pull request review, issue context, conflict recovery and CI checks. Preserve edits made outside the agent. |
+| Extensibility | Local and remote MCP transports, tools, prompts, resources, OAuth, registry, skills, hooks, custom agents and signed plugin updates. Test revocation and disconnected servers. |
+| Agent orchestration | Parallel read workers, worktree writers, delegation, handoffs, task steering and budgets. Show provenance and resolve conflicting edits before merge. |
+| Runtime | Shell streaming, persistent terminals, background jobs, PTYs, process-tree cleanup, filesystem and network isolation, permission policies and audit export. Verify denial before execution. |
+| Providers | Model catalog, profiles, authentication, routing, fallback, reasoning controls, context meters, caching, cost reports, local and hosted providers. Preserve offline-by-default behavior. |
+| Connected workflows | Optional browsing, retrieval, browser automation, remote sessions, web and mobile handoff, IDE integrations, SDKs, CI bots, shared sessions and team policy. Verify explicit consent before transmission. |
+| Distribution | Installers, shell completion, diagnostics, telemetry controls, signed releases, updates, rollback, SBOM, cross-platform packaging, benchmark corpus and compatibility matrix. Exercise clean installs on each OS. |
+
+Reference workflows come from [Codex CLI](https://developers.openai.com/codex/cli/features/), [Claude Code interactive mode](https://code.claude.com/docs/en/interactive-mode), [Claude Code extensions](https://code.claude.com/docs/en/features-overview) and [OpenCode TUI](https://opencode.ai/docs/cli/tui/). Product-specific hosted services and proprietary assets are outside the local executable.
+
+
+## Verification plan
+
 The initial Rust release targets local inference. The comparison covers the [Codex CLI](https://developers.openai.com/codex/cli/features/) and [Claude Code extension model](https://code.claude.com/docs/en/features-overview). Recheck each reference when implementing a milestone. These are capability targets, with independent implementation and tests.
 
 | Priority | Current boundary | Deliverable and release check |
@@ -12,8 +44,8 @@ The initial Rust release targets local inference. The comparison covers the [Cod
 | P1 | Simple config and system instructions | Add hierarchical project instructions, trust prompts, named profiles, plan-only execution, custom commands and reusable skills. Test precedence and malicious repository fixtures. |
 | P1 | Fixed built-in tools | Add permissioned MCP clients, hooks, plugin manifests, typed tool discovery and resource limits. Test hostile output and disconnected servers. |
 | P1 | One local agent | Schedule read-only research workers and isolated write workers with budgets, cancellation, ownership and merge review. Measure conflict rate and time to verified completion. |
-| P2 | Text input and a single model endpoint | Add optional image input, file references, model selection, provider adapters, opt-in search and network controls. Verify offline mode sends no external requests. |
-| P2 | One-shot JSON and stdio | Add streaming JSON for CI, schema-constrained final answers, SDK examples, IDE adapters, background jobs, notifications and explicit remote handoff. Test reconnect and secret redaction. |
+| P2 | Text and image input on a single model endpoint | Add file references, model selection, provider adapters, opt-in search and network controls. Verify offline mode sends no external requests. |
+| P2 | One-shot JSON and stdio | Extend JSONL for CI with schema-constrained final answers, SDK examples, IDE adapters, background jobs, notifications and explicit remote handoff. Test reconnect and secret redaction. |
 | P2 | Local timing and calibration | Add task suites measuring correctness, tool latency, memory, long-context performance and cold start. Publish reproducible platform builds, dependency notices, SBOM and signed updates. |
 
 Keep model-dependent benchmarks separate from deterministic tests. Require an explicit trust decision before enabling integrations that can send workspace data off-device.

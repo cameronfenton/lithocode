@@ -25,15 +25,38 @@ Use `litho --help` for flags and `/help` in chat. One-shot mode accepts piped te
 
 Run `litho-editor --help` for the newline-delimited JSON-RPC bridge. Start with `{"jsonrpc":"2.0","id":1,"method":"initialize"}`. The editor allows only none or read access. Cancellation is cooperative and can be delayed while waiting for a blocking server read.
 
+## Paste images and long text
+
+Start `litho`, copy a screenshot, then press **Alt+V** or **Ctrl+V**. If your terminal intercepts the shortcut, type `/paste` and press Enter. The image appears as a label. Type your question and press Enter to send. Use `/image "C:\work\screen shot.png"` to load a file into an empty draft. A vision-capable server is required. Images are sent to the configured loopback endpoint and may be stored in local session history.
+
+Paste multiline text or more than 256 bytes to see a compact label. Backspace after a label removes it as a unit. The full text goes to the model when submitted. Each paste can contain up to 8 MB. Model context limits still apply. If a request fails, edit the retained draft and retry. A pasted slash command is treated as prompt text.
+
+| Keys | Action |
+|---|---|
+| Left, Right, Home, End, Delete | Edit the draft |
+| Alt+Enter | Insert a newline when the terminal passes the modifier |
+| Ctrl+S | Swap the draft with a stashed draft |
+| Ctrl+U | Clear the draft |
+| Up, Down | Recall earlier prompts with their attachments |
+| Tab | Cycle available context budgets |
+
+```sh
+litho -i before.png -i after.png -p "Compare these screenshots"
+litho --jsonl --max-steps 8 -p "Explain the test failures"
+```
+
+Attach up to four images. JSONL writes one event per line and ends successful turns with a result event.
+
+
 ## Measurements
 
 Windows, local Qwen4-35B-A3B, 128K capacity. Median wall time in milliseconds including process startup. Each command ran once to warm up and ten times for measurement.
 
 | Task | Previous TypeScript CLI | Rust release | Speedup |
 |---|---:|---:|---:|
-| Help | 46.64 | 6.81 | 6.85× |
-| Status JSON | 66.81 | 11.95 | 5.59× |
-| Short fast-mode reply | 98.22 | 38.60 | 2.54× |
+| Help | 46.64 | 6.81 | 6.85Ã— |
+| Status JSON | 66.81 | 11.95 | 5.59Ã— |
+| Short fast-mode reply | 98.22 | 38.60 | 2.54Ã— |
 
 Run `cargo build --release --locked` then `python bench/timing.py target/release/litho.exe` on Windows. The same driver took `node dist/cli.js` for the previous build. It checks the short reply and prints all samples. These sequential measurements include warm caches. Longer generation, editing quality and model throughput need separate evaluation.
 

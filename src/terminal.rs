@@ -1,3 +1,7 @@
+use crate::{
+    attachments::{self, Paste},
+    composer::Draft,
+};
 use anyhow::Result;
 use crossterm::{
     cursor,
@@ -53,7 +57,7 @@ fn save_session(agent: &crate::agent::Agent) -> Result<()> {
         let data = serde_json::to_vec(
             &serde_json::json!({"model":agent.api.model,"messages":history,"used":agent.used,"root":project_root()?}),
         )?;
-        if data.len() <= 8_000_000 {
+        if data.len() <= 32_000_000 {
             let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
             tmp.write_all(&data)?;
             tmp.persist(path)?;
@@ -68,8 +72,8 @@ fn save_session(agent: &crate::agent::Agent) -> Result<()> {
 fn restore_session(agent: &mut crate::agent::Agent) -> Result<usize> {
     let path = session_path(agent)?;
     anyhow::ensure!(
-        fs::metadata(&path)?.len() <= 8_000_000,
-        "Session exceeds 8 MB"
+        fs::metadata(&path)?.len() <= 32_000_000,
+        "Session exceeds 32 MB"
     );
     let doc: Value = serde_json::from_slice(&fs::read(path)?)?;
     anyhow::ensure!(
@@ -108,8 +112,9 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
         cursor::Hide
     )?;
     let cancel = AtomicBool::new(false);
-    let mut line = String::new();
-    let mut recall: Vec<String> = Vec::new();
+    let mut line = Draft::default();
+    let mut stash = Draft::default();
+    let mut recall: Vec<Draft> = Vec::new();
     let mut recall_at = 0usize;
     let result = (|| -> Result<()> {
         execute!(out, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
@@ -123,137 +128,197 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
         out.flush()?;
         loop {
             execute!(out, cursor::Show)?;
-            write!(out, "\r\n› {line} ")?;
+            let width = terminal::size()?.0.saturating_sub(4) as usize;
+            let (preview, col) = line.preview(width);
+            execute!(out, cursor::MoveToColumn(0), Clear(ClearType::CurrentLine))?;
+            write!(out, "> {preview}")?;
+            execute!(out, cursor::MoveToColumn(col + 2))?;
             out.flush()?;
             match event::read()? {
                 Event::Key(key) if key.kind == KeyEventKind::Press => match key.code {
                     KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                        if !line.is_empty() {
+                        if !line.empty() {
                             line.clear();
                         } else {
                             break;
                         }
                     }
                     KeyCode::Char('d')
-                        if key.modifiers.contains(KeyModifiers::CONTROL) && line.is_empty() =>
+                        if key.modifiers.contains(KeyModifiers::CONTROL) && line.empty() =>
                     {
                         break;
                     }
+
+                    KeyCode::Char('v' | 'V')
+                        if key
+                            .modifiers
+                            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+                    {
+                        if let Err(e) = attachments::clipboard().and_then(|p| line.paste(p)) {
+                            writeln!(out, "\r\n{}", crate::tools::clean(&e.to_string()))?;
+                        }
+                    }
+                    KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                        std::mem::swap(&mut line, &mut stash)
+                    }
+                    KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                        line.clear()
+                    }
+                    KeyCode::Left => line.go(-1),
+                    KeyCode::Right => line.go(1),
+                    KeyCode::Home => line.go(isize::MIN),
+                    KeyCode::End => line.go(isize::MAX),
+                    KeyCode::Delete => line.delete(),
+                    KeyCode::Enter
+                        if key
+                            .modifiers
+                            .intersects(KeyModifiers::SHIFT | KeyModifiers::ALT) =>
+                    {
+                        line.push('\n')
+                    }
                     KeyCode::Enter => {
-                        let query = std::mem::take(&mut line).trim().to_owned();
-                        if query.is_empty() {
+                        let draft = std::mem::take(&mut line);
+                        let mut query = draft.text();
+                        let images = draft.images().collect::<Vec<_>>();
+                        if query.trim().is_empty() && images.is_empty() {
                             continue;
                         }
-                        if query == "/exit" || query == "/quit" {
-                            break;
-                        }
-                        recall.push(query.clone());
-                        recall_at = recall.len();
-                        if query == "/help" {
-                            writeln!(
-                                out,
-                                "\r\n/context 16|32|64|128  /mode fast|low|high  /tools none|read|ask|auto  /save /resume /diff /bench /default /status  /clear  /undo  /exit"
-                            )?;
-                            continue;
-                        }
-                        if let Some(arg) = query.strip_prefix("/context ") {
-                            let n: usize = arg.trim_end_matches('K').parse().unwrap_or(0);
-                            if ![16, 32, 64, 128].contains(&n) || n * 1024 > agent.api.capacity {
-                                writeln!(out, "\r\nUnsupported context")?;
-                            } else {
-                                agent.budget = n * 1024;
+                        let caption = draft.preview(width).0;
+                        writeln!(out, "\r\n> {caption}")?;
+                        if draft.is_command() {
+                            query = query.trim().to_string();
+                            if query == "/exit" || query == "/quit" {
+                                break;
                             }
-                            continue;
-                        }
-                        if let Some(arg) = query.strip_prefix("/mode ") {
-                            if !["fast", "low", "high"].contains(&arg) {
-                                writeln!(out, "\r\nChoose fast, low or high")?;
-                            } else {
-                                agent.mode = arg.to_owned();
-                            }
-                            continue;
-                        }
-                        if query == "/status" {
-                            writeln!(
-                                out,
-                                "\r\n{} · {} context · {} used / {} budget · {} messages · tools {}",
-                                crate::tools::clean(&agent.api.model),
-                                agent.api.capacity,
-                                agent.used,
-                                agent.budget,
-                                agent.history.len(),
-                                agent.workspace.access
-                            )?;
-                            continue;
-                        }
-                        if let Some(arg) = query.strip_prefix("/tools") {
-                            let next = arg.trim();
-                            let next = if next.is_empty() {
-                                if agent.workspace.access == "read" {
-                                    "none"
+                            if query == "/paste" || query.starts_with("/image ") {
+                                let paste = if query == "/paste" {
+                                    attachments::clipboard()
                                 } else {
-                                    "read"
+                                    attachments::from_path(std::path::Path::new(
+                                        query[7..].trim().trim_matches(['"', '\'']),
+                                    ))
+                                    .map(Paste::Image)
+                                };
+                                if let Err(e) = paste.and_then(|p| line.paste(p)) {
+                                    writeln!(out, "\r\n{}", crate::tools::clean(&e.to_string()))?;
                                 }
-                            } else {
-                                next
-                            };
-                            if ["none", "read", "ask", "auto"].contains(&next) {
-                                agent.workspace.access = next.to_owned();
-                                writeln!(out, "\r\nTools: {next}")?;
-                            } else {
-                                writeln!(out, "\r\nChoose none, read, ask or auto")?;
+                                continue;
                             }
-                            continue;
-                        }
-                        if query == "/diff" {
-                            writeln!(out, "\r\n{}", agent.workspace.diff())?;
-                            continue;
-                        }
-                        if query == "/bench" {
-                            cancel.store(false, std::sync::atomic::Ordering::Relaxed);
-                            if let Err(e) = crate::calibrate::calibrate(&agent.api, &cancel, |s| {
-                                println!("\r\n{}", crate::tools::clean(s))
-                            }) {
-                                writeln!(out, "\r\n{e}")?;
+                            if query == "/help" {
+                                writeln!(
+                                    out,
+                                    "\r\nCtrl+V / Alt+V paste | /paste | /image PATH | Ctrl+S stash | Ctrl+U clear | Alt+Enter newline\r\n/context 16|32|64|128  /mode fast|low|high  /tools none|read|ask|auto  /save /resume /diff /bench /default /status  /clear  /undo  /exit"
+                                )?;
+                                continue;
                             }
-                            continue;
-                        }
-                        if query == "/default" {
-                            let mut settings = crate::calibrate::load()?;
-                            settings.budget = Some(agent.budget / 1024);
-                            crate::calibrate::save(&settings)?;
-                            writeln!(out, "\r\nDefault saved")?;
-                            continue;
-                        }
-                        if query == "/clear" {
-                            agent.clear();
-                            save_session(&agent)?;
-                            writeln!(out, "\r\nConversation cleared")?;
-                            continue;
-                        }
-                        if query == "/undo" {
-                            writeln!(out, "\r\n{}", agent.workspace.undo(&mut approve)?)?;
-                            continue;
-                        }
-                        if query == "/save" {
-                            save_session(&agent)?;
-                            writeln!(out, "\r\nSaved local session")?;
-                            continue;
-                        }
-                        if query == "/resume" {
-                            match restore_session(&mut agent) {
-                                Ok(n) => writeln!(out, "\r\nResumed {n} messages")?,
-                                Err(e) => {
-                                    writeln!(out, "\r\n{}", crate::tools::clean(&e.to_string()))?
+                            if let Some(arg) = query.strip_prefix("/context ") {
+                                let n: usize = arg.trim_end_matches('K').parse().unwrap_or(0);
+                                if ![16, 32, 64, 128].contains(&n) || n * 1024 > agent.api.capacity
+                                {
+                                    writeln!(out, "\r\nUnsupported context")?;
+                                } else {
+                                    agent.budget = n * 1024;
                                 }
+                                continue;
                             }
-                            continue;
+                            if let Some(arg) = query.strip_prefix("/mode ") {
+                                if !["fast", "low", "high"].contains(&arg) {
+                                    writeln!(out, "\r\nChoose fast, low or high")?;
+                                } else {
+                                    agent.mode = arg.to_owned();
+                                }
+                                continue;
+                            }
+                            if query == "/status" {
+                                writeln!(
+                                    out,
+                                    "\r\n{} · {} context · {} used / {} budget · {} messages · tools {}",
+                                    crate::tools::clean(&agent.api.model),
+                                    agent.api.capacity,
+                                    agent.used,
+                                    agent.budget,
+                                    agent.history.len(),
+                                    agent.workspace.access
+                                )?;
+                                continue;
+                            }
+                            if let Some(arg) = query.strip_prefix("/tools") {
+                                let next = arg.trim();
+                                let next = if next.is_empty() {
+                                    if agent.workspace.access == "read" {
+                                        "none"
+                                    } else {
+                                        "read"
+                                    }
+                                } else {
+                                    next
+                                };
+                                if ["none", "read", "ask", "auto"].contains(&next) {
+                                    agent.workspace.access = next.to_owned();
+                                    writeln!(out, "\r\nTools: {next}")?;
+                                } else {
+                                    writeln!(out, "\r\nChoose none, read, ask or auto")?;
+                                }
+                                continue;
+                            }
+                            if query == "/diff" {
+                                writeln!(out, "\r\n{}", agent.workspace.diff())?;
+                                continue;
+                            }
+                            if query == "/bench" {
+                                cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+                                if let Err(e) =
+                                    crate::calibrate::calibrate(&agent.api, &cancel, |s| {
+                                        println!("\r\n{}", crate::tools::clean(s))
+                                    })
+                                {
+                                    writeln!(out, "\r\n{e}")?;
+                                }
+                                continue;
+                            }
+                            if query == "/default" {
+                                let mut settings = crate::calibrate::load()?;
+                                settings.budget = Some(agent.budget / 1024);
+                                crate::calibrate::save(&settings)?;
+                                writeln!(out, "\r\nDefault saved")?;
+                                continue;
+                            }
+                            if query == "/clear" {
+                                agent.clear();
+                                save_session(&agent)?;
+                                writeln!(out, "\r\nConversation cleared")?;
+                                continue;
+                            }
+                            if query == "/undo" {
+                                writeln!(out, "\r\n{}", agent.workspace.undo(&mut approve)?)?;
+                                continue;
+                            }
+                            if query == "/save" {
+                                save_session(&agent)?;
+                                writeln!(out, "\r\nSaved local session")?;
+                                continue;
+                            }
+                            if query == "/resume" {
+                                match restore_session(&mut agent) {
+                                    Ok(n) => writeln!(out, "\r\nResumed {n} messages")?,
+                                    Err(e) => writeln!(
+                                        out,
+                                        "\r\n{}",
+                                        crate::tools::clean(&e.to_string())
+                                    )?,
+                                }
+                                continue;
+                            }
+                            if query.starts_with('/') {
+                                writeln!(out, "\r\nUnknown command. Use /help")?;
+                                continue;
+                            }
                         }
-                        if query.starts_with('/') {
-                            writeln!(out, "\r\nUnknown command. Use /help")?;
-                            continue;
+                        recall.push(draft.clone());
+                        if recall.len() > 32 {
+                            recall.remove(0);
                         }
-                        writeln!(out, "\r\n› {query}")?;
+                        recall_at = recall.len();
                         out.flush()?;
 
                         cancel.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -289,12 +354,26 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                             }
                             let _ = out.flush();
                         };
-                        if let Err(e) = agent.turn(&query, max, &cancel, &mut render, &mut approve)
-                        {
-                            writeln!(out, "\r\n{}", crate::tools::clean(&e.to_string()))?;
-                        }
-                        if !agent.history.is_empty() {
-                            save_session(&agent)?;
+                        match agent.turn_with(
+                            (&query, &images),
+                            max,
+                            &cancel,
+                            &mut render,
+                            &mut approve,
+                        ) {
+                            Err(e) => {
+                                writeln!(out, "\r\n{}", crate::tools::clean(&e.to_string()))?;
+                                line = draft;
+                            }
+                            Ok(_) => {
+                                if let Err(e) = save_session(&agent) {
+                                    writeln!(
+                                        out,
+                                        "\r\nSession was not saved: {}",
+                                        crate::tools::clean(&e.to_string())
+                                    )?;
+                                }
+                            }
                         }
                         writeln!(out, "\r\n")?;
                     }
@@ -327,7 +406,11 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                     }
                     _ => {}
                 },
-                Event::Paste(s) => line.push_str(&crate::tools::clean(&s)),
+                Event::Paste(s) => {
+                    if let Err(e) = line.paste(Paste::Text(s)) {
+                        writeln!(out, "\r\n{e}")?;
+                    }
+                }
                 Event::Resize(_, _) => execute!(out, Clear(ClearType::All), cursor::MoveTo(0, 0))?,
                 _ => {}
             }

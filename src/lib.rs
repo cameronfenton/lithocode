@@ -4,3 +4,6 @@ pub mod calibrate;
 pub mod editor;
 pub mod terminal;
 pub mod tools;
+
+pub mod attachments;
+mod composer;

@@ -33,6 +33,8 @@ pub struct Message {
 #[derive(Clone, Debug, Deserialize)]
 pub struct Health {
     pub loaded: bool,
+    #[serde(default)]
+    pub images: Option<bool>,
     pub model: String,
     pub max_context: usize,
 }
@@ -66,6 +68,7 @@ pub struct StreamResult {
 pub struct Basalt {
     pub model: String,
     pub capacity: usize,
+    pub images: Option<bool>,
     pub url: String,
     client: reqwest::blocking::Client,
 }
@@ -87,6 +90,7 @@ impl Basalt {
         Ok(Self {
             model: String::new(),
             capacity: 0,
+            images: None,
             url,
             client: reqwest::blocking::Client::builder()
                 .no_proxy()
@@ -132,6 +136,7 @@ impl Basalt {
         }
         self.model = h.model.clone();
         self.capacity = h.max_context;
+        self.images = h.images;
         Ok(h)
     }
     pub fn count(&self, r: &Value) -> Result<usize> {

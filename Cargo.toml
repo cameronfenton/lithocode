@@ -24,3 +24,7 @@ serde_json = "1"
 sha2 = "0.10"
 
 tempfile = "3"
+arboard = "3"
+base64 = "0.22"
+image = {version = "0.25",default-features = false,features = ["png","jpeg","gif","webp"]}
+unicode-width = "0.2"
