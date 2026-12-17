@@ -197,20 +197,23 @@ impl MarkdownStream {
     }
 }
 
-// Two vertical pixels share one terminal cell.
-fn panda_banner(banner: &str, cols: u16, rows: u16) -> Option<String> {
+// Two vertical pixels share one terminal cell. Centered horizontally and vertically.
+fn panda_banner(cols: u16, rows: u16) -> Option<String> {
     use std::fmt::Write;
-    if rows < 35
-        || cols < 90
-        || unicode_width::UnicodeWidthStr::width(banner) + 23 >= usize::from(cols)
-    {
-        return None;
-    }
     let sprite = image::load_from_memory(include_bytes!("../vscode/media/panda.png"))
         .ok()?
         .into_rgba8();
-    let pad = (usize::from(cols) - sprite.width() as usize) / 2;
+    let art_rows = sprite.height().div_ceil(2) as usize;
+    let art_cols = sprite.width() as usize;
+    if art_rows + 2 >= usize::from(rows) || art_cols + 2 >= usize::from(cols) {
+        return None;
+    }
+    let pad = (usize::from(cols) - art_cols) / 2;
+    let top = (usize::from(rows) - art_rows) / 2;
     let mut out = String::new();
+    for _ in 0..top {
+        out.push_str(&"\r\n");
+    }
     for y in (0..sprite.height()).step_by(2) {
         out.push_str(&" ".repeat(pad));
         for x in 0..sprite.width() {
@@ -226,13 +229,6 @@ fn panda_banner(banner: &str, cols: u16, rows: u16) -> Option<String> {
                 )
                 .ok()?,
             }
-        }
-        if y == 6 {
-            let text = format!("{banner}");
-            let width = unicode_width::UnicodeWidthStr::width(text.as_str());
-            let lead = pad.saturating_sub(width.saturating_sub(sprite.width() as usize) / 2);
-            out.push_str(&" ".repeat(lead.saturating_sub(pad)));
-            out.push_str(&text);
         }
         out.push_str("\r\n");
     }
@@ -397,15 +393,9 @@ pub fn chat_with_persistence(
     let result = (|| -> Result<()> {
         execute!(out, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
         let (cols, rows) = terminal::size()?;
-        let banner = format!(
-            ">_ LITHOCODE  {} | {}K | {} | /help",
-            crate::tools::clean(&agent.api.model),
-            agent.budget / 1024,
-            agent.mode
-        );
         if std::env::var_os("NO_COLOR").is_none()
             && std::env::var("TERM").as_deref() != Ok("dumb")
-            && let Some(art) = panda_banner(&banner, cols, rows)
+            && let Some(art) = panda_banner(cols, rows)
         {
             write!(out, "{art}")?;
         }
@@ -1288,12 +1278,12 @@ mod tests {
     use super::*;
     #[test]
     fn panda_is_only_in_spacious_launch_banners() {
-        assert!(panda_banner("hello", 38, 40).is_none());
-        assert!(panda_banner("hello", 120, 24).is_none());
-        assert!(panda_banner(&"x".repeat(100), 100, 40).is_none());
-        let art = panda_banner("hello", 120, 40).unwrap();
-        assert_eq!(art.lines().count(), 7);
-        assert_eq!(art.matches("hello").count(), 1);
+        // Sprite is 20x14 -> 20 cols x 7 art rows.
+        assert!(panda_banner(21, 40).is_none());
+        assert!(panda_banner(120, 8).is_none());
+        let art = panda_banner(120, 40).unwrap();
+        assert!(art.starts_with("\r\n"));
+        assert!(art.contains("\u{2580}") || art.contains("\u{2584}"));
     }
     #[test]
     fn markdown_stream_handles_split_fences_and_flushes_partial_line() {
