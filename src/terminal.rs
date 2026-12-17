@@ -417,8 +417,8 @@ pub fn chat_with_persistence(
         loop {
             execute!(out, cursor::Show)?;
             let (cols, rows) = terminal::size()?;
-            // Redraw status bar at bottom of screen every iteration
-            let status_row = rows.saturating_sub(1);
+            // Redraw status bar one row above the bottom, prompt on the last row.
+            let status_row = rows.saturating_sub(2);
             execute!(out, cursor::MoveTo(0, status_row))?;
             let banner = format!(
                 ">_ LITHOCODE  {} | {}K | {} | /help",
@@ -432,8 +432,8 @@ pub fn chat_with_persistence(
                 &banner
             };
             write!(out, "\x1b[1m{display}\x1b[0m")?;
-            // Move cursor to row 0 for content
-            execute!(out, cursor::MoveTo(0, 0))?;
+            // Prompt sits on the bottom row, just under the status bar.
+            execute!(out, cursor::MoveTo(0, rows.saturating_sub(1)))?;
             let (prefix, width) = prompt_layout(
                 cols,
                 agent.workspace.access == "auto",
