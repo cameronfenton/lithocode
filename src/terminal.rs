@@ -179,6 +179,14 @@ impl MarkdownStream {
         if trimmed.starts_with("- ") || trimmed.starts_with("* ") {
             return format!("\x1b[90m•\x1b[0m {}", &trimmed[2..]);
         }
+        // Blockquotes: > quoted -> dim with a bar
+        if trimmed.starts_with("> ") {
+            return format!("\x1b[90m│\x1b[0m {}", &trimmed[2..]);
+        }
+        // Horizontal rules: --- or *** -> dim rule
+        if trimmed.chars().all(|c| c == '-' || c == '*') && trimmed.len() >= 3 {
+            return format!("\x1b[90m{}\x1b[0m", "─".repeat(usize::from(terminal::size().map_or(40, |(c, _)| c.saturating_sub(2)))));
+        }
         // Numbered lists: 1. item -> cyan number
         if let Some(dot_pos) = trimmed.find(". ") {
             if trimmed[..dot_pos].chars().all(|c| c.is_ascii_digit()) && !trimmed[..dot_pos].is_empty() {
