@@ -2,7 +2,7 @@
 
 ## Resume here
 
-Start **A** on `dev` with a fake Claude CLI and a synthetic key. Keep local inference as the default and cloud off. See [progress](PROGRESS.md) for evidence, including the local-only proposal work.
+After A passes on both branches, start **Visibility 1** on `dev`. Recheck repository metadata, listings and metrics before editing the first screen. Keep local inference as the default and cloud off. See [progress](PROGRESS.md).
 
 ## Active development order
 
@@ -12,7 +12,7 @@ Follow the rows from top to bottom. P0–P2 record earlier test priorities witho
 
 | Order | Status and current support | Remaining work | Acceptance check |
 |---|---|---|---|
-| A · Claude billing blocker | Not started. [Launcher](src/cloud.rs) inherits the key. | Remove `ANTHROPIC_API_KEY` from Claude children only. Add an explicit CLI flag and machine-scoped setting, both off. Show “Claude sign-in” or “API key” in doctor, panel and confirmation. Warn about a present key before opening Anthropic’s independent extension. | Fake Claude sees the key only on opt-in. Other providers are unchanged. Check all labels and the warning in VS Code. No key in output. |
+| A · Claude billing blocker | Verified. [Launcher](src/cloud.rs) removes the key by default for Claude. CLI flag and machine setting opt in. Windows VSIX checked with fixtures. | Include in next release. Live account comparison remains untested. | [Fake Claude](tests/cloud.rs) sees the key only on opt-in. Check “Claude sign-in” and “API key” in doctor, panel and confirmation and warn before opening Anthropic’s extension. Keep other providers unchanged and never print the key. |
 | Visibility 1 · Discovery | Not started. | Recheck repository, community files and both stores. Record stars, views, clones and release downloads. Propose a plain audience-focused description and 10–15 accurate topics. | Show exact metadata, Discussions choice and setting locations before changes. Capture traffic within 14 days and review monthly. Mark inaccessible metrics unknown. |
 | Visibility 1 · First visit | In source. Existing READMEs and setup commands. | Put purpose, benefits, install, requirements, tested servers and visual in one screen. Use natural search terms in title, intro and headings. Move development and mascot notes lower. Fix links and add descriptive alt text. | Reproduce a common setup through a real local reply. Check desktop and phone navigation, images and downloads. Claim only tested support. |
 | Visibility 1 · Community | Not started. | Add short contribution and security guides, bug and feature forms and PR template. Prepare social preview with upload directions. | Validate forms and links and inspect the 1280×640 preview. |
@@ -76,6 +76,6 @@ This reference distinguishes development tools from product features. Use the or
 | Session continuity and steering | Summaries, optional drafts, cancellation and read-only side questions | Recover an interrupted tool turn and accept new instructions without replaying completed edits. |
 | Shared pixel art | Development uses a hand-authored pixel grid. Source apps load the same packaged PNG. | Check 1x and 2x scaling and ensure the mascot never overlaps controls at high font sizes. |
 | Cross-platform packaging | Windows and Linux build scripts, local Alpine Linux container checks and isolated VS Code test profiles | Exercise Linux signing with a temporary key and installed VSIX activation on a clean desktop. |
-| Local diagnostics | Source builds include an offline `litho --doctor` report. | Synthetic invalid settings test redaction. Verify clean installs on each OS. |
+| Local diagnostics | Offline `litho --doctor` and redacted provider checks. External tests use a native fake CLI and an isolated VS Code profile. | Check billing mode and invalid-setting redaction on each OS, without a provider request. |
 
 Reference workflows come from [Codex CLI](https://developers.openai.com/codex/cli/features/), [Claude Code interactive mode](https://code.claude.com/docs/en/interactive-mode), [Claude Code extensions](https://code.claude.com/docs/en/features-overview) and [OpenCode TUI](https://opencode.ai/docs/cli/tui/). Product-specific hosted services and proprietary assets are outside the local executable. Recheck references before implementation.

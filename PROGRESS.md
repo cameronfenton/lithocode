@@ -1,5 +1,11 @@
 # Lithocode progress
 
+## 2026-12-17 · A · Claude billing
+
+[Roadmap commit c54b7ba](https://github.com/cameronfenton/lithocode/actions/runs/50133785126) passed. GitHub rendered both READMEs at 390 and 1420 pixels and the published asset checksums matched. Reproduced inherited API billing with a synthetic key in the CLI and installed VSIX. The Claude launcher now removes the variable by default. The explicit flag and machine setting require a key. Diagnostics, panel and confirmation identify the mode.
+
+Windows native fixtures exercised all launch actions, missing keys, Codex isolation and diagnostics. Sixteen editor tests passed. In real Windows VS Code, a packaged VSIX showed both modes, sent the expected environment to fake Claude and warned before opening a stub extension. No real key was configured, so no paid comparison ran. Next is Visibility 1.
+
 ## 2026-12-17 · Roadmap and baseline
 
 Consolidated the [ordered work and acceptance checks](ROADMAP.md) and separated this history. After fetch, `git log origin/main..origin/dev` was empty. Both branches pointed to `80ea2b6`. Push runs [dev](https://github.com/cameronfenton/lithocode/actions/runs/50083426606) and [main](https://github.com/cameronfenton/lithocode/actions/runs/50093652859) passed after a previous dev failure. [Scheduled checks](https://github.com/cameronfenton/lithocode/actions/runs/50103441066) passed too.

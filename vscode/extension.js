@@ -8,6 +8,8 @@ function activate(context) {
   const {window,workspace,commands} = vscode;
   const config = () => workspace.getConfiguration('lithocode');
   const enabled = () => config().get('allowCloud',false) === true;
+  const useApiKey = () => config().get('claudeUseApiKey',false) === true;
+  const billing = () => useApiKey() ? 'API key' : 'Claude sign-in';
   const open = () => commands.executeCommand('lithocode.chat.focus');
   let view, job, pending = '', locked = false;
   function post(type,value) { return view?.webview.postMessage({type,value}); }
@@ -23,15 +25,21 @@ function activate(context) {
     const folder = folders.length === 1 ? folders[0] : await window.showWorkspaceFolderPick();
     if (!folder) return;
     const binary = runner.executable(config().get('executable'));
-    const args = runner.args(provider,action,enabled());
+    const claude = provider === 'claude';
+    const optIn = claude && useApiKey();
+    const args = runner.args(provider,action,enabled(),optIn);
     if (provider !== 'local') {
+      if (optIn && !process.env.ANTHROPIC_API_KEY) throw Error('API key billing requires ANTHROPIC_API_KEY on the workspace host. Turn off lithocode.claudeUseApiKey for Claude sign-in.');
       const message = action === 'login' ? 'Start the official '+provider+' sign-in command?' :
         'Use '+provider+' in '+folder.name+'? The official CLI may send your prompt and project context to its provider and use billable credentials. Only continue for approved work.';
-      if (await window.showWarningMessage(message,{modal:true},'Continue') !== 'Continue') return;
+      const notice = claude ? 'Billing mode: '+billing()+'. ' : '';
+      if (await window.showWarningMessage(notice+message,{modal:true},'Continue') !== 'Continue') return;
       if (!enabled()) throw Error('Cloud disabled.');
+      if (claude && optIn !== useApiKey()) throw Error('Billing mode changed. Review it and try again.');
     }
     if (action !== 'ask') {
-      const terminal = window.createTerminal({name:'Lithocode · '+provider, cwd:folder.uri, shellPath:binary, shellArgs:args});
+      const env = claude && !optIn ? {ANTHROPIC_API_KEY:null} : undefined;
+      const terminal = window.createTerminal({name:'Lithocode · '+provider, cwd:folder.uri, shellPath:binary, shellArgs:args,env});
       terminal.show();
       return;
     }
@@ -65,10 +73,13 @@ function activate(context) {
       window.showInformationMessage('Install or enable Claude Code by Anthropic, then choose Open Claude Code again.');
       return;
     }
-    const choice = await window.showInformationMessage(
-      'Open Anthropic’s Claude Code for sign-in and chat? Check the active account and billing there. Your Lithocode draft stays here.',
+    const hasKey = Boolean(process.env.ANTHROPIC_API_KEY);
+    const warn = hasKey ? window.showWarningMessage : window.showInformationMessage;
+    const choice = await warn(
+      (hasKey ? 'ANTHROPIC_API_KEY is present. Anthropic’s separate extension may use API billing even when Lithocode uses Claude sign-in. ' : '') +
+      'Open Claude Code? Check the active account and billing there. Your Lithocode draft stays here.',
       {modal:true}, 'Open Claude Code');
-    if (!choice) return;
+    if (choice !== 'Open Claude Code' || !enabled() || !workspace.isTrusted) return;
     const available = extension.packageJSON.contributes?.commands ?? [];
     const command = ['claude-vscode.sidebar.open','claude-vscode.editor.open']
       .find(name => available.some(item => item.command === name));
@@ -91,7 +102,10 @@ function activate(context) {
   const html = fs.readFileSync(context.asAbsolutePath('media/panel.html'),'utf8')
     .replace('__PANDA__',panda);
   context.subscriptions.push(
-    workspace.onDidChangeConfiguration(e=>{if(e.affectsConfiguration('lithocode.allowCloud'))post('cloud',enabled());}),
+    workspace.onDidChangeConfiguration(e=>{
+      if(e.affectsConfiguration('lithocode.allowCloud'))post('cloud',enabled());
+      if(e.affectsConfiguration('lithocode.claudeUseApiKey'))post('billing',billing());
+    }),
     {dispose(){job?.cancel();}},
     window.registerWebviewViewProvider('lithocode.chat',{
       resolveWebviewView(panel) {
@@ -100,6 +114,7 @@ function activate(context) {
         panel.onDidDispose(()=>{if(view===panel){view=null; job?.cancel();}});
         panel.webview.onDidReceiveMessage(async m=>{
           if (m.type==='ready') {
+            post('billing',billing());
             post('cloud',enabled());
             if(pending){post('draft',pending);pending='';}
             return;

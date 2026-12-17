@@ -2,7 +2,7 @@
 
 **A local AI coding agent for the terminal, VS Code and Android.** Run a compatible model on your computer, ask questions about a repository, and review edits before they land. The Rust CLI uses local inference by default. Cloud handoff is optional.
 
-**Current focus** is desktop CLI and VS Code reliability, starting with Claude billing safety. See the [development order](ROADMAP.md#active-development-order).
+**Current focus** is desktop CLI and VS Code reliability. See the [development order](ROADMAP.md#active-development-order).
 
 [Quickstart](#quickstart) | [VS Code](#vs-code-and-official-provider-clis) | [Android](#android-over-tailscale) | [Releases](https://github.com/cameronfenton/lithocode/releases) | [Roadmap](ROADMAP.md)
 
@@ -52,6 +52,10 @@ The 0.4.1 extension source adds [Open Claude Code](vscode/README.md#claude-subsc
 
 Install the official Codex CLI or Claude Code separately. Select an approved account in that CLI. No local inference server is needed for these commands.
 
+**Claude billing in source after v0.4.0** defaults to **Claude sign-in**. Lithocode removes `ANTHROPIC_API_KEY` from the Claude CLI environment, including Terminal, login and status checks. It leaves other providers alone. Older builds can pass the key through. Rebuild the CLI and extension to get both protections.
+
+For deliberate **API key** billing, add `--use-api-key` to one Claude invocation or enable the machine setting `lithocode.claudeUseApiKey` in VS Code. The key must already be present on the workspace host. Never paste it into a prompt, command or project file. Compare `litho cloud claude --doctor` with `litho cloud claude --doctor --use-api-key` for redacted status. Offline `litho --doctor` shows the default. These labels describe the launch mode. Check account, gateway and billing settings with your provider.
+
 ```sh
 litho cloud codex --status
 litho cloud codex --login
@@ -63,7 +67,7 @@ litho cloud claude
 
 Pipe a question to `litho cloud codex --ask` or `litho cloud claude --ask` for one-shot use. Codex uses ephemeral execution with a read-only sandbox. Claude Code uses plan mode with Read, Grep and Glob as the built-in tools. Interactive launches follow the official client's normal permissions. No Lithocode YOLO flag is forwarded. Provider configuration, project instructions, hooks and connected servers may still apply.
 
-For VS Code, set `lithocode.allowCloud` to true in **user settings** only where permitted. Select the provider, then choose **Sign in** for the official login flow. Each cloud action requires confirmation. The extension does not copy your provider credentials, switch accounts automatically, or fall back to a cloud service when local inference fails.
+For VS Code, enable `lithocode.allowCloud` on the workspace host only where permitted. Select the provider, then choose **Sign in** for the official login flow. Each cloud action requires confirmation. **Open Claude Code** launches Anthropic's separate extension. Its environment and billing are independent, so Lithocode warns if it detects a key. Lithocode never falls back to cloud when local inference fails.
 
 **Workplace use** requires an approved account, repository and provider configuration. Check billing and data retention with your administrator. A personal subscription does not confer permission to upload work code. API credentials, gateways or environment settings can change where requests go and who pays. Verify the official CLI's status before sending data. See [Codex authentication](https://developers.openai.com/codex/auth/), [Claude Code authentication](https://code.claude.com/docs/en/authentication) and [Claude Code usage terms](https://code.claude.com/docs/en/legal-and-compliance).
 

@@ -107,6 +107,12 @@
           "default": false,
           "scope": "machine",
           "description": "Allow explicit handoff to the official Claude Code extension and installed Codex and Claude Code CLIs. Verify employer policy and billing before enabling."
+        },
+        "lithocode.claudeUseApiKey": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Allow the Claude CLI launched by Lithocode to use ANTHROPIC_API_KEY for API billing instead of Claude sign-in. Requires Allow Cloud. This does not control Anthropic's separate extension."
         }
       }
     }

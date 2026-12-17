@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {executable,args,start} = require('../runner');
+const {executable,args,start,childEnv} = require('../runner');
 const path = require('node:path');
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -19,6 +19,25 @@ test('all cloud paths require explicit user configuration',()=>{
   }
   assert.throws(()=>args('other','ask',true));
   assert.throws(()=>executable('relative.exe'));
+});
+test('only an explicit machine opt-in passes the Claude key',()=>{
+  const setting=require('../package.json').contributes.configuration.properties['lithocode.claudeUseApiKey'];
+  assert.equal(setting.scope,'machine');
+  assert.equal(setting.default,false);
+  const env={ANTHROPIC_API_KEY:'synthetic-marker',PATH:'fixture'};
+  for(const action of ['terminal','ask','login']){
+    const normal=args('claude',action,true);
+    assert.deepEqual(childEnv(normal,env),{PATH:'fixture'});
+    const optIn=args('claude',action,true,true);
+    assert.deepEqual(optIn,[...normal,'--use-api-key']);
+    assert.equal(childEnv(optIn,env),env);
+    assert.throws(()=>args('claude',action,false,true));
+    const codex=args('codex',action,true,true);
+    assert.equal(childEnv(codex,env),env);
+    assert(!codex.includes('--use-api-key'));
+  }
+  assert.equal(childEnv(args('local','ask',false,true),env),env);
+  assert.equal(env.ANTHROPIC_API_KEY,'synthetic-marker');
 });
 test('defaults to CARGO_HOME when locating the executable',()=>{
   const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'litho-cargo-'));

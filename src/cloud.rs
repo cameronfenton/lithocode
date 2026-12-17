@@ -19,7 +19,7 @@ enum Action {
     Ask,
 }
 
-fn parse(args: &[String]) -> Result<(Vendor, Action)> {
+fn parse(args: &[String]) -> Result<(Vendor, Action, bool)> {
     let Some(v) = args.first().map(String::as_str) else {
         bail!("Usage: litho cloud <codex|claude> [--login|--status|--doctor|--ask]")
     };
@@ -28,18 +28,44 @@ fn parse(args: &[String]) -> Result<(Vendor, Action)> {
         "claude" => Vendor::Claude,
         _ => bail!("Cloud provider must be codex or claude"),
     };
-    if args.len() > 2 {
-        bail!("Unexpected cloud arguments")
+    let mut action = Action::Interactive;
+    let mut use_api_key = false;
+    for arg in &args[1..] {
+        if arg == "--use-api-key" && vendor == Vendor::Claude && !use_api_key {
+            use_api_key = true;
+            continue;
+        }
+        if action != Action::Interactive {
+            bail!("Choose only one cloud action");
+        }
+        action = match arg.as_str() {
+            "--login" => Action::Login,
+            "--doctor" => Action::Doctor,
+            "--status" => Action::Status,
+            "--ask" => Action::Ask,
+            _ => bail!(
+                "Use --login, --status, --doctor or --ask. Only Claude supports --use-api-key."
+            ),
+        };
     }
-    let action = match args.get(1).map(String::as_str) {
-        None => Action::Interactive,
-        Some("--login") => Action::Login,
-        Some("--doctor") => Action::Doctor,
-        Some("--status") => Action::Status,
-        Some("--ask") => Action::Ask,
-        Some(_) => bail!("Supported options: --login, --status, --doctor, --ask"),
-    };
-    Ok((vendor, action))
+    Ok((vendor, action, use_api_key))
+}
+
+pub fn claude_billing(use_api_key: bool) -> &'static str {
+    if use_api_key {
+        "API key"
+    } else {
+        "Claude sign-in"
+    }
+}
+
+fn provider_command(vendor: Vendor, action: Action, use_api_key: bool) -> Result<Command> {
+    let mut command = Command::new(resolve(vendor)?);
+    command.args(command_args(vendor, action));
+    if vendor == Vendor::Claude && !use_api_key {
+        command.env_remove("ANTHROPIC_API_KEY");
+    }
+    Ok(command)
 }
 fn cli_name(v: Vendor) -> &'static str {
     match v {
@@ -162,24 +188,31 @@ fn diagnose(command: &mut Command, timeout: std::time::Duration) -> &'static str
 
 /// Launch an installed official Codex or Claude CLI. `args` excludes `litho cloud`.
 pub fn run(args: Vec<String>) -> Result<()> {
-    let (vendor, action) = parse(&args)?;
+    let (vendor, action, use_api_key) = parse(&args)?;
+    let missing_key = use_api_key && env::var_os("ANTHROPIC_API_KEY").is_none_or(|v| v.is_empty());
     if action == Action::Doctor {
-        let check = match resolve(vendor) {
-            Ok(exe) => diagnose(
-                Command::new(exe).args(command_args(vendor, action)),
-                std::time::Duration::from_secs(10),
-            ),
-            Err(_) => "unavailable",
+        let check = if missing_key {
+            "missing_api_key"
+        } else {
+            match provider_command(vendor, action, use_api_key) {
+                Ok(mut command) => diagnose(&mut command, std::time::Duration::from_secs(10)),
+                Err(_) => "unavailable",
+            }
         };
-        println!("{}", serde_json::json!({"provider":args[0],"check":check}));
+        let mut report = serde_json::json!({"provider":args[0],"check":check});
+        if vendor == Vendor::Claude {
+            report["billing"] = claude_billing(use_api_key).into();
+        }
+        println!("{report}");
         if check != "status_ok" {
             bail!("Provider diagnostic failed");
         }
         return Ok(());
     }
-    let exe = resolve(vendor)?;
-    let mut child = Command::new(exe)
-        .args(command_args(vendor, action))
+    if missing_key {
+        bail!("API key billing requires ANTHROPIC_API_KEY. Omit --use-api-key for Claude sign-in.");
+    }
+    let mut child = provider_command(vendor, action, use_api_key)?
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
@@ -202,7 +235,7 @@ mod tests {
     fn mappings_match_vendor_clis() {
         assert_eq!(
             parse(&s(&["codex", "--ask"])).unwrap(),
-            (Vendor::Codex, Action::Ask)
+            (Vendor::Codex, Action::Ask, false)
         );
         assert_eq!(
             command_args(Vendor::Codex, Action::Ask),
@@ -231,6 +264,9 @@ mod tests {
         assert!(parse(&s(&["gpt"])).is_err());
         assert!(parse(&s(&["codex", "--resume"])).is_err());
         assert!(parse(&s(&["claude", "--ask", "unexpected"])).is_err());
+        assert!(parse(&s(&["codex", "--use-api-key"])).is_err());
+        assert!(parse(&s(&["claude", "--use-api-key", "--use-api-key"])).is_err());
+        assert!(parse(&s(&["claude", "--ask", "--login"])).is_err());
     }
 }
 

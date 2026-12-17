@@ -24,6 +24,10 @@ The 0.4.1 source build adds **Open Claude Code**. The published 0.4.0 VSIX lacks
 
 This command needs no Basalt server, Rust binary or separate CLI. It passes no draft or credentials. Check the account and provider in Claude Code before sending project data. A configured API key or gateway can change billing. See [Anthropic authentication](https://code.claude.com/docs/en/authentication). The provider dropdown and **Sign in** button are separate CLI workflows.
 
+**Billing guard in source after 0.4.0** — rebuild both the VSIX and CLI. By default, Lithocode removes `ANTHROPIC_API_KEY` from Claude CLI launches. The panel and confirmation show **Claude sign-in**. To allow **API key** billing, set `lithocode.claudeUseApiKey` on the workspace host. This machine setting defaults to off and requires `lithocode.allowCloud` and an existing key in the host environment. Keep keys out of settings and prompts.
+
+Check the CLI mode with `litho cloud claude --doctor` or `litho cloud claude --doctor --use-api-key`. The flag applies to one command. These labels indicate the chosen environment, and provider configuration still determines charges. Lithocode warns if it detects a key before opening Anthropic’s separate extension. It cannot control that extension’s billing.
+
 ## Install
 
 Build the matching Rust executable from [Lithocode](https://github.com/cameronfenton/lithocode) with `cargo install --locked --path .`. Install the VSIX in VS Code and open a trusted project folder. On Linux and Windows the extension checks `CARGO_HOME/bin`, defaulting to `~/.cargo/bin`. A small red panda appears beside the title when the panel has room. Test a Linux package with `bash vscode/test/installed.sh /path/to/package.vsix` in a desktop session with Code and Node on PATH. Set `lithocode.executable` in user settings for a different absolute path. For SSH, WSL and containers, install the CLI on the workspace host.

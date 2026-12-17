@@ -13,18 +13,30 @@ function executable(config) {
   return binary;
 }
 
-function args(provider, action, allowCloud) {
+function args(provider, action, allowCloud, useApiKey = false) {
   if (!['local', 'codex', 'claude'].includes(provider)) throw Error('Unknown provider.');
   if (provider !== 'local' && !allowCloud) throw Error('Cloud providers are disabled. Enable lithocode.allowCloud in user settings if your organization permits it.');
-  if (action === 'login' && provider !== 'local') return ['cloud', provider, '--login'];
-  if (action === 'terminal') return provider === 'local' ? [] : ['cloud', provider];
-  if (action !== 'ask') throw Error('Unknown action.');
-  return provider === 'local' ? ['--jsonl', '--tools', 'read', '--ephemeral'] : ['cloud', provider, '--ask'];
+  if (provider === 'local') {
+    if (action === 'terminal') return [];
+    if (action === 'ask') return ['--jsonl', '--tools', 'read', '--ephemeral'];
+    throw Error('Unknown action.');
+  }
+  if (!['ask','login','terminal'].includes(action)) throw Error('Unknown action.');
+  const argv = ['cloud',provider];
+  if (action !== 'terminal') argv.push('--'+action);
+  if (provider === 'claude' && useApiKey) argv.push('--use-api-key');
+  return argv;
+}
+
+// Also protect users running a CLI built before the default changed.
+function childEnv(argv, env = process.env) {
+  if (argv[0] !== 'cloud' || argv[1] !== 'claude' || argv.includes('--use-api-key')) return env;
+  return Object.fromEntries(Object.entries(env).filter(([key]) => key.toUpperCase() !== 'ANTHROPIC_API_KEY'));
 }
 
 function start(binary, argv, cwd, prompt, emit) {
   const local = argv.includes('--jsonl');
-  const child = spawn(binary, argv, {cwd, shell:false, windowsHide:true, detached:process.platform !== 'win32', stdio:['pipe','pipe','pipe']});
+  const child = spawn(binary, argv, {cwd, env:childEnv(argv), shell:false, windowsHide:true, detached:process.platform !== 'win32', stdio:['pipe','pipe','pipe']});
   let stopped = false, failure = '', errors = '', complete = false;
   child.stdin.on('error', e => { if (e.code !== 'EPIPE') failure = e.message; });
   child.stderr.setEncoding('utf8');
@@ -69,4 +81,4 @@ function start(binary, argv, cwd, prompt, emit) {
     }
   }};
 }
-module.exports = {executable,args,start};
+module.exports = {executable,args,start,childEnv};
