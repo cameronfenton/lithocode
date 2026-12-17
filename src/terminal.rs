@@ -417,8 +417,9 @@ pub fn chat_with_persistence(
         loop {
             execute!(out, cursor::Show)?;
             let (cols, rows) = terminal::size()?;
-            // Redraw status bar at top of screen every iteration
-            execute!(out, cursor::MoveTo(0, 0))?;
+            // Redraw status bar at bottom of screen every iteration
+            let status_row = rows.saturating_sub(1);
+            execute!(out, cursor::MoveTo(0, status_row))?;
             let banner = format!(
                 ">_ LITHOCODE  {} | {}K | {} | /help",
                 crate::tools::clean(&agent.api.model),
@@ -431,8 +432,8 @@ pub fn chat_with_persistence(
                 &banner
             };
             write!(out, "\x1b[1m{display}\x1b[0m")?;
-            // Move cursor to row 1 for content
-            execute!(out, cursor::MoveTo(0, 1))?;
+            // Move cursor to row 0 for content
+            execute!(out, cursor::MoveTo(0, 0))?;
             let (prefix, width) = prompt_layout(
                 cols,
                 agent.workspace.access == "auto",
