@@ -4,6 +4,13 @@
 
 Each milestone starts on `dev`, passes formatting, lint, tests and a release build, then goes to `main`. This is a living inventory. A row stays open until the listed workflows are tested. Hosted services require separate provider access and infrastructure.
 
+### Version 0.3.0
+
+- Delivered the signed Android client, Tailscale direct access, optional authenticated bridge, named session snapshots, transcript search, Markdown exports, turn trimming, typed file mentions and read-only Git reviews.
+- Verified release signing, Android manifest, desktop-to-tailnet vision requests, local bridge authentication, text and vision. Physical Android testing is pending. Test keyboard insets, image URI permissions, reconnection, cancellation and upgrades on real devices.
+- Next mobile milestones include token storage backed by Android Keystore, QR pairing, streaming responses, synchronized history and recovery after process death. Remote writes remain disabled.
+- Named snapshots provide branching by copy. Add an interactive tree, automatic summaries and recovery of interrupted turns. Git review still needs inline comments, per-hunk actions and large-diff pagination.
+
 ### Input and interaction
 
 | Workflow | Shipped | Remaining acceptance checks |
@@ -41,14 +48,14 @@ The initial Rust release targets local inference. The comparison covers the [Cod
 | Priority | Current boundary | Deliverable and release check |
 |---|---|---|
 | P0 | Local read, search, edit, create, shell and single-file undo | Test approval refusal, indirect paths, interrupted writes, changed files and shell termination on Windows and Unix. Add isolated command execution, network policy, scoped permissions and reviewable audit records. Verify denied operations leave no changes. |
-| P0 | Single conversation with token counting and turn eviction | Restore interrupted turns safely, migrate saved conversations, add explicit session selection, branching and compact summaries. Replay fixtures at each context limit without orphaned tool results. |
+| P0 | Single conversation with token counting and turn eviction | Restore interrupted turns safely, migrate saved conversations, add an interactive session picker and compact summaries. Replay fixtures at each context limit without orphaned tool results. |
 | P0 | Blocking model transport and editor requests | Make cancellation immediate during connection, streaming and tool execution. Reject overlapping turns. Add versioned event schemas, exit codes, retry limits and machine-readable errors. Test with a stalled server. |
 | P0 | Interactive terminal and JSON-RPC bridge | Exercise keyboard navigation, paste, resize, Unicode, session recovery, calibration and approval previews in real PTYs. Check compatibility against previous editor transcripts. |
 | P1 | Basic file tools and diffs | Add patch sets, transactional review, checkpoints, Git status, worktree isolation and review of staged changes. Prove rollback preserves unrelated user edits. |
 | P1 | Simple config and system instructions | Add hierarchical project instructions, trust prompts, named profiles, plan-only execution, custom commands and reusable skills. Test precedence and malicious repository fixtures. |
 | P1 | Fixed built-in tools | Add permissioned MCP clients, hooks, plugin manifests, typed tool discovery and resource limits. Test hostile output and disconnected servers. |
 | P1 | One local agent | Schedule read-only research workers and isolated write workers with budgets, cancellation, ownership and merge review. Measure conflict rate and time to verified completion. |
-| P2 | Text and image input on a single model endpoint | Add file references, model selection, provider adapters, opt-in search and network controls. Verify offline mode sends no external requests. |
+| P2 | Text and image input on a single model endpoint | Add fuzzy file selection, model selection, provider adapters, opt-in search and network controls. Verify offline mode sends no external requests. |
 | P2 | One-shot JSON and stdio | Extend JSONL for CI with schema-constrained final answers, SDK examples, IDE adapters, background jobs, notifications and explicit remote handoff. Test reconnect and secret redaction. |
 | P2 | Local timing and calibration | Add task suites measuring correctness, tool latency, memory, long-context performance and cold start. Publish reproducible platform builds, dependency notices, SBOM and signed updates. |
 

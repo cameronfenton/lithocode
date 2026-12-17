@@ -6,3 +6,10 @@ dist/
 bench/local/
 .bdev/
 /target/
+*.apk
+*.jks
+*.keystore
+*.p12
+*.idsig
+local.properties
+*.dpapi

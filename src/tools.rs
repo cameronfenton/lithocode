@@ -22,7 +22,7 @@ pub fn clean(s: &str) -> String {
         })
         .collect()
 }
-fn blocked(n: &str) -> bool {
+pub(crate) fn blocked(n: &str) -> bool {
     static RE: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
         Regex::new(r"(?i)^(\.git|\.hg|\.svn|node_modules|\.venv|\.ssh|\.aws|\.tuning|\.env.*|\.npmrc|\.netrc|\.git-credentials|id_rsa.*|id_ed25519.*|.*\.(pem|key|pfx|p12|kdbx)|credentials.*|secrets?\.json|\.basalt-agent|\.claude|\.codex|\.bdev|\.lithocode|\.litho)$").unwrap()
     });

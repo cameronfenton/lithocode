@@ -1,6 +1,6 @@
 [package]
 name = "lithocode"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
@@ -28,3 +28,5 @@ arboard = "3"
 base64 = "0.22"
 image = {version = "0.25",default-features = false,features = ["png","jpeg","gif","webp"]}
 unicode-width = "0.2"
+tiny_http = "0.12"
+subtle = "2.6"

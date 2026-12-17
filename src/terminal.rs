@@ -195,6 +195,7 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                         }
                         let caption = draft.preview(width).0;
                         writeln!(out, "\r\n> {caption}")?;
+                        let review = draft.is_command() && query.trim() == "/review";
                         if draft.is_command() {
                             query = query.trim().to_string();
                             if query == "/exit" || query == "/quit" {
@@ -217,7 +218,7 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                             if query == "/help" {
                                 writeln!(
                                     out,
-                                    "\r\nCtrl+V / Alt+V paste | /paste | /image PATH | Ctrl+S stash | Ctrl+U clear | Alt+Enter newline\r\n/context 16|32|64|128  /mode fast|low|high  /tools none|read|ask|auto /yolo [on|off] /plan [off]  /save /resume /diff /bench /default /status  /clear  /undo  /exit"
+                                    "\r\nCtrl+V / Alt+V paste | /paste | /image PATH | Ctrl+S stash | Ctrl+U clear | Alt+Enter newline\r\n/context 16|32|64|128  /mode fast|low|high  /tools none|read|ask|auto /yolo [on|off] /plan [off]  /save /resume /diff /bench /default /status\r\n/sessions /save NAME /load NAME /branch NAME /compact N /search TEXT /export NAME\r\n/git /changes /staged /branches /review @path  /clear  /undo  /exit"
                                 )?;
                                 continue;
                             }
@@ -348,9 +349,52 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                                 }
                                 continue;
                             }
-                            if query.starts_with('/') {
-                                writeln!(out, "\r\nUnknown command. Use /help")?;
+
+                            if review {
+                                if agent.workspace.access == "none" {
+                                    writeln!(out, "\r\nReview requires read access.")?;
+                                    continue;
+                                }
+                                match crate::review::review_context() {
+                                    Ok(prompt) => query = prompt,
+                                    Err(e) => {
+                                        writeln!(
+                                            out,
+                                            "\r\n{}",
+                                            crate::tools::clean(&e.to_string())
+                                        )?;
+                                        continue;
+                                    }
+                                }
+                            } else {
+                                let response = if matches!(
+                                    query.as_str(),
+                                    "/git" | "/changes" | "/staged" | "/branches" | "/branch"
+                                ) {
+                                    crate::review::command(&query)
+                                } else {
+                                    crate::sessions::command(&mut agent, &query)
+                                };
+                                let notice = match response {
+                                    Ok(Some(text)) => text,
+                                    Ok(None) => "Unknown command. Use /help".into(),
+                                    Err(e) => e.to_string(),
+                                };
+                                writeln!(
+                                    out,
+                                    "\r\n{}",
+                                    crate::tools::clean(&notice).replace('\n', "\r\n")
+                                )?;
                                 continue;
+                            }
+                        } else if draft.plain() && query.contains('@') {
+                            match crate::review::expand_mentions(&query, &mut agent.workspace) {
+                                Ok(expanded) => query = expanded,
+                                Err(e) => {
+                                    writeln!(out, "\r\n{}", crate::tools::clean(&e.to_string()))?;
+                                    line = draft;
+                                    continue;
+                                }
                             }
                         }
                         recall.push(draft.clone());
@@ -393,13 +437,22 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                             }
                             let _ = out.flush();
                         };
-                        match agent.turn_with(
+                        let access = agent.workspace.access.clone();
+                        let plan = agent.planning;
+                        if review {
+                            agent.workspace.access = "read".into();
+                            agent.planning = false;
+                        }
+                        let outcome = agent.turn_with(
                             (&query, &images),
                             max,
                             &cancel,
                             &mut render,
                             &mut approve,
-                        ) {
+                        );
+                        agent.workspace.access = access;
+                        agent.planning = plan;
+                        match outcome {
                             Err(e) => {
                                 writeln!(out, "\r\n{}", crate::tools::clean(&e.to_string()))?;
                                 line = draft;

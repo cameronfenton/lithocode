@@ -1,6 +1,6 @@
 # Lithocode
 
-Run a coding agent against a local model server from a terminal or editor. The Rust library handles token budgets, streamed replies and tools. The two binaries share that library.
+Run a coding agent against a local model server from a terminal or editor. The Rust library handles token budgets, streamed replies and tools. The CLI, editor and optional mobile bridge share that library.
 
 ## Getting started
 
@@ -52,6 +52,38 @@ litho --jsonl --max-steps 8 -p "Explain the test failures"
 ```
 
 Attach up to four images. JSONL writes one event per line and ends successful turns with a result event.
+
+
+## Android over Tailscale
+
+[Download the signed Android 0.3.0 APK](https://github.com/cameronfenton/lithocode/releases/download/v0.3.0/lithocode-0.3.0.apk) and [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.3.0/lithocode-0.3.0.apk.sha256). Android 8 or newer is required. The app supports multiline prompts, clipboard text and images, image selection and selectable replies. It connects by HTTPS to a Tailscale DNS name. It does not run the model on the phone.
+
+1. Connect the computer and Android device to the same tailnet. Start the local model server.
+2. Choose one connection method below. Keep pairing information private.
+3. Install the APK and open **Setup**. Enter the server address, including the HTTPS scheme and port. Send a test prompt. Open **Setup** again to change settings.
+
+**Direct model access** uses an existing Tailscale Serve HTTPS route on port 8443 to a compatible local Messages server. Run `./android/connect.ps1 -Direct` on Windows to display the address locally. Leave the token empty. Direct mode uses tailnet permissions, has no workspace tools and retains up to eight recent text turns in memory. Restrict the route to trusted devices using Tailscale access controls. This option does not create or secure the route for you.
+
+**Optional authenticated bridge** uses port 8446. Install the Rust binaries, then run `./android/connect.ps1` in PowerShell. Run `./android/connect.ps1 -Pair` locally to display the HTTPS address and token. Windows may require an administrator to configure Serve. If so, run `tailscale serve --bg --https=8446 http://127.0.0.1:8787` in an elevated terminal once and rerun the script as your regular user. Use `-Read` only to share the current project's read tools. The bridge defaults to no tools and never enables shell or writes. It serializes turns, checks a bearer token and expires idle conversations on the next request after 30 minutes. Restart the bridge after reboot. To disconnect, stop `litho-bridge` and disable that route with `tailscale serve --https=8446 off`.
+
+The app stores the address and optional token in private Android preferences with backup disabled. The Windows pairing script stores an encrypted token under the current user's local application data. Never publish pairing output. Cancel closes the client request and server generation may continue.
+
+### Build the APK
+
+Use JDK 17 and the Android SDK with platform 35 and build tools 35.0.0. Set `ANDROID_HOME` or pass `-Sdk` to `./android/build.ps1`. The script takes the version from Cargo.toml, writes the APK under `target/android` and verifies its signature. Back up the private signing directory `~/.lithocode-signing` securely. Android updates must use the same signing key.
+
+## Sessions and review
+
+| In chat | Effect |
+|---|---|
+| `/save NAME`, `/branch NAME`, `/sessions`, `/load NAME` | Save a named snapshot, list snapshots or restore one for this project and model |
+| `/compact N` | Keep the latest N turns with their tool results |
+| `/search TEXT`, `/export NAME` | Search the active conversation or save Markdown with images omitted |
+| `/git`, `/changes`, `/staged`, `/branch`, `/branches` | Inspect local Git state |
+| `/review` | Run a read-only review of bounded staged and unstaged diffs |
+| `@src/main.rs` in a typed prompt | Include a file through the workspace read tool |
+
+Named snapshots and exports are under `sessions` in the settings directory. A snapshot is a copy of conversation state. It does not create a Git branch or restore files. Review may omit files in large diffs.
 
 
 ## Measurements

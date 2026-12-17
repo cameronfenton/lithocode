@@ -79,6 +79,9 @@ impl Draft {
         }
         out
     }
+    pub fn plain(&self) -> bool {
+        self.units.iter().all(|u| matches!(u, Unit::Key(_)))
+    }
     pub fn is_command(&self) -> bool {
         matches!(self.units.first(), Some(Unit::Key('/')))
             && self.units.iter().all(|u| matches!(u, Unit::Key(_)))
