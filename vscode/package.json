@@ -1,8 +1,8 @@
 {
   "name": "lithocode",
   "icon": "media/lithocode.png",
-  "displayName": "Lithocode",
-  "description": "Ask a local coding agent, review a selection, or launch your own Codex or Claude Code CLI.",
+  "displayName": "Lithocode - Local AI Coding Agent",
+  "description": "Ask a local AI coding agent about selected code, review Git changes and open the Rust CLI in VS Code.",
   "publisher": "cameronfenton",
   "version": "0.4.0",
   "license": "AGPL-3.0-only",
@@ -14,6 +14,7 @@
   "engines": {
     "vscode": "^1.95.0"
   },
+  "keywords": ["local llm", "coding agent", "code review", "git diff", "local ai"],
   "categories": [
     "Other"
   ],

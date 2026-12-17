@@ -1,5 +1,20 @@
 # CLI harness roadmap
 
+## Capabilities used during development
+
+Whenever a contributor uses a useful agent capability to build Lithocode, add it here or update its existing entry. Record the user workflow, current support and a reproducible acceptance check. Keep external development tools distinct from product features.
+
+| Capability | Current support | Next acceptance check |
+|---|---|---|
+| Reusable skills and project instructions | Explicit Markdown skills and instruction files | Select a trusted repository skill with supporting files. Reject path escapes and show which instructions applied. |
+| MCP and plugin discovery | Planned | Discover a local MCP server, list tools and resources, call a permitted read tool, revoke access and confirm further calls fail. |
+| Parallel agents and model selection | Read workers share one local model and report progress | Give workers different budgets and isolated worktrees. Compare cost, resolve conflicting edits and preserve unrelated changes. |
+| Scheduled jobs and CI repair | GitHub workflow checks the repository. The Windows repair task is external to the CLI. | Diagnose a failed run, test an isolated fix, check the resulting commit on GitHub and report recovery without repeated pushes. |
+| Browser and desktop automation | External browser checks and an isolated VSIX smoke test | Inspect an approved page at phone and desktop widths, record rendering problems and repeat after repair. |
+| Web research and connected services | Explicit handoff to installed CLIs | Retrieve approved documentation with source links. Verify offline mode and show when any workspace data leaves the device. |
+| GitHub release and documentation checks | Automated checks for rendered READMEs, icons, downloads, tags and checksums | Detect a broken anchor or stale release link in a fixture and identify the exact branch and commit. |
+| Session continuity and steering | Summaries, optional drafts, cancellation and read-only side questions | Recover an interrupted tool turn and accept new instructions without replaying completed edits. |
+
 ## Delivery tracker
 
 Each milestone starts on `dev`, passes formatting, lint, tests and a release build, then goes to `main`. This is a living inventory. A row stays open until the listed workflows are tested. Hosted services require separate provider access and infrastructure.

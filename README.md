@@ -1,14 +1,44 @@
 # <img src="vscode/media/lithocode.png" width="42" alt=""> Lithocode
 
-Run a coding agent against a local model server from a terminal or editor. The Rust library handles token budgets, streamed replies and tools. The CLI, editor and optional mobile bridge share that library.
+**A local AI coding agent for the terminal, VS Code and Android.** Run a compatible model on your computer, ask questions about a repository, and review edits before they land. The Rust CLI uses local inference by default. Cloud handoff is optional.
 
-The latest packaged release is [v0.4.0](https://github.com/cameronfenton/lithocode/releases/tag/v0.4.0). This README also covers newer features available when building from source, including the Rust mobile client, conversation history, worker monitoring and file review.
+[Quickstart](#quickstart) | [VS Code](#vs-code-and-official-provider-clis) | [Android](#android-over-tailscale) | [Releases](https://github.com/cameronfenton/lithocode/releases) | [Roadmap](ROADMAP.md)
+
+## Quickstart
+
+Install [stable Rust](https://rustup.rs/) and start a local model server with at least 16K context. Lithocode expects Basalt-compatible `/health`, `/v1/messages/count_tokens` and streaming `/v1/messages` endpoints. It connects to `http://127.0.0.1:8080` by default. Set `LITHO_URL` for another loopback address.
+
+```sh
+git clone https://github.com/cameronfenton/lithocode.git
+cd lithocode
+cargo install --locked --path .
+litho --status
+litho --plan -p "Trace a prompt from the terminal to the model. Which files handle cancellation?"
+```
+
+Run `litho` in your own project to start an interactive session. Try these commands in the current source build.
+
+| Goal | In chat |
+|---|---|
+| Find a bug without editing files | `/plan` then ask how to reproduce it |
+| Investigate a second question in parallel | `/spawn Find where session files are saved` then `/jobs` |
+| Review a change from a phone over SSH | `/changes` then `/review` |
+| Read earlier replies on a narrow screen | `/history` then press **t** to expand tool output |
+| Save a conversation before experimenting | `/branch before-refactor` |
+
+**Prefer a packaged client?** [v0.4.0](https://github.com/cameronfenton/lithocode/releases/tag/v0.4.0) includes the signed Android APK and VS Code extension. The source build adds the Rust mobile client, worker monitor, history viewer and active file diff review.
+
+If Lithocode helps you ship a fix, [star the repository](https://github.com/cameronfenton/lithocode) or [share a reproducible issue](https://github.com/cameronfenton/lithocode/issues) with your OS, terminal and model configuration. Remove tokens and private project details first.
 
 ## VS Code and official provider CLIs
 
-[Download the 0.4.0 VSIX](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix). Install the Rust CLI on the workspace host using the commands below. In VS Code run **Extensions: Install from VSIX**, choose the file and open a trusted folder. The [extension source and setup guide](vscode/README.md) live in this repository.
+[Download the 0.4.0 VSIX](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix). Install the Rust CLI on the workspace host using the [quickstart](#quickstart). In VS Code run **Extensions: Install from VSIX**, choose the file and open a trusted folder. The [extension source and setup guide](vscode/README.md) live in this repository.
 
 The sidebar opens in local mode. Right-click selected code and choose **Ask About Selection** to prepare a draft. Ctrl+Enter submits one question. The local sidebar uses read tools. Open **Terminal** for interactive editing and conversation history. Each sidebar question starts fresh.
+
+![Lithocode VS Code sidebar showing a local model reviewing the Android client](vscode/media/local-review.png)
+
+*Source build preview with a real local model response to a question about this repository.*
 
 ### Optional cloud handoff
 
@@ -37,18 +67,7 @@ For VS Code, set `lithocode.allowCloud` to true in **user settings** only where 
 - `--output-last-message PATH` atomically writes the final local answer, replacing the selected file on success. Use `--json` or `--jsonl` for machine-readable errors and check the process exit code.
 
 
-## Getting started
-
-Install stable Rust. For local inference, start a loopback HTTP server with a loaded model, at least 16K context, and the Basalt health, token counting and streaming Messages endpoints. The default address is `http://127.0.0.1:8080`. Set `LITHO_URL` to change it.
-
-```sh
-cargo test --locked
-cargo install --locked --path .
-litho --status
-litho -p "Describe this project"
-litho --tools none --mode fast --json -p "Reply with OK"
-litho
-```
+## CLI configuration
 
 Use `litho --help` for flags and `/help` in chat. One-shot mode accepts piped text and defaults to read access. Only an explicit --yolo flag enables one-shot changes. Use `none` to disable tools. Interactive `ask` requires confirmation for changes and commands. **Auto mode runs commands with your full account privileges.** File filters do not sandbox commands. Only use auto in a trusted, isolated environment. Sessions and auto-approval logs are plaintext and may contain source code and command output. Keep the settings directory private.
 
@@ -58,7 +77,7 @@ Use `litho --help` for flags and `/help` in chat. One-shot mode accepts piped te
 {"defaults":{"budget":64,"mode":"low","tools":"read"},"projects":{"E:/work/app":{"budget":32}}}
 ```
 
-Run `litho-editor --help` for the newline-delimited JSON-RPC bridge. Start with `{"jsonrpc":"2.0","id":1,"method":"initialize"}`. The editor allows only none or read access. Cancellation is cooperative and can be delayed while waiting for a blocking server read.
+Run `litho-editor --help` for the newline-delimited JSON-RPC bridge. Start with `{"jsonrpc":"2.0","id":1,"method":"initialize"}`. The editor allows only none or read access. Cancellation tests cover stalled model health checks, token counts and streamed responses.
 
 ## Select permissions
 
@@ -79,7 +98,7 @@ Paste multiline text or more than 256 bytes to see a compact label. Backspace af
 | Ctrl+S | Swap the draft with a stashed draft |
 | Ctrl+U | Clear the draft |
 | Up, Down | Recall earlier prompts with their attachments |
-| Tab | Cycle available context budgets |
+| Tab | Complete a slash command, choose a file after @ or cycle context budgets |
 
 ```sh
 litho -i before.png -i after.png -p "Compare these screenshots"

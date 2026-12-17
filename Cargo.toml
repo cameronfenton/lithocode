@@ -3,6 +3,10 @@ name = "lithocode"
 version = "0.4.0"
 edition = "2024"
 license = "AGPL-3.0-only"
+description = "Local AI coding agent for the terminal with code review, model streaming and read-only workers"
+repository = "https://github.com/cameronfenton/lithocode"
+keywords = ["coding-agent", "local-llm", "cli", "code-review", "ai"]
+categories = ["command-line-utilities", "development-tools"]
 publish = false
 default-run = "litho"
 

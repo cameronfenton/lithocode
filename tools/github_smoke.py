@@ -34,9 +34,12 @@ class Rendered(HTMLParser):
     def __init__(self):
         super().__init__()
         self.links, self.images, self.headings = [], [], 0
+        self.anchors = set()
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
+        if "id" in values:
+            self.anchors.add(values["id"].removeprefix("user-content-"))
         if tag == "a":
             self.links.append(values.get("href", ""))
         elif tag == "img":
@@ -52,7 +55,8 @@ def require(ok, message):
 
 def check_branch(branch, latest):
     # Pin file reads to the same commit even if another push arrives mid-check.
-    sha = api(f"/branches/{branch}")["commit"]["sha"]
+    expected = os.getenv("GITHUB_SHA") if os.getenv("GITHUB_REF") == "refs/heads/" + branch else None
+    sha = expected or api(f"/branches/{branch}?t={int(time.time())}")["commit"]["sha"]
     files = {item["path"] for item in api(f"/git/trees/{sha}?recursive=1")["tree"]}
     raw = f"https://raw.githubusercontent.com/{REPO}/{sha}/"
     icon = get(raw + "vscode/media/lithocode.png")
@@ -63,6 +67,8 @@ def check_branch(branch, latest):
         doc.feed(page)
         require(doc.headings >= 2 and "Lithocode" in page and "markdown-body" in page, f"{branch}: missing README headings")
         require(any(img.endswith("media/lithocode.png") for img in doc.images), f"{branch}: missing brand")
+        for anchor in (h[1:] for h in doc.links if h.startswith("#") and len(h)>1):
+            require(anchor in doc.anchors, f"{branch}: missing anchor {anchor}")
         for link in doc.links + doc.images:
             if link.startswith(("https://", "http://", "#", "/")):
                 continue

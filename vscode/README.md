@@ -1,6 +1,12 @@
 # <img src="media/lithocode.png" width="42" alt=""> Lithocode for VS Code
 
+Use a local model to explain selected code or review Git changes from VS Code. The sidebar runs the Lithocode Rust CLI on the workspace host.
+
 Open the Lithocode activity bar icon or run **Lithocode: Open Assistant**. Ask a single question with Ctrl+Enter or choose **Ask About Selection** from the editor context menu. Selected text appears in an editable draft. Only clicking Ask or using the shortcut submits it. Use Terminal for a full interactive session.
+
+![Lithocode VS Code sidebar showing a local model reviewing the Android client](media/local-review.png)
+
+*Source build preview with a real local model response to a question about this repository.*
 
 ## Review changes from source
 
