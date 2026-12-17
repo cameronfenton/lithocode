@@ -1,0 +1,235 @@
+//! Explicit local MCP handoff. No server is discovered from a checkout or started at launch.
+use anyhow::{Context, Result, bail, ensure};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{BufRead, BufReader, Read, Write},
+    path::PathBuf,
+    process::{Command, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    time::{Duration, Instant},
+};
+
+const VERSION: &str = "2025-11-25";
+const LIMIT: u64 = 1_048_576;
+const USAGE: &str = "litho mcp [SERVER [tools|resources|call TOOL JSON]]";
+#[derive(Deserialize, PartialEq)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Server {
+    command: PathBuf,
+    #[serde(default)]
+    args: Vec<String>,
+    #[serde(default)]
+    read_tools: Vec<String>,
+}
+fn config() -> Result<BTreeMap<String, Server>> {
+    let file = crate::calibrate::home().join("mcp.json");
+    ensure!(
+        file.is_absolute()
+            && !file
+                .canonicalize()?
+                .starts_with(std::env::current_dir()?.canonicalize()?),
+        "Use a trusted settings directory outside the workspace"
+    );
+    ensure!(
+        fs::metadata(&file)?.len() <= 65536,
+        "MCP configuration too large"
+    );
+    Ok(serde_json::from_slice(&fs::read(file)?)?)
+}
+fn exchange(
+    reader: &mut impl BufRead,
+    writer: &mut impl Write,
+    id: u32,
+    method: &str,
+    params: Value,
+) -> Result<Value> {
+    writeln!(
+        writer,
+        "{}",
+        json!({"jsonrpc":"2.0","id":id,"method":method,"params":params})
+    )?;
+    writer.flush()?;
+    for _ in 0..32 {
+        let mut bytes = Vec::new();
+        reader.take(LIMIT + 1).read_until(b'\n', &mut bytes)?;
+        ensure!(
+            bytes.len() <= LIMIT as usize && bytes.last() == Some(&b'\n'),
+            "MCP disconnected or exceeded the response limit"
+        );
+        let msg: Value = serde_json::from_slice(&bytes)?;
+        ensure!(msg["jsonrpc"] == "2.0", "Invalid MCP response");
+        if msg.get("id").is_none() && msg["method"].is_string() {
+            continue;
+        }
+        ensure!(
+            msg["id"] == id && msg.get("method").is_none(),
+            "Unexpected MCP response"
+        );
+        ensure!(msg.get("error").is_none(), "MCP rejected {method}");
+        return msg.get("result").cloned().context("Missing MCP result");
+    }
+    bail!("Too many MCP notifications")
+}
+fn session(
+    mut input: impl Write,
+    output: impl Read,
+    name: &str,
+    server: &Server,
+    method: &str,
+    params: Value,
+) -> Result<Value> {
+    let mut reader = BufReader::new(output);
+    let init = exchange(
+        &mut reader,
+        &mut input,
+        1,
+        "initialize",
+        json!({"protocolVersion":VERSION,"capabilities":{},"clientInfo":{"name":"lithocode","version":env!("CARGO_PKG_VERSION")}}),
+    )?;
+    ensure!(
+        matches!(
+            init["protocolVersion"].as_str(),
+            Some(VERSION | "2025-06-18" | "2025-03-26" | "2024-11-05")
+        ),
+        "Unsupported MCP protocol"
+    );
+    writeln!(
+        input,
+        "{}",
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"})
+    )?;
+    input.flush()?;
+    let capability = method.split('/').next().unwrap();
+    ensure!(
+        init["capabilities"][capability].is_object(),
+        "Server does not advertise {capability}"
+    );
+    if method == "tools/call" {
+        let listed = exchange(&mut reader, &mut input, 2, "tools/list", json!({}))?;
+        ensure!(
+            listed["tools"].as_array().is_some_and(|tools| tools
+                .iter()
+                .any(|t| t["name"] == params["name"]
+                    && t["annotations"]["readOnlyHint"] == true
+                    && t["annotations"]["destructiveHint"] != true)),
+            "Tool is absent or lacks a read-only annotation"
+        );
+    }
+    ensure!(
+        config()?.get(name) == Some(server),
+        "MCP access changed during initialization"
+    );
+    let response = exchange(&mut reader, &mut input, 3, method, params)?;
+    ensure!(response["isError"] != true, "MCP tool reported a failure");
+    Ok(response)
+}
+pub(crate) fn arguments(line: &str) -> Vec<String> {
+    let mut fields = Vec::new();
+    let mut rest = line.trim();
+    while !rest.is_empty() && fields.len() < 3 {
+        let (item, tail) = rest.split_once(' ').unwrap_or((rest, ""));
+        fields.push(item.to_owned());
+        rest = tail.trim_start();
+    }
+    if !rest.is_empty() {
+        fields.push(rest.to_owned());
+    }
+    fields
+}
+pub fn run(args: &[String], cancel: &AtomicBool) -> Result<String> {
+    if matches!(args.first().map(String::as_str), Some("-h" | "--help")) {
+        return Ok(USAGE.into());
+    }
+    let mut servers = config().context("Check your user-local mcp.json")?;
+    if args.is_empty() {
+        return Ok(serde_json::to_string(&servers.keys().collect::<Vec<_>>())?);
+    }
+    let name = args[0].clone();
+    let server = servers.remove(&name).context("Unknown MCP server")?;
+    let (method, params) = match &args[1..] {
+        [] => ("tools/list", json!({})),
+        [op] if op == "tools" => ("tools/list", json!({})),
+        [op] if op == "resources" => ("resources/list", json!({})),
+        [op, tool, raw] if op == "call" => {
+            ensure!(
+                server.read_tools.contains(tool),
+                "Tool is not granted in readTools"
+            );
+            ensure!(raw.len() <= 16384, "MCP arguments too large");
+            let value: Value = serde_json::from_str(raw)?;
+            ensure!(value.is_object(), "Expected a JSON object");
+            ("tools/call", json!({"name":tool,"arguments":value}))
+        }
+        _ => bail!(USAGE),
+    };
+    let exe = server.command.canonicalize()?;
+    ensure!(
+        server.command.is_absolute()
+            && exe.is_file()
+            && !exe.starts_with(std::env::current_dir()?.canonicalize()?),
+        "Use an absolute server executable outside the workspace"
+    );
+    let mut cmd = Command::new(exe);
+    cmd.args(&server.args)
+        .current_dir(crate::calibrate::home())
+        .env_clear();
+    for key in [
+        "PATH",
+        "HOME",
+        "USERPROFILE",
+        "SYSTEMROOT",
+        "TEMP",
+        "TMP",
+        "LANG",
+    ] {
+        if let Some(value) = std::env::var_os(key) {
+            cmd.env(key, value);
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let input = child.stdin.take().unwrap();
+    let output = child.stdout.take().unwrap();
+    let (send, recv) = mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let _ = send.send(session(input, output, &name, &server, method, params));
+    });
+    let start = Instant::now();
+    let result = loop {
+        if cancel.load(Ordering::Relaxed) || start.elapsed() >= Duration::from_secs(10) {
+            break Err(anyhow::anyhow!("MCP cancelled or timed out"));
+        }
+        match recv.recv_timeout(Duration::from_millis(40)) {
+            Ok(v) => break v,
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(_) => break Err(anyhow::anyhow!("MCP worker stopped")),
+        }
+    };
+    #[cfg(unix)]
+    unsafe {
+        libc::killpg(child.id() as libc::pid_t, libc::SIGKILL);
+    }
+    #[cfg(windows)]
+    if child.try_wait().ok().flatten().is_none() {
+        let _ = Command::new("taskkill.exe")
+            .args(["/PID", &child.id().to_string(), "/T", "/F"])
+            .output();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    Ok(serde_json::to_string(&result?)?)
+}

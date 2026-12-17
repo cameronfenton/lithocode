@@ -58,6 +58,8 @@ jobs:
         run: |
           ./litho-install/bin/litho --version
           ./litho-install/bin/litho --help
+      - name: Verify explicit MCP grants with an offline stdio fixture
+        run: python tests/mcp_stdio.py "${{ runner.temp }}/litho-install/bin/litho${{ runner.os == 'Windows' && '.exe' || '' }}"
       - name: Exercise Linux pairing and check shell scripts
         if: runner.os == 'Linux'
         run: |

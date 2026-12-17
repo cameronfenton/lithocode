@@ -14,6 +14,8 @@ struct Task {
     id: u64,
     text: String,
     done: bool,
+    #[serde(default)]
+    depends: Vec<u64>,
 }
 
 fn project_id(path: &Path) -> Result<String> {
@@ -56,6 +58,9 @@ fn save_at(path: &Path, tasks: &[Task]) -> Result<()> {
         fs::set_permissions(parent, fs::Permissions::from_mode(0o700))?;
     }
     let data = serde_json::to_vec_pretty(tasks)?;
+    if data.len() > 512_000 {
+        bail!("Project task list is too large");
+    }
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
     #[cfg(unix)]
     {
@@ -83,9 +88,14 @@ fn operate(query: &str, project: &Path, home: &Path) -> Result<Option<String>> {
                 .iter()
                 .map(|t| {
                     format!(
-                        "{} [{}] {}",
+                        "{} [{}]{} {}",
                         t.id,
                         if t.done { "done" } else { "open" },
+                        if t.depends.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" depends on {:?}", t.depends)
+                        },
                         t.text
                     )
                 })
@@ -114,9 +124,67 @@ fn operate(query: &str, project: &Path, home: &Path) -> Result<Option<String>> {
             id,
             text: text.into(),
             done: false,
+            depends: vec![],
         });
         save_at(&path, &tasks)?;
         return Ok(Some(format!("Added task {id}: {text}")));
+    }
+    for prefix in ["/edit-task ", "/depends ", "/unlink-task "] {
+        if let Some(raw) = q.strip_prefix(prefix) {
+            let (id_raw, value) = raw.split_once(' ').context("Expected task ID and value")?;
+            let id: u64 = id_raw.parse().context("Expected a numeric task ID")?;
+            if id == 0 {
+                bail!("Task IDs start at 1");
+            }
+            let path = file_at(home, project)?;
+            let mut tasks = load_at(&path)?;
+            let i = tasks
+                .iter()
+                .position(|t| t.id == id)
+                .context(format!("No task with ID {id}"))?;
+            if prefix == "/edit-task " {
+                let text = value.trim();
+                if text.is_empty() || text.len() > MAX_TEXT || text.chars().any(char::is_control) {
+                    bail!("Invalid task text");
+                }
+                tasks[i].text = text.to_string();
+            } else {
+                let dep: u64 = value
+                    .trim()
+                    .parse()
+                    .context("Expected prerequisite task ID")?;
+                if dep == id || !tasks.iter().any(|t| t.id == dep) {
+                    bail!("Invalid prerequisite task ID");
+                }
+                if prefix == "/unlink-task " {
+                    tasks[i].depends.retain(|&x| x != dep);
+                    save_at(&path, &tasks)?;
+                    return Ok(Some("Prerequisite removed".into()));
+                }
+                if tasks[i].done {
+                    bail!("Reopen the task before adding a prerequisite");
+                }
+                let mut seen = std::collections::HashSet::new();
+                let mut todo = vec![dep];
+                while let Some(next) = todo.pop() {
+                    if next == id {
+                        bail!("Dependency would create a cycle");
+                    }
+                    if seen.insert(next) {
+                        let item = tasks
+                            .iter()
+                            .find(|t| t.id == next)
+                            .context("Missing prerequisite")?;
+                        todo.extend(item.depends.iter().copied());
+                    }
+                }
+                if !tasks[i].depends.contains(&dep) {
+                    tasks[i].depends.push(dep);
+                }
+            }
+            save_at(&path, &tasks)?;
+            return Ok(Some("Task updated".into()));
+        }
     }
     for (prefix, action) in [
         ("/done ", "done"),
@@ -134,9 +202,26 @@ fn operate(query: &str, project: &Path, home: &Path) -> Result<Option<String>> {
                 bail!("No task with ID {id}");
             };
             match action {
-                "done" => tasks[index].done = true,
-                "reopen" => tasks[index].done = false,
+                "done" => {
+                    if tasks[index]
+                        .depends
+                        .iter()
+                        .any(|dep| tasks.iter().any(|t| t.id == *dep && !t.done))
+                    {
+                        bail!("Task has unfinished prerequisites");
+                    }
+                    tasks[index].done = true
+                }
+                "reopen" => {
+                    if tasks.iter().any(|t| t.done && t.depends.contains(&id)) {
+                        bail!("Reopen dependent tasks first");
+                    }
+                    tasks[index].done = false;
+                }
                 _ => {
+                    if tasks.iter().any(|t| t.depends.contains(&id)) {
+                        bail!("Task is a prerequisite for another task");
+                    }
                     tasks.remove(index);
                 }
             }
@@ -159,6 +244,31 @@ pub fn command(query: &str) -> Result<Option<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn prerequisite_graph_checks_every_branch() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let run = |q| operate(q, temp.path(), temp.path());
+        for q in [
+            "/task a",
+            "/task b",
+            "/task c",
+            "/depends 1 2",
+            "/depends 1 3",
+            "/edit-task 1 build",
+        ] {
+            run(q)?;
+        }
+        assert!(run("/tasks")?.unwrap().contains("build"));
+        assert!(run("/depends 3 1").is_err());
+        assert!(run("/drop 3").is_err());
+        run("/done 2")?;
+        assert!(run("/done 1").is_err());
+        run("/unlink-task 1 3")?;
+        run("/drop 3")?;
+        run("/done 1")?;
+        assert!(run("/reopen 2").is_err());
+        Ok(())
+    }
     #[test]
     fn task_lifecycle_and_project_isolation() -> Result<()> {
         let temp = tempfile::tempdir()?;

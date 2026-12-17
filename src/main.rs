@@ -86,6 +86,20 @@ struct Options {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|a| a == "mcp") {
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let signal = cancel.clone();
+        let _ =
+            ctrlc::set_handler(move || signal.store(true, std::sync::atomic::Ordering::Relaxed));
+        match lithocode::mcp::run(&args[2..], &cancel) {
+            Ok(output) => println!("{}", clean(&output)),
+            Err(error) => {
+                eprintln!("{}", clean(&format!("{error:#}")));
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     if args.get(1).is_some_and(|a| a == "cloud") {
         if matches!(args.get(2).map(String::as_str), Some("--help" | "-h")) {
             println!(

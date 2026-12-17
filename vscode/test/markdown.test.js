@@ -54,3 +54,16 @@ test('preserves malformed dividers, unfinished fences and oversized plain replie
   emit('idle');
   assert.equal(output.textContent,long);
 });
+
+test('groups consecutive ordered and unordered items with inline formatting', () => {
+  const {emit,output} = panel();
+  emit('text','Intro **bold**\n- first *em*\n- second `code`\n1. one\n2. two\nPlain text\n```md\n- literal list\n```');
+  emit('idle');
+  const [intro,ul,ol,plain,pre] = output.children;
+  assert.deepEqual([intro.tag,ul.tag,ol.tag,plain.tag,pre.tag],['p','ul','ol','p','pre']);
+  assert.deepEqual(ul.children.map(n=>n.tag),['li','li']);
+  assert.deepEqual(ul.children[0].children.filter(n=>n.tag).map(n=>n.tag),['em']);
+  assert.ok(ul.children[1].children.some(n=>n.tag==='code'));
+  assert.equal(ol.children.length,2);
+  assert.equal(pre.textContent,'- literal list');
+});

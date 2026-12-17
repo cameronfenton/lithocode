@@ -128,3 +128,43 @@ fn cancellation_precedes_changes() {
     );
     assert!(!dir.path().join("a").exists());
 }
+
+#[test]
+fn review_each_hunk_and_preserve_intervening_edits() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("a.txt");
+    let original = "start\nold\nkeep\nend\n";
+    let edit = json!({"path":"a.txt","before":original,"after":"start\nnew\nkeep\nupdated\n"});
+    fs::write(&path, original).unwrap();
+    let mut w = Workspace::new(dir.path().into(), "ask".into()).unwrap();
+    run(&mut w, "read_file", json!({"path":"a.txt"})).unwrap();
+    let result = w
+        .run(
+            "edit_file",
+            &edit,
+            &mut |p| p.contains("hunk 1 of 2"),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+    assert!(result.contains("1 of 2"));
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "start\nnew\nkeep\nend\n"
+    );
+    w.undo(&mut |_| true).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), original);
+    run(&mut w, "read_file", json!({"path":"a.txt"})).unwrap();
+    assert!(
+        w.run(
+            "edit_file",
+            &edit,
+            &mut |_| {
+                fs::write(&path, "manual").unwrap();
+                true
+            },
+            &AtomicBool::new(false)
+        )
+        .is_err()
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), "manual");
+}

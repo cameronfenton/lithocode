@@ -12,6 +12,8 @@ const MAX_ACTIVE: usize = 3;
 const MAX_RETAINED: usize = 12;
 const MAX_TASK: usize = 2000;
 const MAX_RESULT: usize = 12_000;
+const MAX_STEPS: usize = 8;
+const MAX_TOKENS: usize = 2048;
 
 #[derive(Clone)]
 enum State {
@@ -25,6 +27,8 @@ enum State {
 struct Job {
     id: u64,
     task: String,
+    steps: usize,
+    tokens: usize,
     cancel: Arc<AtomicBool>,
     state: Arc<Mutex<State>>,
     thread: Option<JoinHandle<()>>,
@@ -48,6 +52,35 @@ fn parse_id(query: &str, prefix: &str) -> Result<u64> {
         bail!("Job IDs start at 1");
     }
     Ok(id)
+}
+fn parse_spawn(mut rest: &str) -> Result<(Option<usize>, Option<usize>, &str)> {
+    let (mut steps, mut tokens) = (None, None);
+    rest = rest.trim_start();
+    while rest.starts_with("--") {
+        let (flag, tail) = rest
+            .split_once(' ')
+            .context("Expected limit or task after --")?;
+        rest = tail.trim_start();
+        if flag == "--" {
+            break;
+        }
+        let (raw, tail) = rest
+            .split_once(' ')
+            .context("Expected worker limit and task")?;
+        let n = raw
+            .parse::<usize>()
+            .context("Worker limits must be positive integers")?;
+        if n == 0 {
+            bail!("Worker limits must be positive integers");
+        }
+        match flag {
+            "--steps" if steps.is_none() => steps = Some(n),
+            "--tokens" if tokens.is_none() => tokens = Some(n),
+            _ => bail!("Expected --steps N and --tokens N at most once each"),
+        }
+        rest = tail.trim_start();
+    }
+    Ok((steps, tokens, rest))
 }
 fn active(job: &Job) -> bool {
     matches!(
@@ -78,7 +111,8 @@ impl Workers {
     }
     pub fn command(&mut self, query: &str, parent: &crate::agent::Agent) -> Result<Option<String>> {
         let q = query.trim();
-        if let Some(task) = q.strip_prefix("/spawn ") {
+        if let Some(args) = q.strip_prefix("/spawn ") {
+            let (requested_steps, requested_tokens, task) = parse_spawn(args)?;
             let task = task.trim();
             if task.is_empty() || task.len() > MAX_TASK || task.chars().any(char::is_control) {
                 bail!("Task must be 1–2000 characters without control characters");
@@ -95,9 +129,19 @@ impl Workers {
             let model = parent.api.model.clone();
             let endpoint = parent.api.url.clone();
             let capacity = parent.api.capacity;
-            let budget = parent.budget.min(capacity).max(1024);
+            let budget = parent.budget.min(capacity);
+            let tokens = requested_tokens
+                .unwrap_or(MAX_TOKENS)
+                .min(MAX_TOKENS)
+                .min(budget);
+            if tokens == 0 || parent.max_steps == 0 {
+                bail!("No worker budget available");
+            }
             let mode = parent.mode.clone();
-            let steps = parent.max_steps.min(8);
+            let steps = requested_steps
+                .unwrap_or(MAX_STEPS)
+                .min(parent.max_steps)
+                .min(MAX_STEPS);
             let id = self
                 .next_id
                 .checked_add(1)
@@ -138,7 +182,7 @@ impl Workers {
                             }
                         };
                         let mut approve = |_: &str| false;
-                        let value = agent.turn(&task_owned, 2048, &cc, &mut event, &mut approve)?;
+                        let value = agent.turn(&task_owned, tokens, &cc, &mut event, &mut approve)?;
                         let answer = value
                             .get("answer")
                             .and_then(serde_json::Value::as_str)
@@ -153,6 +197,8 @@ impl Workers {
                 Job {
                     id,
                     task: task.to_owned(),
+                    steps,
+                    tokens,
                     cancel,
                     state,
                     thread: Some(handle),
@@ -177,8 +223,8 @@ impl Workers {
                                 "cancelling",
                             State::Running { phase, step, tools } =>
                                 return format!(
-                                    "{} [running: {phase}, step {step}, {tools} tools] {}",
-                                    j.id, j.task
+                                    "{} [running: {phase}, step {step}, {tools} tools, limits: {} steps/{} tokens] {}",
+                                    j.id, j.steps, j.tokens, j.task
                                 ),
                             State::Finished(Ok(_)) => "finished",
                             State::Finished(Err(_)) if j.cancel.load(Ordering::Relaxed) =>
@@ -238,6 +284,16 @@ mod tests {
         assert_eq!(parse_id("/result 12", "/result").unwrap(), 12);
         assert!(parse_id("/result 0", "/result").is_err());
         assert!(parse_id("/cancel 1 extra", "/cancel").is_err());
+    }
+    #[test]
+    fn worker_limits_preserve_task_text() {
+        assert_eq!(
+            parse_spawn("--tokens 64 --steps 1 inspect  file").unwrap(),
+            (Some(1), Some(64), "inspect  file")
+        );
+        for invalid in ["--steps 0 x", "--tokens a x", "--steps 1 --steps 2 x"] {
+            assert!(parse_spawn(invalid).is_err());
+        }
     }
     #[test]
     fn bounds_task_text() {

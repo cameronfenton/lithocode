@@ -119,6 +119,21 @@ function renderMarkdown(src) {
       output.append(pre);
       continue;
     }
+    const list = line.match(/^\s*(?:([-*+])\s+|(\d+)[.)]\s+)(.*)$/);
+    if (list) {
+      const ordered = Boolean(list[2]);
+      const group = document.createElement(ordered ? 'ol' : 'ul');
+      while (i < lines.length) {
+        const item = lines[i].match(/^\s*(?:([-*+])\s+|(\d+)[.)]\s+)(.*)$/);
+        if (!item || Boolean(item[2]) !== ordered) break;
+        const li = document.createElement('li');
+        inline(li, item[3]);
+        group.append(li);
+        i++;
+      }
+      output.append(group);
+      continue;
+    }
     if (
       line.includes('|') &&
       i + 1 < lines.length &&

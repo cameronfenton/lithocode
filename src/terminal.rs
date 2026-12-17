@@ -417,6 +417,9 @@ pub fn chat_with_persistence(
                                             | "/load"
                                             | "/branch"
                                             | "/export"
+                                            | "/edit-task"
+                                            | "/depends"
+                                            | "/unlink-task"
                                             | "/task"
                                             | "/tasks"
                                             | "/done"
@@ -429,6 +432,69 @@ pub fn chat_with_persistence(
                                     out,
                                     "\r\nSession and task storage disabled in ephemeral mode."
                                 )?;
+                                continue;
+                            }
+                            if query == "/survey" || query.starts_with("/survey ") {
+                                let task = query[7..].trim();
+                                let result = while_busy(&mut line, &cancel, |_| {
+                                    crate::survey::generate(&agent.api, task, &cancel)
+                                });
+                                match result {
+                                    Ok(questions) if line.empty() => {
+                                        let mut answers = String::new();
+                                        for q in questions {
+                                            let Some(answer) = pick(&q.question, &q.choices, "")?
+                                            else {
+                                                answers.clear();
+                                                break;
+                                            };
+                                            answers
+                                                .push_str(&format!("\n{} {}", q.question, answer));
+                                        }
+                                        if answers.is_empty() {
+                                            line = draft;
+                                        } else {
+                                            let prompt =
+                                                format!("Task: {task}\nMy preferences:{answers}");
+                                            writeln!(
+                                                out,
+                                                "\r\n{}\r\nReview the draft. Add corrections or press Enter to send. Ctrl+U clears it.",
+                                                crate::tools::clean(&prompt).replace('\n', "\r\n")
+                                            )?;
+                                            line.paste(Paste::Text(prompt))?;
+                                        }
+                                    }
+                                    Ok(_) => writeln!(
+                                        out,
+                                        "\r\nKept queued input. Run /survey again when ready."
+                                    )?,
+                                    Err(e) => {
+                                        writeln!(
+                                            out,
+                                            "\r\n{}",
+                                            crate::tools::clean(&e.to_string())
+                                        )?;
+                                        if line.empty() {
+                                            line = draft;
+                                        }
+                                    }
+                                }
+                                continue;
+                            }
+                            if query == "/mcp" || query.starts_with("/mcp ") {
+                                let args = crate::mcp::arguments(&query[4..]);
+                                if !args.is_empty()
+                                    && !approve(
+                                        "Run a configured MCP server with your account permissions?",
+                                    )
+                                {
+                                    continue;
+                                }
+                                let result = while_busy(&mut line, &cancel, |_| {
+                                    crate::mcp::run(&args, &cancel)
+                                });
+                                let output = result.unwrap_or_else(|e| format!("{e:#}"));
+                                writeln!(out, "\r\n{}", crate::tools::clean(&output))?;
                                 continue;
                             }
                             if query == "/history" {
@@ -1000,7 +1066,11 @@ fn pick(label: &str, options: &[String], initial: &str) -> Result<Option<String>
         "\r\n{label}: type to filter, arrows to browse, Enter to choose, Esc to cancel"
     )?;
     let result = loop {
-        let found = crate::completion::filtered(options, &filter);
+        let found = if filter.is_empty() {
+            options.iter().map(String::as_str).collect()
+        } else {
+            crate::completion::filtered(options, &filter)
+        };
         let selected = found.get(index).copied().unwrap_or("No match");
         let count = found.len();
         let mut room = terminal::size()?.0.saturating_sub(1) as usize;

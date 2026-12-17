@@ -131,6 +131,7 @@ struct Change {
 pub struct Workspace {
     pub audit_path: Option<PathBuf>,
     pub policy: Policy,
+    initial_policy: Policy,
     root: PathBuf,
     pub access: String,
     reads: HashMap<PathBuf, String>,
@@ -172,6 +173,7 @@ impl Workspace {
         Ok(Self {
             root,
             access,
+            initial_policy: policy.clone(),
             policy,
             reads: HashMap::new(),
             changes: vec![],
@@ -180,6 +182,13 @@ impl Workspace {
     }
     pub fn schemas(&self) -> Vec<Value> {
         schemas_with_policy(&self.access, &self.policy)
+    }
+    fn check_policy(&self) -> Result<()> {
+        anyhow::ensure!(
+            Policy::load(&self.root)? == self.initial_policy,
+            "Local policy changed. Restart the session before using tools."
+        );
+        Ok(())
     }
     fn permit(&self, preview: &str, approve: &mut dyn FnMut(&str) -> bool) -> bool {
         if self.access == "auto" {
@@ -208,6 +217,7 @@ impl Workspace {
         }
     }
     pub fn undo(&mut self, approve: &mut dyn FnMut(&str) -> bool) -> Result<String> {
+        self.check_policy()?;
         let Some(c) = self.changes.last().cloned() else {
             return Ok("No edits in this session.".into());
         };
@@ -221,6 +231,7 @@ impl Workspace {
         if !self.permit(&format!("Undo last agent edit to {}?", c.path), approve) {
             return Ok("Cancelled".into());
         }
+        self.check_policy()?;
         if read(&p)? != c.after {
             bail!("File changed")
         }
@@ -243,6 +254,7 @@ impl Workspace {
         if cancel.load(Ordering::Relaxed) {
             bail!("Cancelled")
         }
+        self.check_policy()?;
         if !self.policy.allows_tool(name) || !self.schemas().iter().any(|x| x["name"] == name) {
             bail!("Tool not enabled")
         }
@@ -353,6 +365,7 @@ impl Workspace {
             ) {
                 bail!("Command declined")
             }
+            self.check_policy()?;
             return shell(&self.root, &cmd, cancel);
         }
         let rel = prop(input, "path");
@@ -383,7 +396,7 @@ impl Workspace {
         }
         let before = prop(input, "before");
         let after = prop(input, if create { "content" } else { "after" });
-        let value = if create {
+        let mut value = if create {
             after.clone()
         } else {
             let o = old.as_ref().unwrap();
@@ -395,22 +408,66 @@ impl Workspace {
         if value.len() > 2_000_000 || value.contains('\0') {
             bail!("Invalid text edit")
         }
-        let preview = format!(
-            "{} {}\n{}",
-            if create { "Create" } else { "Edit" },
-            rel,
-            if create {
-                format!("+ {after}")
-            } else {
-                format!("- {before}\n+ {after}")
+        let changes = if !create && self.access == "ask" {
+            crate::hunks::hunks(&before, &after)
+        } else {
+            vec![]
+        };
+        let mut notice = String::new();
+        if changes.len() > 1 {
+            let original = old.as_deref().unwrap();
+            let offset = original.find(&before).unwrap();
+            let first = original[..offset].bytes().filter(|&b| b == b'\n').count() + 1;
+            let mut approved = 0;
+            let mut replacement = String::new();
+            let mut cursor = 0;
+            for (index, hunk) in changes.iter().enumerate() {
+                if cancel.load(Ordering::Relaxed) {
+                    bail!("Cancelled");
+                }
+                let removed = &before[hunk.old.clone()];
+                let added = &after[hunk.new.clone()];
+                replacement.push_str(&before[cursor..hunk.old.start]);
+                let preview = format!(
+                    "Edit {rel} line {} (hunk {} of {})\n- {}\n+ {}",
+                    first + hunk.line,
+                    index + 1,
+                    changes.len(),
+                    removed.replace('\n', "\n- "),
+                    added.replace('\n', "\n+ ")
+                );
+                if self.permit(&preview, approve) {
+                    approved += 1;
+                    replacement.push_str(added);
+                } else {
+                    replacement.push_str(removed);
+                }
+                cursor = hunk.old.end;
             }
-        );
-        if !self.permit(&preview, approve) {
-            bail!("Edit declined")
+            if approved == 0 {
+                bail!("Edit declined");
+            }
+            replacement.push_str(&before[cursor..]);
+            value = original.replacen(&before, &replacement, 1);
+            anyhow::ensure!(value.len() <= 2_000_000, "Partial edit exceeds file limit");
+            notice = format!(
+                " ({approved} of {} hunks approved, re-read before further edits)",
+                changes.len()
+            );
+        } else {
+            let preview = if create {
+                format!("Create {rel}\n+ {after}")
+            } else {
+                format!("Edit {rel}\n- {before}\n+ {after}")
+            };
+            if !self.permit(&preview, approve) {
+                bail!("Edit declined");
+            }
         }
         if cancel.load(Ordering::Relaxed) {
             bail!("Cancelled")
         }
+        self.check_policy()?;
         safe(&self.root, &rel)?;
         if create {
             if let Some(parent) = p.parent() {
@@ -439,7 +496,7 @@ impl Workspace {
             after: value.clone(),
         });
         self.reads.insert(p, value);
-        Ok(format!("Saved {rel}"))
+        Ok(format!("Saved {rel}{notice}"))
     }
 }
 

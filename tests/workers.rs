@@ -142,9 +142,12 @@ fn worker_cancel() {
     let (url, seen, release, server) = fixture(true);
     let p = parent(&url, "none");
     let mut w = Workers::default();
-    w.command("/spawn cancel me", &p).unwrap();
-    let _ = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+    w.command("/spawn --steps 2 --tokens 72 cancel me", &p)
+        .unwrap();
+    let request = seen.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(request["max_tokens"], 72);
     let jobs = w.command("/jobs", &p).unwrap().unwrap();
+    assert!(jobs.contains("2 steps/72 tokens"));
     assert!(jobs.contains("generating, step 1, 0 tools"), "{jobs}");
     assert!(
         w.command("/cancel 1", &p)

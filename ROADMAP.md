@@ -29,9 +29,9 @@ Whenever a contributor uses a useful agent capability to build Lithocode, add it
 | Capability | Current support | Next acceptance check |
 |---|---|---|
 | Reusable skills and project instructions | Explicit Markdown skills and instruction files | Select a trusted repository skill with supporting files. Reject path escapes and show which instructions applied. |
-| MCP and plugin discovery | Planned | Discover a local MCP server, list tools and resources, call a permitted read tool, revoke access and confirm further calls fail. |
-| Parallel agents and model selection | External lower-cost agents own separate CLI and editor changes. The lead reviews integration and handles permissions. Built-in read workers share one local model. | Test separate model budgets, isolated worktrees and conflicting edits. |
-| Priority surveys and handoff | External development surveys feed the ordered queue and dev checkpoint above. Lithocode supports project tasks. | Resume from the checkpoint in a fresh session and verify the first unfinished item and its tests. |
+| MCP and plugin discovery | Source CLI lists trusted local stdio servers, tools and resources and calls explicitly granted read tools. Offline fixtures cover disconnects and revocation. | Add pagination, server prompts and interactive grants. Test a real server before allowing model-selected calls. |
+| Parallel agents and model selection | External lower-cost agents own separate CLI and editor changes. The lead reviews integration and handles permissions. Built-in read workers share one local model with independent step and output limits. | Test separate model budgets, isolated worktrees and conflicting edits. |
+| Priority surveys and handoff | External development surveys feed the ordered queue and dev checkpoint above. Source CLI supports editable project tasks, dependency checks and local multiple-choice surveys with a review draft. | Resume from the checkpoint in a fresh session and verify the first unfinished item and its tests. |
 | Scheduled jobs and CI repair | GitHub workflow checks the repository. The Windows repair task is external to the CLI. | Diagnose a failed run, test an isolated fix, check the resulting commit on GitHub and report recovery without repeated pushes. |
 | Browser and desktop automation | External browser checks and an isolated VSIX smoke test | Inspect an approved page at phone and desktop widths, record rendering problems and repeat after repair. |
 | Web research and connected services | Explicit CLI handoff and a source VS Code command opening the official Claude Code UI. External development checks use provider documentation and the installed extension manifest. | Retrieve approved documentation with source links. Verify offline mode and show when any workspace data leaves the device. |
@@ -48,6 +48,8 @@ Each milestone starts on `dev`, passes formatting, lint, tests and a release bui
 2026-12-17 - Formatting commit `36c702f` passed on both branches. The 0.4.1 VSIX adds a subscription handoff to Anthropic's extension. Twelve editor tests cover the desktop workflows including confirmation, missing extension and disabled cloud access. Verify browser sign-in on a clean host with an eligible account. No live subscription prompt was sent. Resume the desktop priorities above after this handoff.
 
 2026-12-17 - Added a shared original 20 by 14 red panda to the interactive terminal, VS Code and Android. Windows unsigned APK assembly passed. Linux coverage now includes Android assembly, bridge pairing fixtures and a separate installed VSIX script. Real Linux desktop, Tailscale, phone and signing tests remain open. Named and automatic session loaders now share version checks, a 32 MB bound and tool result matching. Complete the interruption test with a real side effect before marking step 2 done. Next investigate a trusted local MCP transport with explicit read grants.
+
+2026-12-17 - `bb1fa9c` passed dev including Ubuntu APK assembly. The next increment covers list rendering, recovery after a file write, local stdio MCP, read-worker limits, task dependencies, permission revocation during approval, local surveys and per-hunk edit decisions. Tests use local fixtures. Open work includes an interrupted process restart, named server pagination, isolated write workers, OS sandboxing, custom survey answers, VS Code hunk review and mobile formatting. Start with the recovery restart fixture in `tests/mobile_ssh.py` and the shared restore function in `src/sessions.rs`.
 
 ### Desktop and Android updates after 0.4.0
 
@@ -71,7 +73,7 @@ Each milestone starts on `dev`, passes formatting, lint, tests and a release bui
 
 ### Earlier desktop additions
 
-Explicit project guidance, user Markdown skills, read-only side questions, clipboard copy and conversation rewind are implemented on the desktop. Remaining work includes nested instruction precedence, skill discovery in trusted repositories, executable hooks, MCP and persistent session trees.
+Explicit project guidance, user Markdown skills, read-only side questions, clipboard copy and conversation rewind are implemented on the desktop. Remaining work includes nested instruction precedence, skill discovery in trusted repositories, executable hooks, remote MCP and persistent session trees.
 
 ### Version 0.3.0
 

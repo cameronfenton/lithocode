@@ -1,6 +1,7 @@
 """Exercise the same PTY window changes sent by mobile SSH clients on Linux."""
 import fcntl
 import http.server
+import json
 import os
 import pathlib
 import pty
@@ -15,6 +16,23 @@ import time
 
 
 class Health(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.server.posts += 1
+        request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        assert self.path == "/v1/messages" and "tools" not in request
+        assert request["messages"] == [{"role": "user", "content": "plan"}]
+        answer = json.dumps([{"question": "Which client?", "choices": ["Desktop", "Mobile"]}])
+        events = [
+            {"type": "content_block_start", "content_block": {"type": "text", "text": answer}},
+            {"type": "message_delta", "delta": {"stop_reason": "end_turn"}},
+            {"type": "message_stop"},
+        ]
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        for event in events:
+            self.wfile.write(f"data: {json.dumps(event)}\n\n".encode())
+
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
@@ -40,6 +58,7 @@ def read_until(fd, marker):
 
 binary = pathlib.Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory() as home, http.server.HTTPServer(("127.0.0.1", 0), Health) as server:
+    server.posts = 0
     pid, fd = pty.fork()
     if pid == 0:
         resize(0, 30, 38)
@@ -64,6 +83,15 @@ with tempfile.TemporaryDirectory() as home, http.server.HTTPServer(("127.0.0.1",
         read_until(fd, b"q exit")
         os.write(fd, b"q")
         read_until(fd, b"> ")
+        resize(fd, 24, 80)
+        os.write(fd, b"/survey plan\r")
+        read_until(fd, b"Desktop")
+        os.write(fd, b"\r")
+        response = read_until(fd, b"Review the draft")
+        assert b"Which client? Desktop" in response, response
+        os.write(fd, b"\x15/status\r")
+        read_until(fd, b"0 messages")
+        assert server.posts == 1
     finally:
         os.kill(pid, signal.SIGKILL)
         os.waitpid(pid, 0)

@@ -366,6 +366,49 @@ pub fn command(agent: &mut crate::agent::Agent, query: &str) -> Result<Option<St
 mod tests {
     use super::*;
     #[test]
+    fn interrupted_write_recovers_last_checkpoint_without_replaying_tools() -> Result<()> {
+        use serde_json::json;
+        let tmp = tempfile::tempdir()?;
+        let mut agent = crate::agent::Agent::new(
+            crate::api::Basalt::new()?,
+            crate::tools::Workspace::new(tmp.path().into(), "ask".into())?,
+            16384,
+            "fast".into(),
+        );
+        agent.history = vec![
+            json!({"role":"user","content":"first"}),
+            json!({"role":"assistant","content":"done"}),
+        ];
+        agent.used = 42;
+        let file = tmp.path().join("last.json");
+        let mut doc = snapshot(&agent)?;
+        write_private(&file, &serde_json::to_vec(&doc)?)?;
+        let input = json!({"path":"note.txt","content":"written once"});
+        agent.workspace.run(
+            "create_file",
+            &input,
+            &mut |_| true,
+            &std::sync::atomic::AtomicBool::new(false),
+        )?;
+        agent.clear();
+        assert_eq!(restore(&mut agent, &file)?, 2);
+        let good = agent.history.clone();
+        doc.messages
+            .push(json!({"role":"user","content":"create file"}));
+        doc.messages.push(json!({"role":"assistant","content":[{"type":"tool_use","id":"x","name":"create_file","input":input}]}));
+        doc.used = 77;
+        write_private(&file, &serde_json::to_vec(&doc)?)?;
+        fs::write(tmp.path().join("note.txt"), "manual edit")?;
+        assert!(restore(&mut agent, &file).is_err());
+        assert_eq!(agent.history, good);
+        assert_eq!(agent.used, 42);
+        assert_eq!(
+            fs::read_to_string(tmp.path().join("note.txt"))?,
+            "manual edit"
+        );
+        Ok(())
+    }
+    #[test]
     fn restores_legacy_and_rejects_unfinished_or_mismatched_turns() {
         use serde_json::json;
         let mut doc = json!({"model":"local","root":"project","messages":[],"used":0});
