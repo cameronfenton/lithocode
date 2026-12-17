@@ -65,6 +65,20 @@ fn project_root() -> Result<String> {
         .trim_start_matches(r"\\?\")
         .to_owned())
 }
+
+fn ranked_recall(recall: &[Draft], query: &str) -> Option<usize> {
+    if query.is_empty() {
+        return None;
+    }
+    if let Some(i) = recall.iter().rposition(|d| d.matches(query)) {
+        return Some(i);
+    }
+    let choices = recall.iter().map(Draft::text).collect::<Vec<_>>();
+    let ranked = crate::completion::filtered(&choices, query);
+    ranked
+        .first()
+        .and_then(|best| choices.iter().rposition(|s| s == best))
+}
 pub fn audit_path(agent: &crate::agent::Agent) -> Result<PathBuf> {
     Ok(session_path(agent)?.with_extension("json.actions.log"))
 }
@@ -253,14 +267,9 @@ pub fn chat_with_persistence(
                     }
                     KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                         let term = line.text();
-                        if let Some((i, found)) = recall
-                            .iter()
-                            .enumerate()
-                            .rev()
-                            .find(|(_, d)| d.matches(&term))
-                        {
+                        if let Some(i) = ranked_recall(&recall, &term) {
                             recall_at = i;
-                            line = found.clone();
+                            line = recall[i].clone();
                         }
                     }
                     KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -971,6 +980,22 @@ mod tests {
         line.clear();
         checkpoint_draft(&path, &line).unwrap();
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn ctrl_r_uses_fuzzy_completion_ranking() {
+        let make = |s: &str| {
+            let mut d = Draft::default();
+            for c in s.chars() {
+                d.push(c);
+            }
+            d
+        };
+        let entries = vec![make("src/main.rs"), make("main.rs"), make("src/map.rs")];
+        assert_eq!(ranked_recall(&entries, "main"), Some(1));
+        assert_eq!(ranked_recall(&entries, "smrs"), Some(2));
+        assert_eq!(ranked_recall(&entries, "zz"), None);
+        assert_eq!(ranked_recall(&entries, ""), None);
     }
 }
 
