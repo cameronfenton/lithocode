@@ -466,6 +466,12 @@ fn shell(root: &Path, cmd: &str, cancel: &AtomicBool) -> Result<String> {
         c.args(["-c", cmd]);
         c
     };
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    anyhow::ensure!(!cancel.load(Ordering::Relaxed), "Command cancelled");
     let mut child = command
         .current_dir(root)
         .stdin(Stdio::null())
@@ -485,6 +491,12 @@ fn shell(root: &Path, cmd: &str, cancel: &AtomicBool) -> Result<String> {
             let _ = Command::new("taskkill.exe")
                 .args(["/PID", &child.id().to_string(), "/T", "/F"])
                 .output();
+            #[cfg(unix)]
+            // The unreaped child leads its own group, including ordinary shell descendants.
+            // SAFETY: the pid is positive and belongs to the child we just spawned.
+            unsafe {
+                libc::killpg(child.id() as libc::pid_t, libc::SIGKILL);
+            }
             let _ = child.kill();
             let _ = child.wait();
             bail!("Command cancelled or exceeded time or output limit")
@@ -501,4 +513,57 @@ fn shell(root: &Path, cmd: &str, cancel: &AtomicBool) -> Result<String> {
         status.code().unwrap_or(-1),
         clean(&String::from_utf8_lossy(&bytes))
     ))
+}
+
+#[cfg(test)]
+mod shell_tests {
+    use super::*;
+
+    #[test]
+    fn cancelled_before_spawn() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(
+            shell(
+                dir.path(),
+                "echo unexpected > started",
+                &AtomicBool::new(true)
+            )
+            .is_err()
+        );
+        assert!(!dir.path().join("started").exists());
+    }
+
+    #[test]
+    fn cancellation_interrupts_running_command() {
+        use std::time::{Duration, Instant};
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let cancel = AtomicBool::new(false);
+        let cmd = if cfg!(windows) {
+            "Set-Content started yes; Start-Sleep -Seconds 30"
+        } else {
+            "(sleep 1; echo leaked > leaked) & echo yes > started; wait"
+        };
+        std::thread::scope(|scope| {
+            let task = scope.spawn(|| shell(root, cmd, &cancel));
+            let deadline = Instant::now() + Duration::from_secs(8);
+            while !root.join("started").exists() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            cancel.store(true, Ordering::Relaxed);
+            assert!(
+                task.join()
+                    .unwrap()
+                    .unwrap_err()
+                    .to_string()
+                    .contains("cancelled")
+            );
+            assert!(root.join("started").exists());
+            #[cfg(unix)]
+            {
+                std::thread::sleep(Duration::from_millis(1200));
+                assert!(!root.join("leaked").exists());
+            }
+        });
+    }
 }

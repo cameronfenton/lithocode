@@ -923,6 +923,7 @@ dependencies = [
  "ctrlc",
  "dirs",
  "image",
+ "libc",
  "regex",
  "reqwest",
  "serde",
