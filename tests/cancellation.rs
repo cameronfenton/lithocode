@@ -19,6 +19,7 @@ impl Drop for ChildGuard {
 
 #[derive(Clone, Copy)]
 enum StallAt {
+    Health,
     Count,
     Stream,
 }
@@ -100,6 +101,7 @@ fn cancel_during(stall_at: StallAt) {
     assert_eq!(packet(&line_rx, Duration::from_secs(5))["id"], 1);
     send(&mut input, 2, "prompt", json!({"prompt":"Say hello"}));
     let expected = match stall_at {
+        StallAt::Health => "/health",
         StallAt::Count => "/v1/messages/count_tokens",
         StallAt::Stream => "/v1/messages",
     };
@@ -194,6 +196,15 @@ fn serve(listener: TcpListener, stall: StallAt, seen: Sender<String>) {
             Err(_) => break,
         };
         if line.starts_with("GET /health ") {
+            if matches!(stall, StallAt::Health) {
+                let _ = seen.send("/health".into());
+                thread::sleep(Duration::from_secs(4));
+                json_response(
+                    &mut socket,
+                    json!({"loaded":true,"model":"fixture","max_context":32768}),
+                );
+                break;
+            }
             json_response(
                 &mut socket,
                 json!({"loaded":true,"model":"fixture","max_context":32768}),
@@ -236,6 +247,10 @@ fn serve(listener: TcpListener, stall: StallAt, seen: Sender<String>) {
 #[test]
 fn cancel_interrupts_stalled_context_count() {
     cancel_during(StallAt::Count)
+}
+#[test]
+fn cancel_interrupts_stalled_startup_health() {
+    cancel_during(StallAt::Health)
 }
 #[test]
 fn cancel_interrupts_stalled_sse_stream() {
