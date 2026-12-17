@@ -2,6 +2,8 @@
 
 **A local AI coding agent for the terminal, VS Code and Android.** Run a compatible model on your computer, ask questions about a repository, and review edits before they land. The Rust CLI uses local inference by default. Cloud handoff is optional.
 
+**Current focus:** Improving response formatting across all platforms, adding voice and sketch input, better artifact serving, bridge workspace awareness, tool call formatting, runtime permission controls, and multiple connection profiles for Android.
+
 [Quickstart](#quickstart) | [VS Code](#vs-code-and-official-provider-clis) | [Android](#android-over-tailscale) | [Releases](https://github.com/cameronfenton/lithocode/releases) | [Roadmap](ROADMAP.md)
 
 ## Quickstart
