@@ -575,6 +575,13 @@ pub fn chat_with_persistence(
                                 }
                                 continue;
                             }
+                            if query.starts_with("/apply ") {
+                                let message = workers
+                                    .apply(&query, &mut agent.workspace, &mut approve)
+                                    .unwrap_or_else(|e| e.to_string());
+                                writeln!(out, "\r\n{}", crate::tools::clean(&message))?;
+                                continue;
+                            }
                             match workers.command(&query, &agent) {
                                 Ok(Some(message)) => {
                                     writeln!(

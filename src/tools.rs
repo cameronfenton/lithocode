@@ -216,6 +216,49 @@ impl Workspace {
             self.access == "ask" && approve(&clean(preview))
         }
     }
+    pub(crate) fn proposal_source(&self, relative: &str) -> Result<String> {
+        self.check_policy()?;
+        anyhow::ensure!(
+            matches!(self.access.as_str(), "ask" | "auto")
+                && self.policy.allows_tool("edit_file")
+                && self.policy.allows_tool("read_file")
+                && self.policy.allows_path(relative),
+            "Proposal requires read and edit permissions"
+        );
+        let text = read(&safe(&self.root, relative)?)?;
+        anyhow::ensure!(
+            !text.is_empty() && text.len() <= 32_768,
+            "Choose a nonempty UTF-8 file up to 32 KiB"
+        );
+        Ok(text)
+    }
+
+    pub(crate) fn apply_proposal(
+        &mut self,
+        path: &str,
+        source: &str,
+        before: &str,
+        after: &str,
+        approve: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<String> {
+        let current = self.proposal_source(path)?;
+        anyhow::ensure!(
+            current == source,
+            "File changed since proposal. Request a new proposal."
+        );
+        self.reads.insert(safe(&self.root, path)?, current);
+        // Background proposals always require a human decision, even in auto mode.
+        let previous = std::mem::replace(&mut self.access, "ask".into());
+        let result = self.run(
+            "edit_file",
+            &json!({"path":path,"before":before,"after":after}),
+            approve,
+            &AtomicBool::new(false),
+        );
+        self.access = previous;
+        result
+    }
+
     pub fn undo(&mut self, approve: &mut dyn FnMut(&str) -> bool) -> Result<String> {
         self.check_policy()?;
         let Some(c) = self.changes.last().cloned() else {
