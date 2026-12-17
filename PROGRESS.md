@@ -1,5 +1,9 @@
 # Lithocode progress
 
+## 2026-12-17 · Rust toolchain
+
+Made the stable channel explicit for desktop and mobile and linked the README badge to the selected toolchain. The compiler and `rustup check` reported Rust 1.100.1, current stable at the check. `rustc --help` identifies 2024 as the latest stable language edition. The badge check now reads the channel from the toolchain file. Checked both crates on Windows. Upgrading rustup itself is separate. Next is B.
+
 ## 2026-12-17 · Visibility 1 · README badges
 
 [First-visit update](https://github.com/cameronfenton/lithocode/actions/runs/50140409980) rendered on GitHub at 390 and 1420 pixels. Added linked build, release, license and Rust edition SVGs to the root README. Checked SVG responses, accessible names and link targets. The build and release badges use Shields.io and may briefly lag GitHub. Next is B after both branches pass.

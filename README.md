@@ -3,7 +3,7 @@
 [![Main branch build status](https://img.shields.io/github/actions/workflow/status/cameronfenton/lithocode/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=build)](https://github.com/cameronfenton/lithocode/actions/workflows/ci.yml?query=branch%3Amain)
 [![Latest stable release](https://img.shields.io/github/v/release/cameronfenton/lithocode?style=flat-square&color=158568&logo=github&label=release)](https://github.com/cameronfenton/lithocode/releases/latest)
 [![AGPL-3.0-only license](https://img.shields.io/badge/license-AGPL--3.0--only-475569?style=flat-square)](LICENSE)
-[![Rust edition 2024](https://img.shields.io/badge/Rust-2024-B94724?style=flat-square&logo=rust&logoColor=white)](Cargo.toml)
+[![Rust stable toolchain](https://img.shields.io/badge/Rust-stable-B94724?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
 
 Ask about selected code in **VS Code**, review a Git diff in the **terminal** or check a project from **Android**. Lithocode is a Rust coding assistant that runs against your own local model. Explore a repository in read-only mode and approve edits when you’re ready. Cloud access is off by default.
 
@@ -284,6 +284,8 @@ Run `litho cloud codex --doctor` or `litho cloud claude --doctor` for a redacted
 </details>
 
 ## Development
+
+The [project toolchain](rust-toolchain.toml) uses stable Rust with rustfmt and Clippy. Run `rustup update stable` to update an existing installation. The CLI and mobile crate use the [Rust 2024 language edition](https://doc.rust-lang.org/edition-guide/editions/index.html).
 
 Contributions target `dev`. See the [roadmap](ROADMAP.md), [progress](PROGRESS.md), [contributing guide](CONTRIBUTING.md) and [security policy](SECURITY.md). Source-only changes are labeled throughout this guide.
 

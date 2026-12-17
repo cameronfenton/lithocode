@@ -36,6 +36,7 @@ def check_guide(name):
 def check_badges():
     header = (ROOT / "README.md").read_text(encoding="utf-8").split("## Quickstart")[0]
     package = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["package"]
+    channel = tomllib.loads((ROOT / "rust-toolchain.toml").read_text(encoding="utf-8"))["toolchain"]["channel"]
     badges = {target: (label, url) for label, url, target in re.findall(
         r"\[!\[([^\]]+)\]\((https://img\.shields\.io/[^)]+)\)\]\(([^)]+)\)", header
     )}
@@ -44,7 +45,7 @@ def check_badges():
         repo + "/actions/workflows/ci.yml?query=branch%3Amain": "/ci.yml?branch=main",
         repo + "/releases/latest": "/github/v/release/" + repo.split("github.com/")[1],
         "LICENSE": package["license"].replace("-", "--"),
-        "Cargo.toml": "Rust-" + package["edition"],
+        "rust-toolchain.toml": "Rust-" + channel,
     }
     for target, expected in checks.items():
         require(target in badges and expected in badges[target][1], f"Missing or stale badge for {target}")
