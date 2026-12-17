@@ -88,6 +88,43 @@ impl MarkdownStream {
         if trimmed.starts_with('|') && trimmed[1..].contains('|') {
             return format!("\x1b[36m{}\x1b[0m", line);
         }
+        // Inline code spans: `code` -> cyan
+        if trimmed.contains('`') {
+            let mut result = String::new();
+            let mut in_code = false;
+            for c in trimmed.chars() {
+                if c == '`' {
+                    if in_code {
+                        result.push_str("\x1b[0m`");
+                    } else {
+                        result.push_str("`\\x1b[36m");
+                    }
+                    in_code = !in_code;
+                } else {
+                    result.push(c);
+                }
+            }
+            if in_code {
+                result.push_str("\x1b[0m");
+            }
+            return result;
+        }
+        // Bold/italic: **bold** or *italic* -> bold
+        if (trimmed.starts_with("**") && trimmed.ends_with("**"))
+            || (trimmed.starts_with('*') && trimmed.ends_with('*') && !trimmed.starts_with("**"))
+        {
+            return format!("\x1b[1m{trimmed}\x1b[0m");
+        }
+        // Lists: - item or * item -> dim bullet
+        if trimmed.starts_with("- ") || trimmed.starts_with("* ") {
+            return format!("\x1b[90m•\x1b[0m {}", &trimmed[2..]);
+        }
+        // Numbered lists: 1. item -> cyan number
+        if let Some(dot_pos) = trimmed.find(". ") {
+            if trimmed[..dot_pos].chars().all(|c| c.is_ascii_digit()) && !trimmed[..dot_pos].is_empty() {
+                return format!("\x1b[36m{}\x1b[0m {}", &trimmed[..dot_pos + 1], &trimmed[dot_pos + 2..]);
+            }
+        }
         line
     }
 }
