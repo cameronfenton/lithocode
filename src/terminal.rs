@@ -36,26 +36,48 @@ fn session_path(agent: &crate::agent::Agent) -> Result<PathBuf> {
     let _ = agent;
     Ok(dir.join(name))
 }
+
+fn project_root() -> Result<String> {
+    Ok(std::env::current_dir()?
+        .canonicalize()?
+        .to_string_lossy()
+        .trim_start_matches(r"\\?\")
+        .to_owned())
+}
 fn save_session(agent: &crate::agent::Agent) -> Result<()> {
     let path = session_path(agent)?;
-    fs::create_dir_all(path.parent().unwrap())?;
-    fs::write(
-        path,
-        serde_json::to_vec(
-            &serde_json::json!({"model":agent.api.model,"messages":agent.history,"used":agent.used,"root":std::env::current_dir()?.canonicalize()?.to_string_lossy()}),
-        )?,
-    )?;
-    Ok(())
+    let dir = path.parent().unwrap();
+    fs::create_dir_all(dir)?;
+    let mut history = agent.history.clone();
+    loop {
+        let data = serde_json::to_vec(
+            &serde_json::json!({"model":agent.api.model,"messages":history,"used":agent.used,"root":project_root()?}),
+        )?;
+        if data.len() <= 8_000_000 {
+            let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+            tmp.write_all(&data)?;
+            tmp.persist(path)?;
+            return Ok(());
+        }
+        anyhow::ensure!(
+            crate::agent::trim_oldest(&mut history),
+            "Current turn is too large to save"
+        );
+    }
 }
 fn restore_session(agent: &mut crate::agent::Agent) -> Result<usize> {
     let path = session_path(agent)?;
+    anyhow::ensure!(
+        fs::metadata(&path)?.len() <= 8_000_000,
+        "Session exceeds 8 MB"
+    );
     let doc: Value = serde_json::from_slice(&fs::read(path)?)?;
     anyhow::ensure!(
         doc["root"]
-            == std::env::current_dir()?
-                .canonicalize()?
-                .to_string_lossy()
-                .as_ref()
+            .as_str()
+            .unwrap_or_default()
+            .trim_start_matches(r"\\?\")
+            == project_root()?
             && doc["model"] == agent.api.model
             && doc["messages"].is_array(),
         "Session mismatch"
@@ -68,9 +90,15 @@ fn restore_session(agent: &mut crate::agent::Agent) -> Result<usize> {
 /// Interactive crossterm chat loop. Commands are handled locally; other lines
 /// are sent to the agent and its events are rendered as they arrive.
 pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
-    if session_path(&agent)?.exists() {
-        restore_session(&mut agent)?;
+    if session_path(&agent)?.exists()
+        && let Err(e) = restore_session(&mut agent)
+    {
+        eprintln!(
+            "Could not restore session: {}",
+            crate::tools::clean(&e.to_string())
+        );
     }
+    agent.workspace.audit_path = Some(session_path(&agent)?.with_extension("json.actions.log"));
     let mut out = io::stdout();
     terminal::enable_raw_mode()?;
     execute!(
@@ -182,6 +210,7 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                             continue;
                         }
                         if query == "/bench" {
+                            cancel.store(false, std::sync::atomic::Ordering::Relaxed);
                             if let Err(e) = crate::calibrate::calibrate(&agent.api, &cancel, |s| {
                                 println!("\r\n{}", crate::tools::clean(s))
                             }) {
@@ -226,7 +255,17 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                         }
                         writeln!(out, "\r\n› {query}")?;
                         out.flush()?;
+
+                        cancel.store(false, std::sync::atomic::Ordering::Relaxed);
                         let mut render = |kind: &str, p: Value| {
+                            if event::poll(std::time::Duration::ZERO).unwrap_or(false)
+                                && let Ok(Event::Key(key)) = event::read()
+                                && key.code == KeyCode::Char('c')
+                                && key.modifiers.contains(KeyModifiers::CONTROL)
+                            {
+                                cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                            }
+
                             match kind {
                                 "text" => {
                                     if let Some(s) =
@@ -258,6 +297,19 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                             save_session(&agent)?;
                         }
                         writeln!(out, "\r\n")?;
+                    }
+                    KeyCode::Tab => {
+                        let choices: Vec<_> = crate::calibrate::PRESETS
+                            .into_iter()
+                            .map(|k| k * 1024)
+                            .filter(|n| *n <= agent.api.capacity)
+                            .collect();
+                        agent.budget = choices
+                            .iter()
+                            .copied()
+                            .find(|n| *n > agent.budget)
+                            .unwrap_or(choices[0]);
+                        writeln!(out, "\r\n{}K context", agent.budget / 1024)?;
                     }
                     KeyCode::Backspace => {
                         line.pop();

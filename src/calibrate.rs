@@ -171,9 +171,11 @@ pub fn calibrate(
                 if count.abs_diff(target) < 256 {
                     break;
                 }
-                if count > 0 {
-                    n = n.saturating_mul(target) / count
-                }
+                n = n
+                    .saturating_mul(target)
+                    .checked_div(count)
+                    .unwrap_or(n)
+                    .min(32768);
             }
         }
         let mut q = prompt(n, k + 1);

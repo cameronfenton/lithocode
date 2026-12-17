@@ -15,7 +15,7 @@ litho --tools none --mode fast --json -p "Reply with OK"
 litho
 ```
 
-Use `litho --help` for flags and `/help` in chat. One-shot mode accepts piped text. It defaults to read access. Use `none` to disable tools. Interactive `ask` requires confirmation for changes and commands. **Auto mode runs commands with your full account privileges.** File filters do not sandbox commands. Only use auto in a trusted, isolated environment. Sessions may contain source code and command output.
+Use `litho --help` for flags and `/help` in chat. One-shot mode accepts piped text. It defaults to read access. Use `none` to disable tools. Interactive `ask` requires confirmation for changes and commands. **Auto mode runs commands with your full account privileges.** File filters do not sandbox commands. Only use auto in a trusted, isolated environment. Sessions and auto-approval logs are plaintext and may contain source code and command output. Keep the settings directory private.
 
 `litho --bench` measures model throughput and writes calibration data. Use `--context 32 --save-default` to persist a 32K working budget. Settings live under `LITHO_HOME`, defaulting to `~/.lithocode` with legacy settings support. Example `config.json` with project overrides and higher-priority CLI flags
 
@@ -23,7 +23,7 @@ Use `litho --help` for flags and `/help` in chat. One-shot mode accepts piped te
 {"defaults":{"budget":64,"mode":"low","tools":"read"},"projects":{"E:/work/app":{"budget":32}}}
 ```
 
-Run `litho-editor --help` for the newline-delimited JSON-RPC bridge. Start with `{"jsonrpc":"2.0","id":1,"method":"initialize"}`. The editor allows only none or read access.
+Run `litho-editor --help` for the newline-delimited JSON-RPC bridge. Start with `{"jsonrpc":"2.0","id":1,"method":"initialize"}`. The editor allows only none or read access. Cancellation is cooperative and can be delayed while waiting for a blocking server read.
 
 ## Measurements
 
@@ -31,9 +31,9 @@ Windows, local Qwen4-35B-A3B, 128K capacity. Median wall time in milliseconds in
 
 | Task | Previous TypeScript CLI | Rust release | Speedup |
 |---|---:|---:|---:|
-| Help | 46.64 | 7.15 | 6.52× |
-| Status JSON | 66.81 | 12.37 | 5.40× |
-| Short fast-mode reply | 98.22 | 39.91 | 2.46× |
+| Help | 46.64 | 6.81 | 6.85× |
+| Status JSON | 66.81 | 11.95 | 5.59× |
+| Short fast-mode reply | 98.22 | 38.60 | 2.54× |
 
 Run `cargo build --release --locked` then `python bench/timing.py target/release/litho.exe` on Windows. The same driver took `node dist/cli.js` for the previous build. It checks the short reply and prints all samples. These sequential measurements include warm caches. Longer generation, editing quality and model throughput need separate evaluation.
 

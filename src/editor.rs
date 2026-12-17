@@ -77,123 +77,124 @@ pub fn serve() -> Result<()> {
     );
     let root = cwd.display().to_string();
     let workspace = crate::tools::Workspace::new(cwd, access)?;
-    let mut agent = crate::agent::Agent::new(api, workspace, budget, mode);
-    let cancel = AtomicBool::new(false);
-    let stdin = io::stdin();
-    let mut stdout = io::BufWriter::new(io::stdout());
-    for line in stdin.lock().lines() {
+
+    use std::sync::{Arc, Mutex};
+    let agent = Arc::new(Mutex::new(crate::agent::Agent::new(
+        api, workspace, budget, mode,
+    )));
+    let busy = Arc::new(AtomicBool::new(false));
+    let cancel = Arc::new(AtomicBool::new(false));
+    let mut worker: Option<std::thread::JoinHandle<()>> = None;
+    for line in io::stdin().lock().lines() {
         let line = line?;
         if line.trim().is_empty() {
             continue;
         }
-        let msg: Value = match serde_json::from_str(&line) {
-            Ok(v) => v,
-            Err(_) => {
-                writeln!(
-                    stdout,
-                    "{}",
-                    json!({"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Invalid JSON"}})
-                )?;
-                stdout.flush()?;
-                continue;
-            }
+        let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+            error(Value::Null, -32700, "Invalid JSON");
+            continue;
         };
-        let id = msg.get("id").cloned().unwrap_or(Value::Null);
-        let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
-        let params = msg.get("params").cloned().unwrap_or_else(|| json!({}));
-        let response: Result<Value> = match method {
-            "initialize" => {
-                let h = agent.api.connect()?;
-                let presets: Vec<_> = [16, 32, 64, 128]
-                    .into_iter()
-                    .filter(|n| n * 1024 <= h.max_context)
-                    .collect();
-                Ok(
-                    json!({"model":agent.api.model,"capacity":agent.api.capacity,"budget":agent.budget,"mode":agent.mode,"access":agent.workspace.access,"root":root,"tools":presets }),
-                )
+        let id = msg["id"].clone();
+        let Some(method) = msg["method"].as_str().filter(|_| msg["jsonrpc"] == "2.0") else {
+            error(id, -32600, "Invalid request");
+            continue;
+        };
+        let params = &msg["params"];
+        let running = busy.load(Ordering::SeqCst);
+        if method == "cancel" {
+            if running {
+                cancel.store(true, Ordering::SeqCst)
             }
-            "prompt" => {
-                if let Some(p) = params
-                    .get("prompt")
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.trim().is_empty())
-                {
-                    cancel.store(false, Ordering::SeqCst);
-                    let mut emit = |name: &str, payload: Value| {
-                        let _ = writeln!(
-                            stdout,
-                            "{}",
-                            json!({"jsonrpc":"2.0","method":name,"params":payload})
-                        );
-                        let _ = stdout.flush();
-                    };
-                    let mut approve = |_: &str| false;
-                    agent.turn(
-                        p,
-                        params
-                            .get("maxTokens")
-                            .and_then(Value::as_u64)
-                            .unwrap_or(4096) as usize,
-                        &cancel,
-                        &mut emit,
-                        &mut approve,
-                    )
-                } else {
-                    Err(anyhow!("prompt must be a non-empty string"))
-                }
+            reply(id, json!({"cancelled":running}));
+            continue;
+        }
+        if method == "shutdown" {
+            cancel.store(true, Ordering::SeqCst);
+            reply(id, json!({"ok":true}));
+            return Ok(());
+        }
+        if running {
+            if method == "status" {
+                reply(id, json!({"busy":true}))
+            } else {
+                error(id, -32001, "A turn is already running")
             }
-            "cancel" => {
-                let was = cancel.swap(true, Ordering::SeqCst);
-                Ok(json!({"cancelled":!was}))
-            }
-            "status" => Ok(
-                json!({"busy":false,"used":agent.used,"budget":agent.budget,"mode":agent.mode,"access":agent.workspace.access,"model":agent.api.model,"turns":agent.history.len(),"changes":[]}),
-            ),
-            "setAccess" => {
-                let a = params.get("access").and_then(Value::as_str).unwrap_or("");
-                if !["none", "read"].contains(&a) {
-                    Err(anyhow!("Unknown or unsupported access level"))
-                } else {
-                    agent.workspace.access = a.to_owned();
-                    Ok(json!({"access":a}))
-                }
-            }
-            "undo" => {
-                let mut approve = |_: &str| false;
-                Ok(json!({"message":agent.workspace.undo(&mut approve)?}))
-            }
-            "clear" => {
-                agent.clear();
-                Ok(json!({"cleared":true}))
-            }
-            "shutdown" => {
-                writeln!(
-                    stdout,
-                    "{}",
-                    json!({"jsonrpc":"2.0","id":id,"result":{"ok":true}})
-                )?;
-                stdout.flush()?;
-                return Ok(());
-            }
-            "" => Err(anyhow!("Not a JSON-RPC 2.0 request")),
-            _ => {
-                let _ = writeln!(
-                    stdout,
-                    "{}",
-                    json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":format!("Unknown method {method}")}})
+            continue;
+        }
+        if let Some(t) = worker.take() {
+            t.join().map_err(|_| anyhow!("Turn worker failed"))?;
+        }
+        if method == "prompt" {
+            let Some(prompt) = params["prompt"]
+                .as_str()
+                .filter(|v| !v.trim().is_empty())
+                .map(str::to_owned)
+            else {
+                error(id, -32602, "Expected a prompt");
+                continue;
+            };
+            let max = params["maxTokens"].as_u64().unwrap_or(4096) as usize;
+            let (agent, busy, cancel) = (agent.clone(), busy.clone(), cancel.clone());
+            cancel.store(false, Ordering::SeqCst);
+            busy.store(true, Ordering::SeqCst);
+            worker = Some(std::thread::spawn(move || {
+                let result = agent.lock().unwrap().turn(
+                    &prompt,
+                    max,
+                    &cancel,
+                    &mut |name, payload| {
+                        send(json!({"jsonrpc":"2.0","method":name,"params":payload}))
+                    },
+                    &mut |_| false,
                 );
-                stdout.flush()?;
-                continue;
+                busy.store(false, Ordering::SeqCst);
+                match result {
+                    Ok(v) => reply(id, v),
+                    Err(e) => error(id, -32603, &e.to_string()),
+                }
+            }));
+            continue;
+        }
+        let mut a = agent.lock().map_err(|_| anyhow!("Turn worker failed"))?;
+        match method {
+            "initialize" => reply(
+                id,
+                json!({"model":a.api.model,"capacity":a.api.capacity,"budget":a.budget,"mode":a.mode,"access":a.workspace.access,"root":root,"tools":crate::calibrate::PRESETS.into_iter().filter(|n|n*1024<=a.api.capacity).collect::<Vec<_>>()}),
+            ),
+            "status" => reply(
+                id,
+                json!({"busy":false,"used":a.used,"budget":a.budget,"mode":a.mode,"access":a.workspace.access,"model":a.api.model,"turns":a.history.len(),"changes":[]}),
+            ),
+            "setAccess" => match params["access"].as_str() {
+                Some(next @ ("read" | "none")) => {
+                    a.workspace.access = next.to_owned();
+                    reply(id, json!({"access":next}))
+                }
+                _ => error(id, -32602, "Editor tools must be none or read"),
+            },
+            "undo" => reply(id, json!({"message":a.workspace.undo(&mut |_|false)?})),
+            "clear" => {
+                a.clear();
+                reply(id, json!({"cleared":true}))
             }
-        };
-        let packet = match response {
-            Ok(value) => json!({"jsonrpc":"2.0","id":id,"result":value}),
-            Err(e) => {
-                json!({"jsonrpc":"2.0","id":id,"error":{"code":-32603,"message":e.to_string()}})
-            }
-        };
-        writeln!(stdout, "{packet}")?;
-        stdout.flush()?;
+            _ => error(id, -32601, "Unknown method"),
+        }
+    }
+    if let Some(t) = worker {
+        t.join().map_err(|_| anyhow!("Turn worker failed"))?;
     }
     Ok(())
+}
+fn send(packet: Value) {
+    let mut out = io::stdout().lock();
+    let _ = writeln!(out, "{packet}");
+    let _ = out.flush();
+}
+fn reply(id: Value, result: Value) {
+    if !id.is_null() {
+        send(json!({"jsonrpc":"2.0","id":id,"result":result}))
+    }
+}
+fn error(id: Value, code: i32, message: &str) {
+    send(json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}}))
 }

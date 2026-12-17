@@ -23,15 +23,24 @@ pub fn clean(s: &str) -> String {
         .collect()
 }
 fn blocked(n: &str) -> bool {
-    Regex::new(r"(?i)^(\.git|\.hg|\.svn|node_modules|\.venv|\.ssh|\.aws|\.tuning|\.env.*|\.npmrc|\.netrc|\.git-credentials|id_rsa.*|id_ed25519.*|.*\.(pem|key|pfx|p12|kdbx)|credentials.*|secrets?\.json|\.basalt-agent|\.claude|\.codex|\.bdev|\.lithocode|\.litho)$").unwrap().is_match(n)
+    static RE: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+        Regex::new(r"(?i)^(\.git|\.hg|\.svn|node_modules|\.venv|\.ssh|\.aws|\.tuning|\.env.*|\.npmrc|\.netrc|\.git-credentials|id_rsa.*|id_ed25519.*|.*\.(pem|key|pfx|p12|kdbx)|credentials.*|secrets?\.json|\.basalt-agent|\.claude|\.codex|\.bdev|\.lithocode|\.litho)$").unwrap()
+    });
+    RE.is_match(n)
 }
 fn ignored(n: &str) -> bool {
-    Regex::new(r"(?i)^(build|dist|target|coverage|\.next|\.cache|__pycache__|intermediate|binaries|deriveddatacache|library|obj|vendor)$").unwrap().is_match(n)
+    static RE: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+        Regex::new(r"(?i)^(build|dist|target|coverage|\.next|\.cache|__pycache__|intermediate|binaries|deriveddatacache|library|obj|vendor)$").unwrap()
+    });
+    RE.is_match(n)
 }
 fn safe(root: &Path, rel: &str) -> Result<PathBuf> {
     if rel.is_empty() || Path::new(rel).is_absolute() || rel.contains(':') || rel.contains('\0') {
         bail!("Use a project-relative path")
     }
+    static DEVICE: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+        Regex::new(r"(?i)^(con|prn|aux|nul|com\d|lpt\d)(\.|$)").unwrap()
+    });
     let mut p = root.to_path_buf();
     for c in rel.split(['/', '\\']) {
         if c.is_empty()
@@ -39,17 +48,15 @@ fn safe(root: &Path, rel: &str) -> Result<PathBuf> {
             || c == ".."
             || blocked(c)
             || c.ends_with([' ', '.'])
-            || Regex::new(r"(?i)^(con|prn|aux|nul|com\d|lpt\d)(\.|$)")
-                .unwrap()
-                .is_match(c)
+            || DEVICE.is_match(c)
         {
             bail!("Restricted path")
         }
         p.push(c);
-        if let Ok(m) = fs::symlink_metadata(&p) {
-            if m.file_type().is_symlink() || !fs::canonicalize(&p)?.starts_with(root) {
-                bail!("Links are not allowed")
-            }
+        if let Ok(m) = fs::symlink_metadata(&p)
+            && (m.file_type().is_symlink() || !fs::canonicalize(&p)?.starts_with(root))
+        {
+            bail!("Links are not allowed")
         }
     }
     Ok(p)
@@ -111,6 +118,7 @@ struct Change {
     after: String,
 }
 pub struct Workspace {
+    pub audit_path: Option<PathBuf>,
     root: PathBuf,
     pub access: String,
     reads: HashMap<PathBuf, String>,
@@ -147,10 +155,34 @@ impl Workspace {
             access,
             reads: HashMap::new(),
             changes: vec![],
+            audit_path: None,
         })
     }
     fn permit(&self, preview: &str, approve: &mut dyn FnMut(&str) -> bool) -> bool {
-        self.access == "auto" || (self.access == "ask" && approve(&clean(preview)))
+        if self.access == "auto" {
+            if let Some(path) = &self.audit_path {
+                let record = json!({"time":chrono::Utc::now().to_rfc3339(),"decision":"auto-approved","preview":clean(preview)});
+                let append = || -> std::io::Result<()> {
+                    if let Some(dir) = path.parent() {
+                        fs::create_dir_all(dir)?;
+                    }
+                    let mut options = fs::OpenOptions::new();
+                    options.append(true).create(true);
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::OpenOptionsExt;
+                        options.mode(0o600);
+                    }
+                    writeln!(options.open(path)?, "{record}")
+                };
+                if append().is_err() {
+                    return false;
+                }
+            }
+            true
+        } else {
+            self.access == "ask" && approve(&clean(preview))
+        }
     }
     pub fn undo(&mut self, approve: &mut dyn FnMut(&str) -> bool) -> Result<String> {
         let Some(c) = self.changes.last().cloned() else {
@@ -221,7 +253,7 @@ impl Workspace {
                         .map(str::to_owned)
                         .collect::<Vec<_>>()
                 })
-                .unwrap_or_default();
+                .unwrap_or_else(|| walk(&self.root, cancel));
             let filter = prop(input, "filter");
             let files: Vec<_> = paths
                 .into_iter()
@@ -292,31 +324,7 @@ impl Workspace {
             ) {
                 bail!("Command declined")
             }
-            let out = if cfg!(windows) {
-                Command::new("powershell.exe")
-                    .args(["-NoProfile", "-NonInteractive", "-Command", &cmd])
-                    .current_dir(&self.root)
-                    .output()?
-            } else {
-                Command::new("/bin/sh")
-                    .args(["-c", &cmd])
-                    .current_dir(&self.root)
-                    .output()?
-            };
-            let mut s = String::from_utf8_lossy(&out.stdout).to_string();
-            s.push_str(&String::from_utf8_lossy(&out.stderr));
-            return Ok(format!(
-                "Exit {}\n{}",
-                out.status.code().unwrap_or(-1),
-                clean(&s)
-                    .chars()
-                    .rev()
-                    .take(16000)
-                    .collect::<String>()
-                    .chars()
-                    .rev()
-                    .collect::<String>()
-            ));
+            return shell(&self.root, &cmd, cancel);
         }
         let rel = prop(input, "path");
         let p = safe(&self.root, &rel)?;
@@ -401,4 +409,93 @@ impl Workspace {
         self.reads.insert(p, value);
         Ok(format!("Saved {rel}"))
     }
+}
+
+fn walk(root: &Path, cancel: &AtomicBool) -> Vec<String> {
+    let mut dirs = vec![root.to_path_buf()];
+    let mut files = vec![];
+    while let Some(dir) = dirs.pop() {
+        let Ok(entries) = fs::read_dir(dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if cancel.load(Ordering::Relaxed) || files.len() >= 10000 {
+                return files;
+            }
+            let p = entry.path();
+            let Ok(rel) = p.strip_prefix(root) else {
+                continue;
+            };
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if ignored(&name) || blocked(&name) {
+                continue;
+            }
+            let rel = rel.to_string_lossy().replace('\\', "/");
+            if safe(root, &rel).is_err() {
+                continue;
+            }
+            let Ok(t) = entry.file_type() else { continue };
+            if t.is_dir() {
+                dirs.push(p)
+            } else if t.is_file() {
+                files.push(rel)
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+fn shell(root: &Path, cmd: &str, cancel: &AtomicBool) -> Result<String> {
+    use std::{
+        io::{Read, Seek, SeekFrom},
+        process::Stdio,
+        time::{Duration, Instant},
+    };
+    let mut output = tempfile::tempfile()?;
+    let mut command = if cfg!(windows) {
+        let mut c = Command::new("powershell.exe");
+        c.args(["-NoProfile", "-NonInteractive", "-Command", cmd]);
+        c
+    } else {
+        let mut c = Command::new("/bin/sh");
+        c.args(["-c", cmd]);
+        c
+    };
+    let mut child = command
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .stdout(output.try_clone()?)
+        .stderr(output.try_clone()?)
+        .spawn()?;
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if cancel.load(Ordering::Relaxed)
+            || start.elapsed() > Duration::from_secs(120)
+            || output.metadata()?.len() > 16_000_000
+        {
+            #[cfg(windows)]
+            let _ = Command::new("taskkill.exe")
+                .args(["/PID", &child.id().to_string(), "/T", "/F"])
+                .output();
+            let _ = child.kill();
+            let _ = child.wait();
+            bail!("Command cancelled or exceeded time or output limit")
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    };
+    output.seek(SeekFrom::Start(
+        output.metadata()?.len().saturating_sub(16000),
+    ))?;
+    let mut bytes = vec![];
+    output.take(16000).read_to_end(&mut bytes)?;
+    Ok(format!(
+        "Exit {}\n{}",
+        status.code().unwrap_or(-1),
+        clean(&String::from_utf8_lossy(&bytes))
+    ))
 }

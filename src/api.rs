@@ -220,11 +220,11 @@ impl Basalt {
                     if !s.is_empty() && first.is_none() {
                         first = Some(Instant::now())
                     }
-                    if let Some(t) = d["text"].as_str() {
-                        if let Some(Some(Block::Text { text })) = blocks.get_mut(i) {
-                            text.push_str(t);
-                            write(t)
-                        }
+                    if let Some(t) = d["text"].as_str()
+                        && let Some(Some(Block::Text { text })) = blocks.get_mut(i)
+                    {
+                        text.push_str(t);
+                        write(t)
                     }
                     if let Some(p) = d["partial_json"].as_str() {
                         let x = partial.entry(i).or_default();
