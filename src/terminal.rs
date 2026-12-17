@@ -209,8 +209,10 @@ fn panda_banner(banner: &str, cols: u16, rows: u16) -> Option<String> {
     let sprite = image::load_from_memory(include_bytes!("../vscode/media/panda.png"))
         .ok()?
         .into_rgba8();
+    let pad = (usize::from(cols) - sprite.width() as usize) / 2;
     let mut out = String::new();
     for y in (0..sprite.height()).step_by(2) {
+        out.push_str(&" ".repeat(pad));
         for x in 0..sprite.width() {
             let [r, g, b, a] = sprite.get_pixel(x, y).0;
             let [u, v, w, d] = sprite.get_pixel_checked(x, y + 1).map_or([0; 4], |p| p.0);
@@ -226,7 +228,11 @@ fn panda_banner(banner: &str, cols: u16, rows: u16) -> Option<String> {
             }
         }
         if y == 6 {
-            write!(out, "  {banner}").ok()?;
+            let text = format!("{banner}");
+            let width = unicode_width::UnicodeWidthStr::width(text.as_str());
+            let lead = pad.saturating_sub(width.saturating_sub(sprite.width() as usize) / 2);
+            out.push_str(&" ".repeat(lead.saturating_sub(pad)));
+            out.push_str(&text);
         }
         out.push_str("\r\n");
     }
@@ -402,10 +408,6 @@ pub fn chat_with_persistence(
             && let Some(art) = panda_banner(&banner, cols, rows)
         {
             write!(out, "{art}")?;
-        } else if unicode_width::UnicodeWidthStr::width(banner.as_str()) < usize::from(cols) {
-            write!(out, "{banner}\r\n")?;
-        } else if cols > 20 {
-            write!(out, ">_ LITHOCODE | /help\r\n")?;
         }
         if let Some(path) = &draft_file {
             saved = recover_draft(path, &mut line)?;
