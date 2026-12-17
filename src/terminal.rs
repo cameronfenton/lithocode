@@ -66,6 +66,14 @@ impl MarkdownStream {
         let trimmed = line.trim();
         if trimmed.starts_with("```") && (!self.code || trimmed.trim_matches('`').is_empty()) {
             self.code = !self.code;
+            // Show the language label dimmed after the opening fence, like Codex.
+            if self.code {
+                let lang = trimmed.trim_start_matches("```").trim();
+                if lang.is_empty() {
+                    return format!("\x1b[90m{}\x1b[0m", line);
+                }
+                return format!("\x1b[90m``` \x1b[3m{lang}\x1b[0m\x1b[0m");
+            }
             return format!("\x1b[90m{}\x1b[0m", line);
         }
         if self.code {
