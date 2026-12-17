@@ -2,6 +2,10 @@
 
 Open the Lithocode activity bar icon or run **Lithocode: Open Assistant**. Ask a single question with Ctrl+Enter or choose **Ask About Selection** from the editor context menu. Selected text appears in an editable draft. Only clicking Ask or using the shortcut submits it. Use Terminal for a full interactive session.
 
+## Review changes from source
+
+Run **Lithocode: Review Active File Changes** for a tracked file in a trusted Git workspace. If both staged and unstaged changes exist, choose the comparison. This command is in the source build after v0.4.0.
+
 ## Install
 
 Build the matching Rust executable from [Lithocode](https://github.com/cameronfenton/lithocode) with `cargo install --locked --path .`. Install the VSIX in VS Code and open a trusted project folder. The extension looks in the current user's Cargo bin directory. Set `lithocode.executable` in user settings for a different absolute path. For SSH, WSL and containers, install the CLI on the workspace host.

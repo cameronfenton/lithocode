@@ -15,6 +15,8 @@ Each milestone starts on `dev`, passes formatting, lint, tests and a release bui
 
 - Ctrl+R supports fuzzy recall. The /history pager wraps the current conversation for narrow screens and toggles tool results. Long-term scrollback beyond retained context remains open.
 
+- The Android client uses a Rust library for routing, direct and bridge messages, bounded history and response parsing. Native Android code handles UI, TLS, image capture and Keystore. ARM64 iOS device and simulator type checks cover the shared core. The [iOS feasibility notes](mobile/README.md) track the remaining native work.
+
 ### Version 0.4.0
 
 - Desktop and VS Code share the Rust CLI. Local requests are the default. An explicit handoff supports installed Codex and Claude Code clients, provider login, account status and one-shot prompts. Access and billing come from the official clients. An installed CLI alone does not establish entitlement.
@@ -30,7 +32,7 @@ Explicit project guidance, user Markdown skills, read-only side questions, clipb
 
 - Delivered the signed Android client, Tailscale direct access, optional authenticated bridge, named session snapshots, transcript search, Markdown exports, turn trimming, typed file mentions and read-only Git reviews.
 - Verified release signing, Android manifest, desktop-to-tailnet vision requests, local bridge authentication, text and vision. Physical Android testing is pending. Test keyboard insets, image URI permissions, reconnection, cancellation and upgrades on real devices.
-- Next mobile milestones include token storage backed by Android Keystore, QR pairing, streaming responses, synchronized history and recovery after process death. Remote writes remain disabled.
+- Next mobile milestones include device verification of Keystore migration, QR pairing, streaming responses, synchronized history and recovery after process death. Remote writes remain disabled.
 - Named snapshots provide branching by copy. Add an interactive tree, automatic summaries and recovery of interrupted turns. Git review still needs inline comments, per-hunk actions and large-diff pagination.
 
 ### Input and interaction

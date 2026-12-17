@@ -1,11 +1,30 @@
 name: Desktop and Android checks
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 10 * * *'
 
 permissions:
   contents: read
 
 jobs:
+  github-smoke:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify main and dev rendered docs, tags and release checksums
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/github_smoke.py
+
   desktop:
+    if: github.event_name != 'schedule'
     strategy:
       fail-fast: false
       matrix:
@@ -26,6 +45,11 @@ jobs:
       - run: cargo +stable fmt --all --check
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable test --locked
+      - name: Check shared client types for iPhone and simulator
+        if: runner.os == 'Linux'
+        run: |
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          cargo check --locked --manifest-path mobile/Cargo.toml --target aarch64-apple-ios --target aarch64-apple-ios-sim
       - name: Install release binaries into a fresh directory
         run: cargo +stable install --locked --path . --root "${{ runner.temp }}/litho-install"
       - name: Check installed CLI outside the checkout
@@ -39,6 +63,7 @@ jobs:
         run: python3 tests/mobile_ssh.py "${{ runner.temp }}/litho-install/bin/litho"
 
   android:
+    if: github.event_name != 'schedule'
     runs-on: windows-latest
     timeout-minutes: 15
     steps:

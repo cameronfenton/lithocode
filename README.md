@@ -2,6 +2,8 @@
 
 Run a coding agent against a local model server from a terminal or editor. The Rust library handles token budgets, streamed replies and tools. The CLI, editor and optional mobile bridge share that library.
 
+The latest packaged release is [v0.4.0](https://github.com/cameronfenton/lithocode/releases/tag/v0.4.0). This README also covers newer features available when building from source, including the Rust mobile client, conversation history, worker monitoring and file review.
+
 ## VS Code and official provider CLIs
 
 [Download the 0.4.0 VSIX](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix). Install the Rust CLI on the workspace host using the commands below. In VS Code run **Extensions: Install from VSIX**, choose the file and open a trusted folder. The [extension source and setup guide](vscode/README.md) live in this repository.
@@ -30,7 +32,7 @@ For VS Code, set `lithocode.allowCloud` to true in **user settings** only where 
 ### Tasks and automation
 
 - Use `/task TEXT`, `/tasks`, `/done ID`, `/reopen ID` and `/drop ID` for the current project's local checklist.
-- Ctrl+Z and Ctrl+Y undo and redo draft edits. Ctrl+R recalls the latest prompt containing the typed text.
+- Ctrl+Z and Ctrl+Y undo and redo draft edits. Ctrl+R recalls the latest matching prompt, then tries fuzzy matching.
 - `litho --ephemeral` disables automatic session restore, conversation persistence and stored task commands. It still honors configuration and records auto-approval audit entries.
 - `--output-last-message PATH` atomically writes the final local answer, replacing the selected file on success. Use `--json` or `--jsonl` for machine-readable errors and check the process exit code.
 
@@ -103,7 +105,15 @@ The development app keeps the address in private preferences and encrypts the to
 
 ### Build the APK
 
-Use JDK 17 and the Android SDK with platform 35 and build tools 35.0.0. Set `ANDROID_HOME` or pass `-Sdk` to `./android/build.ps1`. The script takes the version from Cargo.toml, writes the APK under `target/android` and verifies its signature. Back up the private signing directory `~/.lithocode-signing` securely. Android updates must use the same signing key.
+The source build uses the [shared Rust client](mobile/README.md) with Android views, Keystore and HTTPS. Use stable Rust, JDK 17 and the Android SDK with platform 35, build tools 35.0.0 and NDK 27.2.12479018 on Windows.
+
+```powershell
+rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+cargo test --locked --manifest-path mobile/Cargo.toml
+./android/build.ps1 -Unsigned
+```
+
+The unsigned build checks packaging and alignment without accessing signing credentials. For a signed build, omit `-Unsigned`. Set `ANDROID_HOME` before building or pass `-Sdk` to `./android/build.ps1`. The script takes the version from Cargo.toml, writes the APK under `target/android` and verifies its signature. Back up the private signing directory `~/.lithocode-signing` securely. Android updates must use the same signing key.
 
 ## Reusable instructions and side questions
 
@@ -127,26 +137,7 @@ Use `/btw QUESTION` for a read-only side question with the current context. The 
 Named snapshots and exports are under `sessions` in the settings directory. A snapshot is a copy of conversation state. It does not create a Git branch or restore files. Review may omit files in large diffs.
 
 
-## Measurements
-
-Windows, local Qwen4-35B-A3B, 128K capacity. Median wall time in milliseconds including process startup. Each command ran once to warm up and ten times for measurement.
-
-| Task | Previous TypeScript CLI | Rust release | Speedup |
-|---|---:|---:|---:|
-| Help | 46.64 | 6.81 | 6.85Ãƒâ€” |
-| Status JSON | 66.81 | 11.95 | 5.59Ãƒâ€” |
-| Short fast-mode reply | 98.22 | 38.60 | 2.54Ãƒâ€” |
-
-Run `cargo build --release --locked` then `python bench/timing.py target/release/litho.exe` on Windows. The same driver took `node dist/cli.js` for the previous build. It checks the short reply and prints all samples. These sequential measurements include warm caches. Longer generation, editing quality and model throughput need separate evaluation.
-
-See [the roadmap](ROADMAP.md) for current limitations and planned work.
-
-## License
-
-GNU Affero General Public License v3.0 only. See [LICENSE](LICENSE).
-
-
-### Recovery and review on dev
+## Recovery and review from source
 
 Set `LITHO_RECOVER_DRAFT=1` to save unsent text locally after 300 ms of inactivity. Each project shares one plaintext draft under the Lithocode home directory. Avoid entering secrets with this enabled. Ctrl+U or submission clears the saved draft. Image drafts, text over 8 MB and ephemeral sessions are excluded. Recovered slash commands are treated as pasted data.
 
@@ -155,3 +146,25 @@ When context fills up, Lithocode tries one local summary of older turns before e
 In the development VS Code extension, run **Lithocode: Review Active File Changes** to compare staged or unstaged changes in a trusted workspace.
 
 Use `/history` to browse retained messages. Scroll with arrows, j/k, Page Up or Page Down. Home and End jump to either end. Press t to show or hide tool results and q to return to the prompt. Ctrl+R first finds the latest matching prompt, then tries fuzzy matching.
+
+Use `/spawn TASK` for an independent read-only worker, `/jobs` for progress, `/result ID` for output and `/cancel ID` to stop a job. Up to three workers can run at once. Use `/summarize N` to condense older messages while retaining N recent turns.
+
+Run `litho cloud codex --doctor` or `litho cloud claude --doctor` for a redacted CLI status check. A successful check does not establish paid access.
+
+## Measurements
+
+Windows, local Qwen4-35B-A3B, 128K capacity. Median wall time in milliseconds including process startup. Each command ran once to warm up and ten times for measurement.
+
+| Task | Previous TypeScript CLI | Rust release | Speedup |
+|---|---:|---:|---:|
+| Help | 46.64 | 6.81 | 6.85x |
+| Status JSON | 66.81 | 11.95 | 5.59x |
+| Short fast-mode reply | 98.22 | 38.60 | 2.54x |
+
+Run `cargo build --release --locked` then `python bench/timing.py target/release/litho.exe` on Windows. The same driver took `node dist/cli.js` for the previous build. It checks the short reply and prints all samples. These sequential measurements include warm caches. Longer generation, editing quality and model throughput need separate evaluation.
+
+See [the roadmap](ROADMAP.md) for current limitations and planned work.
+
+## License
+
+GNU Affero General Public License v3.0 only. See [LICENSE](LICENSE).
