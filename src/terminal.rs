@@ -21,6 +21,23 @@ use std::{
     sync::atomic::AtomicBool,
 };
 
+// Reserve the last cell to prevent terminal autowrap on narrow SSH screens.
+fn prompt_layout(cols: u16, auto: bool, planning: bool) -> (&'static str, usize) {
+    let room = usize::from(cols.saturating_sub(1));
+    let prefix = match (auto, planning, room) {
+        (_, _, 0) => "",
+        (true, _, 1..=3) => "!",
+        (_, true, 1..=3) => "?",
+        (true, _, 4..=20) => "Y! ",
+        (_, true, 4..=20) => "P> ",
+        (true, _, _) => "[YOLO] > ",
+        (_, true, _) => "[PLAN] > ",
+        (_, _, 1..=3) => ">",
+        _ => "> ",
+    };
+    (prefix, room - prefix.len())
+}
+
 fn session_path(agent: &crate::agent::Agent) -> Result<PathBuf> {
     let root = std::env::current_dir()?;
     let digest = sha2::Sha256::digest(
@@ -130,24 +147,26 @@ pub fn chat_with_persistence(
     let mut workers = crate::workers::Workers::default();
     let result = (|| -> Result<()> {
         execute!(out, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
-        writeln!(
-            out,
-            "â—† LITHOCODE  {} Â· {}K Â· {} Â· /help for commands",
+        let cols = terminal::size()?.0;
+        let banner = format!(
+            "LITHOCODE  {} | {}K | {} | /help",
             crate::tools::clean(&agent.api.model),
             agent.budget / 1024,
             agent.mode
-        )?;
+        );
+        if unicode_width::UnicodeWidthStr::width(banner.as_str()) < usize::from(cols) {
+            write!(out, "{banner}\r\n")?;
+        } else if cols > 17 {
+            write!(out, "LITHOCODE | /help\r\n")?;
+        }
         out.flush()?;
         loop {
             execute!(out, cursor::Show)?;
-            let prefix = if agent.workspace.access == "auto" {
-                "[YOLO] > "
-            } else if agent.planning {
-                "[PLAN] > "
-            } else {
-                "> "
-            };
-            let width = (terminal::size()?.0 as usize).saturating_sub(prefix.len() + 2);
+            let (prefix, width) = prompt_layout(
+                terminal::size()?.0,
+                agent.workspace.access == "auto",
+                agent.planning,
+            );
             let (preview, col) = line.preview(width);
             execute!(out, cursor::MoveToColumn(0), Clear(ClearType::CurrentLine))?;
             write!(out, "{prefix}{preview}")?;
@@ -677,7 +696,8 @@ pub fn chat_with_persistence(
                         writeln!(out, "\r\n{e}")?;
                     }
                 }
-                Event::Resize(_, _) => execute!(out, Clear(ClearType::All), cursor::MoveTo(0, 0))?,
+                // SSH window changes include keyboard toggles. Redraw only the input row.
+                Event::Resize(_, _) => continue,
                 _ => {}
             }
         }
@@ -877,5 +897,46 @@ mod tests {
         .unwrap();
         assert_eq!(line.text(), "next\n");
         assert!(cancel.load(std::sync::atomic::Ordering::Acquire));
+    }
+}
+
+#[cfg(test)]
+mod mobile_ssh {
+    use super::*;
+    use unicode_width::UnicodeWidthStr;
+
+    #[test]
+    fn portrait_keyboard_and_rotation_keep_draft_and_cursor_in_bounds() {
+        let mut draft = Draft::default();
+        let input = "inspect /a/long/path/with spaces/\u{6771}\u{4eac}/\u{1f642}/caf\u{e9} and keep the rest";
+        for c in input.chars() {
+            draft.push(c);
+        }
+        for offset in [0, -12, -20, 8] {
+            draft.go(offset);
+            let original = draft.preview(120);
+            for cols in [36, 36, 24, 72, 32, 16, 8, 2, 1, 0, 40, 120] {
+                for (auto, plan) in [(false, false), (true, false), (false, true)] {
+                    let (prefix, width) = prompt_layout(cols, auto, plan);
+                    let (text, cursor) = draft.preview(width);
+                    let cells = text.width();
+                    assert!(prefix.len() + cells <= usize::from(cols.saturating_sub(1)));
+                    assert!(usize::from(cursor) <= cells);
+                    assert_eq!(draft.text(), input);
+                }
+            }
+            assert_eq!(draft.preview(120), original);
+        }
+    }
+
+    #[test]
+    fn narrow_prompt_keeps_modes_distinguishable() {
+        for cols in 2..=80 {
+            let prefixes = [(false, false), (true, false), (false, true)]
+                .map(|(a, p)| prompt_layout(cols, a, p).0);
+            assert_ne!(prefixes[0], prefixes[1]);
+            assert_ne!(prefixes[1], prefixes[2]);
+            assert_ne!(prefixes[0], prefixes[2]);
+        }
     }
 }
