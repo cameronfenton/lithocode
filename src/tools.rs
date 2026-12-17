@@ -1,0 +1,404 @@
+use anyhow::{Context, Result, bail};
+use regex::Regex;
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::atomic::{AtomicBool, Ordering},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+pub fn clean(s: &str) -> String {
+    s.chars()
+        .filter(|&c| {
+            !(c <= '\u{8}'
+                || ('\u{b}'..='\u{1f}').contains(&c)
+                || ('\u{7f}'..='\u{9f}').contains(&c)
+                || ('\u{202a}'..='\u{202e}').contains(&c)
+                || ('\u{2066}'..='\u{2069}').contains(&c))
+        })
+        .collect()
+}
+fn blocked(n: &str) -> bool {
+    Regex::new(r"(?i)^(\.git|\.hg|\.svn|node_modules|\.venv|\.ssh|\.aws|\.tuning|\.env.*|\.npmrc|\.netrc|\.git-credentials|id_rsa.*|id_ed25519.*|.*\.(pem|key|pfx|p12|kdbx)|credentials.*|secrets?\.json|\.basalt-agent|\.claude|\.codex|\.bdev|\.lithocode|\.litho)$").unwrap().is_match(n)
+}
+fn ignored(n: &str) -> bool {
+    Regex::new(r"(?i)^(build|dist|target|coverage|\.next|\.cache|__pycache__|intermediate|binaries|deriveddatacache|library|obj|vendor)$").unwrap().is_match(n)
+}
+fn safe(root: &Path, rel: &str) -> Result<PathBuf> {
+    if rel.is_empty() || Path::new(rel).is_absolute() || rel.contains(':') || rel.contains('\0') {
+        bail!("Use a project-relative path")
+    }
+    let mut p = root.to_path_buf();
+    for c in rel.split(['/', '\\']) {
+        if c.is_empty()
+            || c == "."
+            || c == ".."
+            || blocked(c)
+            || c.ends_with([' ', '.'])
+            || Regex::new(r"(?i)^(con|prn|aux|nul|com\d|lpt\d)(\.|$)")
+                .unwrap()
+                .is_match(c)
+        {
+            bail!("Restricted path")
+        }
+        p.push(c);
+        if let Ok(m) = fs::symlink_metadata(&p) {
+            if m.file_type().is_symlink() || !fs::canonicalize(&p)?.starts_with(root) {
+                bail!("Links are not allowed")
+            }
+        }
+    }
+    Ok(p)
+}
+fn read(p: &Path) -> Result<String> {
+    let m = fs::metadata(p)?;
+    if !m.is_file() || m.len() > 2_000_000 {
+        bail!("Expected a regular file under 2 MB")
+    }
+    let b = fs::read(p)?;
+    if b.contains(&0) {
+        bail!("Binary file")
+    }
+    String::from_utf8(b).context("Invalid UTF-8")
+}
+fn prop(v: &Value, k: &str) -> String {
+    v.get(k).and_then(Value::as_str).unwrap_or("").to_owned()
+}
+pub fn schemas(access: &str) -> Vec<Value> {
+    if !matches!(access, "read" | "ask" | "auto") {
+        return vec![];
+    }
+    let mut v = vec![
+        schema(
+            "read_file",
+            "Read a UTF-8 source file relative to the current directory. Optional start is a 1-based line number as a string.",
+            &["path"],
+            &["start"],
+        ),
+        schema(
+            "list_files",
+            "List project files. Optional filter is a path substring.",
+            &[],
+            &["filter"],
+        ),
+        schema(
+            "search",
+            "Find a literal substring in project text files.",
+            &["query"],
+            &["filter"],
+        ),
+    ];
+    if access != "read" {
+        v.extend([schema("edit_file","Replace one unique exact excerpt. Read the file first. Empty after removes the excerpt.",&["path","before","after"],&[]),schema("create_file","Create a new UTF-8 file. Cannot overwrite existing files.",&["path","content"],&[]),schema("shell","Run a command in the working directory. In ask mode the user must approve it first.",&["command"],&[])])
+    }
+    v
+}
+fn schema(n: &str, d: &str, req: &[&str], opt: &[&str]) -> Value {
+    let mut p = serde_json::Map::new();
+    for x in req.iter().chain(opt) {
+        p.insert((*x).into(), json!({"type":"string"}));
+    }
+    json!({"name":n,"description":d,"input_schema":{"type":"object","additionalProperties":false,"properties":p,"required":req}})
+}
+#[derive(Clone)]
+struct Change {
+    path: String,
+    before: Option<String>,
+    after: String,
+}
+pub struct Workspace {
+    root: PathBuf,
+    pub access: String,
+    reads: HashMap<PathBuf, String>,
+    changes: Vec<Change>,
+}
+impl Workspace {
+    pub fn diff(&self) -> String {
+        let mut lines = Vec::new();
+        for c in &self.changes {
+            lines.push(format!("--- {}\n+++ {}", c.path, c.path));
+            let before = c.before.as_deref().unwrap_or("");
+            let skip = before
+                .lines()
+                .zip(c.after.lines())
+                .take_while(|(a, b)| a == b)
+                .count();
+            let tail = before.lines().skip(skip).collect::<Vec<_>>();
+            let new = c.after.lines().skip(skip).collect::<Vec<_>>();
+            let same = tail
+                .iter()
+                .rev()
+                .zip(new.iter().rev())
+                .take_while(|(a, b)| a == b)
+                .count();
+            lines.extend(tail[..tail.len() - same].iter().map(|s| format!("-{s}")));
+            lines.extend(new[..new.len() - same].iter().map(|s| format!("+{s}")));
+        }
+        clean(&lines.join("\n"))
+    }
+    pub fn new(root: PathBuf, access: String) -> Result<Self> {
+        let root = fs::canonicalize(root)?;
+        Ok(Self {
+            root,
+            access,
+            reads: HashMap::new(),
+            changes: vec![],
+        })
+    }
+    fn permit(&self, preview: &str, approve: &mut dyn FnMut(&str) -> bool) -> bool {
+        self.access == "auto" || (self.access == "ask" && approve(&clean(preview)))
+    }
+    pub fn undo(&mut self, approve: &mut dyn FnMut(&str) -> bool) -> Result<String> {
+        let Some(c) = self.changes.last().cloned() else {
+            return Ok("No edits in this session.".into());
+        };
+        let p = safe(&self.root, &c.path)?;
+        if read(&p)? != c.after {
+            bail!("File changed since the edit. Refusing to overwrite.")
+        }
+        if !self.permit(&format!("Undo last agent edit to {}?", c.path), approve) {
+            return Ok("Cancelled".into());
+        }
+        if read(&p)? != c.after {
+            bail!("File changed")
+        }
+        if let Some(b) = c.before {
+            fs::write(&p, b)?
+        } else {
+            fs::remove_file(&p)?
+        }
+        self.changes.pop();
+        self.reads.remove(&p);
+        Ok(format!("Undid {}", c.path))
+    }
+    pub fn run(
+        &mut self,
+        name: &str,
+        input: &Value,
+        approve: &mut dyn FnMut(&str) -> bool,
+        cancel: &AtomicBool,
+    ) -> Result<String> {
+        if cancel.load(Ordering::Relaxed) {
+            bail!("Cancelled")
+        }
+        if !schemas(&self.access).iter().any(|x| x["name"] == name) {
+            bail!("Tool not enabled")
+        }
+        let required = match name {
+            "read_file" => vec!["path"],
+            "search" => vec!["query"],
+            "edit_file" => vec!["path", "before", "after"],
+            "create_file" => vec!["path", "content"],
+            "shell" => vec!["command"],
+            _ => vec![],
+        };
+        for k in required {
+            if !input.get(k).is_some_and(Value::is_string) {
+                bail!("Missing string field {k}")
+            }
+        }
+        if name == "list_files" || name == "search" {
+            let output = Command::new("git")
+                .args([
+                    "ls-files",
+                    "--cached",
+                    "--others",
+                    "--exclude-standard",
+                    "-z",
+                ])
+                .current_dir(&self.root)
+                .output();
+            let paths = output
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|o| {
+                    String::from_utf8_lossy(&o.stdout)
+                        .split('\0')
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            let filter = prop(input, "filter");
+            let files: Vec<_> = paths
+                .into_iter()
+                .filter(|x| {
+                    !x.is_empty()
+                        && (filter.is_empty() || x.contains(&filter))
+                        && !x.split('/').any(|s| blocked(s) || ignored(s))
+                })
+                .collect();
+            if name == "list_files" {
+                return Ok(files
+                    .iter()
+                    .take(500)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("\n")
+                    .chars()
+                    .take(16000)
+                    .collect::<String>()
+                    .chars()
+                    .fold(String::new(), |mut a, c| {
+                        a.push(c);
+                        a
+                    })
+                    .trim()
+                    .to_owned());
+            }
+            let q = prop(input, "query");
+            let mut out = vec![];
+            for f in files.iter().take(4000) {
+                if let Ok(s) = read(&safe(&self.root, f)?) {
+                    for (i, l) in s.lines().enumerate() {
+                        if l.contains(&q) {
+                            out.push(format!(
+                                "{}:{}: {}",
+                                f,
+                                i + 1,
+                                l.chars().take(240).collect::<String>()
+                            ));
+                            if out.len() == 60 {
+                                break;
+                            }
+                        }
+                    }
+                }
+                if out.len() == 60 {
+                    break;
+                }
+            }
+            return Ok(if out.is_empty() {
+                "No matches in scanned files".into()
+            } else {
+                out.join("\n")
+            });
+        }
+        if name == "shell" {
+            let cmd = prop(input, "command");
+            if clean(&cmd) != cmd {
+                bail!("Control characters not allowed")
+            }
+            if !self.permit(
+                &format!(
+                    "Run outside any sandbox in {}?\n{}",
+                    self.root.display(),
+                    cmd
+                ),
+                approve,
+            ) {
+                bail!("Command declined")
+            }
+            let out = if cfg!(windows) {
+                Command::new("powershell.exe")
+                    .args(["-NoProfile", "-NonInteractive", "-Command", &cmd])
+                    .current_dir(&self.root)
+                    .output()?
+            } else {
+                Command::new("/bin/sh")
+                    .args(["-c", &cmd])
+                    .current_dir(&self.root)
+                    .output()?
+            };
+            let mut s = String::from_utf8_lossy(&out.stdout).to_string();
+            s.push_str(&String::from_utf8_lossy(&out.stderr));
+            return Ok(format!(
+                "Exit {}\n{}",
+                out.status.code().unwrap_or(-1),
+                clean(&s)
+                    .chars()
+                    .rev()
+                    .take(16000)
+                    .collect::<String>()
+                    .chars()
+                    .rev()
+                    .collect::<String>()
+            ));
+        }
+        let rel = prop(input, "path");
+        let p = safe(&self.root, &rel)?;
+        if name == "read_file" {
+            let s = read(&p)?;
+            self.reads.insert(p, s.clone());
+            let start = prop(input, "start").parse::<usize>().unwrap_or(1).max(1);
+            return Ok(s
+                .lines()
+                .skip(start - 1)
+                .collect::<Vec<_>>()
+                .join("\n")
+                .chars()
+                .take(24000)
+                .collect());
+        }
+        let create = name == "create_file";
+        let old = if create { None } else { Some(read(&p)?) };
+        if create && p.exists() {
+            bail!("File already exists")
+        }
+        if !create && self.reads.get(&p) != old.as_ref() {
+            bail!("Read current contents before editing")
+        }
+        let before = prop(input, "before");
+        let after = prop(input, if create { "content" } else { "after" });
+        let value = if create {
+            after.clone()
+        } else {
+            let o = old.as_ref().unwrap();
+            if before.is_empty() || o.matches(&before).count() != 1 {
+                bail!("Expected one unique match")
+            }
+            o.replacen(&before, &after, 1)
+        };
+        if value.len() > 2_000_000 || value.contains('\0') {
+            bail!("Invalid text edit")
+        }
+        let preview = format!(
+            "{} {}\n{}",
+            if create { "Create" } else { "Edit" },
+            rel,
+            if create {
+                format!("+ {after}")
+            } else {
+                format!("- {before}\n+ {after}")
+            }
+        );
+        if !self.permit(&preview, approve) {
+            bail!("Edit declined")
+        }
+        if cancel.load(Ordering::Relaxed) {
+            bail!("Cancelled")
+        }
+        safe(&self.root, &rel)?;
+        if create {
+            if let Some(parent) = p.parent() {
+                fs::create_dir_all(parent)?
+            }
+            let mut f = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&p)?;
+            f.write_all(value.as_bytes())?
+        } else {
+            safe(&self.root, &rel)?;
+            if read(&p)? != *old.as_ref().unwrap() {
+                bail!("File changed")
+            }
+            let tmp = p.with_extension(format!(
+                "{}.tmp",
+                SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+            ));
+            fs::write(&tmp, &value)?;
+            fs::rename(&tmp, &p)?
+        }
+        self.changes.push(Change {
+            path: rel.clone(),
+            before: old,
+            after: value.clone(),
+        });
+        self.reads.insert(p, value);
+        Ok(format!("Saved {rel}"))
+    }
+}

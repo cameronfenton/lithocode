@@ -1,0 +1,212 @@
+use anyhow::{Result, ensure};
+use clap::Parser;
+use lithocode::{
+    agent::Agent,
+    api::Basalt,
+    calibrate::*,
+    terminal,
+    tools::{Workspace, clean},
+};
+use serde_json::json;
+use std::{
+    io::{self, IsTerminal, Read, Write},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+/// Local coding agent. Start without arguments for interactive chat.
+#[derive(Parser)]
+#[command(name = "litho", version, disable_version_flag = true)]
+struct Options {
+    #[arg(short='v',long,action=clap::ArgAction::Version)]
+    version: Option<bool>,
+    /// Run a single task, optionally appending piped input
+    #[arg(short = 'p', long)]
+    print: Option<String>,
+    /// Working context in K (16, 32, 64 or 128)
+    #[arg(long)]
+    context: Option<usize>,
+    #[arg(long,value_parser=["fast","low","high"])]
+    mode: Option<String>,
+    /// ask and auto require interactive chat. Shell commands are unsandboxed.
+    #[arg(long,value_parser=["none","read","ask","auto"])]
+    tools: Option<String>,
+    /// Emit machine-readable results
+    #[arg(long)]
+    json: bool,
+    /// Measure local model speed across context sizes
+    #[arg(long)]
+    bench: bool,
+    /// Display server and calibration information
+    #[arg(long)]
+    status: bool,
+    #[arg(long)]
+    resume: bool,
+    #[arg(long)]
+    save_default: bool,
+    #[arg(long, default_value_t = 4096)]
+    max_tokens: usize,
+    prompt: Vec<String>,
+}
+
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("{}", clean(&format!("{e:#}")));
+        std::process::exit(1)
+    }
+}
+fn run() -> Result<()> {
+    let opt = Options::parse();
+    let cwd = std::env::current_dir()?;
+    let cfg = project_defaults(&cwd)?;
+    let mut settings = load()?;
+    let mut api = Basalt::new()?;
+    api.connect()?;
+    let cap: Vec<_> = PRESETS
+        .into_iter()
+        .filter(|n| n * 1024 <= api.capacity)
+        .collect();
+    ensure!(!cap.is_empty(), "At least 16K context required");
+    let k = opt
+        .context
+        .or(cfg.budget.filter(|n| cap.contains(n)))
+        .or(settings.budget.filter(|n| cap.contains(n)))
+        .unwrap_or(64.min(*cap.last().unwrap()));
+    ensure!(cap.contains(&k), "Choose a supported context in K {cap:?}");
+    if opt.save_default {
+        settings.budget = Some(k);
+        save(&settings)?;
+    }
+    let cancel = Arc::new(AtomicBool::new(false));
+    let flag = cancel.clone();
+    ctrlc::set_handler(move || flag.store(true, Ordering::Relaxed))?;
+    if opt.bench {
+        let points = calibrate(&api, &cancel, |s| {
+            if !opt.json {
+                println!("{}", clean(s))
+            }
+        })?;
+        if opt.json {
+            println!("{}", json!(points))
+        }
+        return Ok(());
+    }
+    if opt.status || opt.save_default {
+        let measured = measured(&api, &settings);
+        let budgets: Vec<_> = cap
+            .iter()
+            .map(|n| json!({"k":n,"tps":estimate(&measured,n*1024-4096)}))
+            .collect();
+        if opt.json {
+            println!(
+                "{}",
+                json!({"model":api.model,"capacity":api.capacity,"selected":k,"budgets":budgets,"calibrated":settings.date.filter(|_|!measured.is_empty())})
+            );
+        } else {
+            println!(
+                "{}  {}K server  {}",
+                clean(&api.model),
+                api.capacity / 1024,
+                api.url
+            );
+            for n in cap {
+                println!(
+                    "{} {n}K  {}",
+                    if n == k { ">" } else { " " },
+                    estimate(&measured, n * 1024 - 4096).map_or_else(
+                        || "unmeasured".into(),
+                        |x| format!("~{x} tok/s near budget")
+                    )
+                );
+            }
+            println!(
+                "{}",
+                if measured.is_empty() {
+                    "Run litho --bench for estimates.".into()
+                } else {
+                    format!("Measured {}", clean(&settings.date.unwrap_or_default()))
+                }
+            );
+        }
+        return Ok(());
+    }
+    let mut prompt = opt
+        .print
+        .into_iter()
+        .chain(opt.prompt)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let interactive =
+        io::stdin().is_terminal() && io::stdout().is_terminal() && prompt.is_empty() && !opt.json;
+    let mode = opt.mode.or(cfg.mode).unwrap_or_else(|| "low".into());
+    let access = opt.tools.or(cfg.tools).unwrap_or_else(|| {
+        if interactive {
+            "ask".into()
+        } else {
+            "read".into()
+        }
+    });
+    ensure!(
+        matches!(mode.as_str(), "fast" | "low" | "high")
+            && matches!(access.as_str(), "none" | "read" | "ask" | "auto"),
+        "Invalid mode or access"
+    );
+    ensure!(
+        interactive || matches!(access.as_str(), "read" | "none"),
+        "Approval mode requires an interactive terminal"
+    );
+    ensure!(
+        interactive || !opt.resume,
+        "--resume requires interactive chat"
+    );
+    ensure!(
+        (1..=65536).contains(&opt.max_tokens),
+        "Invalid output limit"
+    );
+    let mut agent = Agent::new(api, Workspace::new(cwd, access)?, k * 1024, mode);
+    if interactive {
+        return terminal::chat(agent, opt.max_tokens);
+    }
+    if !io::stdin().is_terminal() {
+        let mut s = String::new();
+        io::stdin().read_to_string(&mut s)?;
+        if !s.is_empty() {
+            if !prompt.is_empty() {
+                prompt.push('\n')
+            }
+            prompt.push_str(&s);
+        }
+    }
+    let mut result = agent.turn(
+        &prompt,
+        opt.max_tokens,
+        &cancel,
+        &mut |kind, v| {
+            if opt.json {
+                return;
+            }
+            match kind {
+                "text" => {
+                    print!("{}", clean(v["text"].as_str().unwrap_or_default()));
+                    let _ = io::stdout().flush();
+                }
+                "tool" => eprintln!("* {}", clean(v["name"].as_str().unwrap_or_default())),
+                _ => (),
+            }
+        },
+        &mut |_| false,
+    )?;
+    if opt.json {
+        result["model"] = json!(agent.api.model);
+        result["budget"] = json!(agent.budget);
+        println!("{result}");
+    } else {
+        println!();
+        if result["truncated"] == true {
+            eprintln!("Output limit reached.")
+        }
+    }
+    Ok(())
+}
