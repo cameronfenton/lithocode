@@ -39,6 +39,15 @@ struct Options {
     /// Restrict the agent to read-only planning
     #[arg(long, conflicts_with = "tools")]
     plan: bool,
+    /// Load a trusted text instruction file for this run
+    #[arg(long)]
+    instructions: Option<std::path::PathBuf>,
+    /// Apply a named user skill to one task
+    #[arg(long)]
+    skill: Option<String>,
+    /// List installed user skills without connecting to a model
+    #[arg(long)]
+    list_skills: bool,
     /// Emit machine-readable results
     #[arg(long)]
     json: bool,
@@ -74,6 +83,10 @@ fn main() {
 }
 fn run() -> Result<()> {
     let opt = Options::parse();
+    if opt.list_skills {
+        println!("{}", clean(&lithocode::prompts::list()?));
+        return Ok(());
+    }
     let cwd = std::env::current_dir()?;
     let cfg = project_defaults(&cwd)?;
     let mut settings = load()?;
@@ -156,6 +169,7 @@ fn run() -> Result<()> {
     let interactive = io::stdin().is_terminal()
         && io::stdout().is_terminal()
         && prompt.is_empty()
+        && opt.skill.is_none()
         && opt.images.is_empty()
         && !opt.json
         && !opt.jsonl;
@@ -195,6 +209,11 @@ fn run() -> Result<()> {
     ensure!((1..=512).contains(&opt.max_steps), "Choose 1 to 512 steps");
     agent.max_steps = opt.max_steps;
     agent.planning = opt.plan;
+    agent.instructions = opt
+        .instructions
+        .as_deref()
+        .map(lithocode::prompts::instructions)
+        .transpose()?;
     if opt.yolo {
         eprintln!("YOLO enabled. Edits and unsandboxed shell commands are automatically approved.");
         agent.workspace.audit_path = Some(terminal::audit_path(&agent)?);
@@ -211,6 +230,9 @@ fn run() -> Result<()> {
             }
             prompt.push_str(&s);
         }
+    }
+    if let Some(name) = opt.skill {
+        prompt = lithocode::prompts::apply(&name, &prompt)?;
     }
     ensure!(opt.images.len() <= 4, "At most four images per prompt");
     let images = opt

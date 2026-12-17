@@ -199,6 +199,62 @@ pub fn command(agent: &mut crate::agent::Agent, query: &str) -> Result<Option<St
             write_private(&output, export(agent).as_bytes())?;
             Some(format!("Exported {}", output.display()))
         }
+
+        "/copy" => {
+            let answer = agent
+                .history
+                .iter()
+                .rev()
+                .filter(|m| m["role"] == "assistant")
+                .map(|m| text_content(&m["content"]))
+                .find(|s| !s.trim().is_empty())
+                .context("No assistant text to copy")?;
+            arboard::Clipboard::new()?.set_text(answer)?;
+            Some("Copied last assistant reply.".into())
+        }
+        "/rewind" => {
+            let turns = if arg.is_empty() {
+                1
+            } else {
+                arg.parse::<usize>().context("Usage: /rewind [turns]")?
+            };
+            anyhow::ensure!(turns > 0, "Choose a positive turn count");
+            let i = agent
+                .history
+                .iter()
+                .enumerate()
+                .rev()
+                .filter(|(_, m)| {
+                    m["role"] == "user"
+                        && (m["content"].is_string()
+                            || matches!(m["content"][0]["type"].as_str(), Some("image" | "text")))
+                })
+                .nth(turns - 1)
+                .map(|(i, _)| i)
+                .context("Not enough turns")?;
+            agent.history.truncate(i);
+            agent.used = 0;
+            Some(format!(
+                "Removed {turns} conversation turn(s). Workspace files are unchanged."
+            ))
+        }
+        "/skills" => Some(crate::prompts::list()?),
+        "/instructions" => {
+            if arg == "off" {
+                agent.instructions = None;
+                Some("Instructions cleared.".into())
+            } else if arg.is_empty() {
+                Some(
+                    agent
+                        .instructions
+                        .clone()
+                        .unwrap_or_else(|| "No instruction file loaded.".into()),
+                )
+            } else {
+                agent.instructions = Some(crate::prompts::instructions(std::path::Path::new(arg))?);
+                Some("Loaded trusted instructions for this session.".into())
+            }
+        }
         "/compact" => {
             let n: usize = arg.parse().context("Usage: /compact TURNS")?;
             if n == 0 {

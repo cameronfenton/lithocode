@@ -4,6 +4,10 @@
 
 Each milestone starts on `dev`, passes formatting, lint, tests and a release build, then goes to `main`. This is a living inventory. A row stays open until the listed workflows are tested. Hosted services require separate provider access and infrastructure.
 
+### After 0.3.0
+
+Explicit project guidance, user Markdown skills, read-only side questions, clipboard copy and conversation rewind are implemented on the desktop. Remaining work includes nested instruction precedence, skill discovery in trusted repositories, executable hooks, MCP and persistent session trees.
+
 ### Version 0.3.0
 
 - Delivered the signed Android client, Tailscale direct access, optional authenticated bridge, named session snapshots, transcript search, Markdown exports, turn trimming, typed file mentions and read-only Git reviews.

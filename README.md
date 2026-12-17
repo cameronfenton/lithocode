@@ -72,6 +72,14 @@ The app stores the address and optional token in private Android preferences wit
 
 Use JDK 17 and the Android SDK with platform 35 and build tools 35.0.0. Set `ANDROID_HOME` or pass `-Sdk` to `./android/build.ps1`. The script takes the version from Cargo.toml, writes the APK under `target/android` and verifies its signature. Back up the private signing directory `~/.lithocode-signing` securely. Android updates must use the same signing key.
 
+## Reusable instructions and side questions
+
+Load a trusted project guide explicitly with `litho --instructions AGENTS.md` or `/instructions FILE`. Check the file before loading it. Use `/instructions` to inspect the active guidance and `/instructions off` to clear it. No project instructions are loaded automatically.
+
+Save a reusable Markdown prompt as `skills/check/SKILL.md` in the settings directory. Discover it with `litho --list-skills` or `/skills`. Use `litho --skill check -p "Review this project"` or `/skill check Review this project`. Skills provide prompt text for one turn and do not grant extra permissions.
+
+Use `/btw QUESTION` for a read-only side question with the current context. The answer appears in the terminal and the main conversation stays intact. Use `/copy` for the latest saved assistant reply. `/rewind 2` removes two conversation turns from memory. Use `/save` to persist the result. Rewind does not undo file edits.
+
 ## Sessions and review
 
 | In chat | Effect |

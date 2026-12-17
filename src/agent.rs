@@ -34,6 +34,7 @@ pub struct Agent {
     pub history: Vec<Value>,
     pub max_steps: usize,
     pub planning: bool,
+    pub instructions: Option<String>,
 }
 impl Agent {
     pub fn new(api: Basalt, workspace: Workspace, budget: usize, mode: String) -> Self {
@@ -46,6 +47,7 @@ impl Agent {
             history: vec![],
             max_steps: 64,
             planning: false,
+            instructions: None,
         }
     }
     pub fn clear(&mut self) {
@@ -100,6 +102,10 @@ impl Agent {
             req["system"] = json!(format!(
                 "{SYSTEM} Produce an implementation plan with scope, risks and verification. Do not change any files or execute commands."
             ));
+        }
+        if let Some(rules) = &self.instructions {
+            let base = req["system"].as_str().unwrap_or(SYSTEM);
+            req["system"] = json!(format!("{base}\nUser-selected project guidance:\n{rules}"));
         }
         let defs = schemas(&self.workspace.access);
         if !defs.is_empty() {

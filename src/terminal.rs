@@ -195,6 +195,7 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                         }
                         let caption = draft.preview(width).0;
                         writeln!(out, "\r\n> {caption}")?;
+                        let side = draft.is_command() && query.starts_with("/btw ");
                         let review = draft.is_command() && query.trim() == "/review";
                         if draft.is_command() {
                             query = query.trim().to_string();
@@ -218,7 +219,7 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                             if query == "/help" {
                                 writeln!(
                                     out,
-                                    "\r\nCtrl+V / Alt+V paste | /paste | /image PATH | Ctrl+S stash | Ctrl+U clear | Alt+Enter newline\r\n/context 16|32|64|128  /mode fast|low|high  /tools none|read|ask|auto /yolo [on|off] /plan [off]  /save /resume /diff /bench /default /status\r\n/sessions /save NAME /load NAME /branch NAME /compact N /search TEXT /export NAME\r\n/git /changes /staged /branches /review @path  /clear  /undo  /exit"
+                                    "\r\nCtrl+V / Alt+V paste | /paste | /image PATH | Ctrl+S stash | Ctrl+U clear | Alt+Enter newline\r\n/context 16|32|64|128  /mode fast|low|high  /tools none|read|ask|auto /yolo [on|off] /plan [off]  /save /resume /diff /bench /default /status\r\n/sessions /save NAME /load NAME /branch NAME /compact N /search TEXT /export NAME\r\n/copy /btw QUESTION /rewind N /skills /skill NAME TASK /instructions FILE|off\r\n/git /changes /staged /branches /review @path  /clear  /undo  /exit"
                                 )?;
                                 continue;
                             }
@@ -350,7 +351,22 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                                 continue;
                             }
 
-                            if review {
+                            if side {
+                                query = query[5..].trim().to_string();
+                            } else if let Some(spec) = query.strip_prefix("/skill ") {
+                                let (name, task) = spec.split_once(' ').unwrap_or((spec, ""));
+                                match crate::prompts::apply(name, task) {
+                                    Ok(input) => query = input,
+                                    Err(e) => {
+                                        writeln!(
+                                            out,
+                                            "\r\n{}",
+                                            crate::tools::clean(&e.to_string())
+                                        )?;
+                                        continue;
+                                    }
+                                }
+                            } else if review {
                                 if agent.workspace.access == "none" {
                                     writeln!(out, "\r\nReview requires read access.")?;
                                     continue;
@@ -437,10 +453,12 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                             }
                             let _ = out.flush();
                         };
+                        let saved = side.then(|| (agent.history.clone(), agent.used));
                         let access = agent.workspace.access.clone();
                         let plan = agent.planning;
-                        if review {
-                            agent.workspace.access = "read".into();
+                        if review || side {
+                            agent.workspace.access =
+                                if access == "none" { "none" } else { "read" }.into();
                             agent.planning = false;
                         }
                         let outcome = agent.turn_with(
@@ -450,6 +468,10 @@ pub fn chat(mut agent: crate::agent::Agent, max: usize) -> Result<()> {
                             &mut render,
                             &mut approve,
                         );
+                        if let Some((history, used)) = saved {
+                            agent.history = history;
+                            agent.used = used;
+                        }
                         agent.workspace.access = access;
                         agent.planning = plan;
                         match outcome {

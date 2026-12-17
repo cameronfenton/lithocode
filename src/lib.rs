@@ -7,5 +7,6 @@ pub mod tools;
 
 pub mod attachments;
 mod composer;
+pub mod prompts;
 pub mod review;
 pub mod sessions;
