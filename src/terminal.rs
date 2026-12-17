@@ -83,7 +83,9 @@ impl MarkdownStream {
             && (1..=6).contains(&prefix.len())
             && prefix.bytes().all(|b| b == b'#')
         {
-            return format!("\x1b[1m{line}\x1b[0m");
+            // Claude/Codex style: strip the # markers and show a bold heading.
+            let text = line.trim_start_matches(['#', ' ']);
+            return format!("\x1b[1m{text}\x1b[0m");
         }
         if trimmed.starts_with('|') && trimmed[1..].contains('|') {
             return format!("\x1b[36m{}\x1b[0m", line);
@@ -1235,7 +1237,7 @@ mod tests {
         assert_eq!(stream.push("tail"), ["tail"]);
         assert_eq!(stream.push("# prose\n"), ["# prose\n"]);
         stream.push("# title");
-        assert_eq!(stream.finish().unwrap(), "\x1b[1m# title\x1b[0m");
+        assert_eq!(stream.finish().unwrap(), "\x1b[1mtitle\x1b[0m");
         stream.no_color = true;
         assert_eq!(stream.push("```rs\nlet x"), ["```rs\nlet x"]);
     }
