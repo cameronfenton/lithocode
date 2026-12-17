@@ -21,6 +21,25 @@ fn run_fixture(case: &str, url: &str) {
         json!({"role":"assistant","content":[{"type":"text","text":"retained answer"}]}),
     ];
     let retained = agent.history[4..].to_vec();
+    if case.starts_with("auto") {
+        agent
+            .turn(
+                "latest",
+                1024,
+                &AtomicBool::new(false),
+                &mut |_, _| {},
+                &mut |_| false,
+            )
+            .unwrap();
+        if case == "auto-fallback" {
+            assert_eq!(&agent.history[..2], retained.as_slice());
+            assert_eq!(agent.history[2]["content"], "latest");
+            return;
+        }
+        assert_eq!(&agent.history[2..4], retained.as_slice());
+        assert_eq!(agent.history[4]["content"], "latest");
+        return;
+    }
     if case == "zero" {
         assert!(summarize(&mut agent, 0, &AtomicBool::new(false)).is_err());
         return;
@@ -50,12 +69,19 @@ fn run_fixture(case: &str, url: &str) {
 
 fn run_child(case: &str, stop_reason: &'static str) -> Vec<Value> {
     let zero = case == "zero";
+    let auto = case.starts_with("auto");
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let addr = server.server_addr().to_ip().unwrap();
     let captured = Arc::new(Mutex::new(Vec::<Value>::new()));
     let captured_server = captured.clone();
     let server_thread = thread::spawn(move || {
-        for _ in 0..if zero { 1 } else { 4 } {
+        for i in 0..if zero {
+            1
+        } else if auto {
+            7
+        } else {
+            4
+        } {
             let mut request = server
                 .recv_timeout(std::time::Duration::from_secs(5))
                 .unwrap()
@@ -66,6 +92,9 @@ fn run_child(case: &str, stop_reason: &'static str) -> Vec<Value> {
                     200,
                     r#"{"loaded":true,"model":"summary-stub","max_context":32768}"#.to_owned(),
                 ),
+                "/v1/messages/count_tokens" if auto && i == 1 => {
+                    (200, r#"{"input_tokens":32700}"#.to_owned())
+                }
                 "/v1/messages/count_tokens" => (200, r#"{"input_tokens":100}"#.to_owned()),
                 "/v1/messages" => {
                     let mut body = String::new();
@@ -124,4 +153,24 @@ fn truncation_failure_does_not_mutate_history() {
 #[test]
 fn zero_keep_is_rejected_without_model_requests() {
     assert!(run_child("zero", "end_turn").is_empty());
+}
+
+#[test]
+fn automatically_summarizes_before_eviction_and_retains_latest_turn() {
+    let requests = run_child("auto", "end_turn");
+    assert_eq!(requests.len(), 2);
+    assert!(!requests[0].to_string().contains("PRIVATE_IMAGE_BASE64"));
+    assert_eq!(
+        requests[1]["messages"][1]["content"][0]["text"],
+        "Compact continuity summary"
+    );
+    assert_eq!(requests[1]["messages"][4]["content"], "latest");
+}
+
+#[test]
+fn truncated_auto_summary_falls_back_to_whole_turn_eviction() {
+    let requests = run_child("auto-fallback", "max_tokens");
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[1]["messages"][0]["content"], "retained prompt");
+    assert!(!requests[1].to_string().contains("Incomplete"));
 }

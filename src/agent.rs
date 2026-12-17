@@ -120,6 +120,7 @@ impl Agent {
         let (mut decode, mut first) = (0., 0.);
         let mut transcript = String::new();
         let budget = self.api.capacity.min(self.budget);
+        let mut attempted_summary = false;
         for step in 0..self.max_steps {
             ensure!(!cancel.load(Ordering::Relaxed), "Cancelled");
             event("status", json!({"status":"Counting context"}));
@@ -128,7 +129,31 @@ impl Agent {
                 req["messages"] = Value::Array(messages);
                 let n = self.api.count_with_cancel(&req, cancel)?;
                 messages = std::mem::take(req["messages"].as_array_mut().unwrap());
-                if n.saturating_add(max.min(2048) + 128) <= budget || !trim_oldest(&mut messages) {
+                if n.saturating_add(max.min(2048) + 128) <= budget {
+                    break n;
+                }
+                // Keep the active turn (including any tools) and the latest completed turn.
+                if !attempted_summary && self.history.len() >= 4 {
+                    attempted_summary = true;
+                    event("status", json!({"status":"Summarizing older context"}));
+                    match crate::summary::candidate(self, &messages, 2, cancel) {
+                        Ok((candidate, _)) => {
+                            req["messages"] = Value::Array(candidate);
+                            let compact = self.api.count_with_cancel(&req, cancel)?;
+                            if compact < n {
+                                messages = std::mem::take(req["messages"].as_array_mut().unwrap());
+                                event("status", json!({"status":"Summarized older context"}));
+                                if compact.saturating_add(max.min(2048) + 128) <= budget {
+                                    break compact;
+                                }
+                                continue;
+                            }
+                        }
+                        Err(_) if cancel.load(Ordering::Relaxed) => bail!("Cancelled"),
+                        Err(_) => {}
+                    }
+                }
+                if !trim_oldest(&mut messages) {
                     break n;
                 }
                 removed += 1;
