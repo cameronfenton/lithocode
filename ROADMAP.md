@@ -101,6 +101,7 @@ Explicit project guidance, user Markdown skills, read-only side questions, clipb
 | Bridge permission controls | Host policy narrows read tools and file subtrees between turns. Policy changes invalidate saved sessions. | Test live revocation during generation and add host-side per-action approvals. |
 | Android connection profiles | Not started. Target is for the Android app to save multiple connection profiles (different servers, tokens, modes) and switch between them easily. | Test profile creation, switching and persistence. Verify tokens are encrypted and profiles survive app restarts. |
 | Formatting robustness tests | Rust and Node fixtures cover split fences and streaming. Editor tests cover malformed tables, literal HTML and long replies. | Build test suites covering Markdown, code blocks, tables, tool call display, artifact links and structured output on each platform. Verify consistent rendering and no regressions. |
+| SSH TUI rendering | Not started. The current TUI looks horrible over SSH and multiline input gets cut off. Review and fix the terminal rendering for remote sessions. | Test the TUI over real SSH connections at various widths and terminal types. Verify multiline input is not truncated and the layout renders cleanly. |
 
 ### Permissions
 
