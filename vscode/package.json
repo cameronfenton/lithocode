@@ -44,6 +44,11 @@
         "category": "Lithocode"
       },
       {
+        "command": "lithocode.reviewFile",
+        "title": "Review Active File Changes",
+        "category": "Lithocode"
+      },
+      {
         "command": "lithocode.terminal",
         "title": "Open Agent Terminal",
         "category": "Lithocode"

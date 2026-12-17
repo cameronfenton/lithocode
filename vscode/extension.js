@@ -60,6 +60,7 @@ function activate(context) {
     await open();
     if (view && await post('draft',pending)) pending='';
   });
+  register('reviewFile', () => require('./review')(vscode));
   const html = fs.readFileSync(context.asAbsolutePath('media/panel.html'),'utf8');
   context.subscriptions.push(
     workspace.onDidChangeConfiguration(e=>{if(e.affectsConfiguration('lithocode.allowCloud'))post('cloud',enabled());}),
