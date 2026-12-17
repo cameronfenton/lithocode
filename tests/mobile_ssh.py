@@ -56,6 +56,14 @@ with tempfile.TemporaryDirectory() as home, http.server.HTTPServer(("127.0.0.1",
             resize(fd, rows, cols)
             output = read_until(fd, draft)
             assert b"\x1b[2J" not in output, output
+        os.write(fd, b"\x15/history\r")
+        read_until(fd, b"t show tools")
+        os.write(fd, b"t")
+        read_until(fd, b"t hide tools")
+        resize(fd, 10, 20)
+        read_until(fd, b"q exit")
+        os.write(fd, b"q")
+        read_until(fd, b"> ")
     finally:
         os.kill(pid, signal.SIGKILL)
         os.waitpid(pid, 0)

@@ -2,6 +2,7 @@ pub mod agent;
 pub mod api;
 pub mod calibrate;
 pub mod editor;
+mod history;
 pub mod terminal;
 pub mod tools;
 

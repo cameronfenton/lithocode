@@ -153,3 +153,5 @@ Set `LITHO_RECOVER_DRAFT=1` to save unsent text locally after 300 ms of inactivi
 When context fills up, Lithocode tries one local summary of older turns before eviction. It retains the latest completed turn and current request when the summary fits. An unusable summary falls back to whole-turn eviction.
 
 In the development VS Code extension, run **Lithocode: Review Active File Changes** to compare staged or unstaged changes in a trusted workspace.
+
+Use `/history` to browse retained messages. Scroll with arrows, j/k, Page Up or Page Down. Home and End jump to either end. Press t to show or hide tool results and q to return to the prompt. Ctrl+R first finds the latest matching prompt, then tries fuzzy matching.

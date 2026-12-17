@@ -4,14 +4,16 @@
 
 Each milestone starts on `dev`, passes formatting, lint, tests and a release build, then goes to `main`. This is a living inventory. A row stays open until the listed workflows are tested. Hosted services require separate provider access and infrastructure.
 
-### In progress on dev
+### Desktop and Android updates after 0.4.0
 
-- The terminal supports slash completion, automatic and manual summaries, optional text draft recovery and read-only workers with phase and step counts. Tests cover stalled token counting, streaming and shell cancellation. Check Unix process groups in CI and exercise disconnections on real SSH hosts.
+- The terminal supports slash completion, automatic and manual summaries, optional text draft recovery and read-only workers with phase and step counts. Tests cover stalled token counting, streaming and shell cancellation. The editor cancellation suite also covers startup health checks. Exercise disconnections on real SSH hosts.
 - Mobile SSH resize events redraw the prompt without clearing the transcript. Unit tests cover narrow widths, Unicode and rotation. Linux CI runs a PTY test with a local fixture server. Physical phone and SSH host combinations still need testing.
-- Windows and Linux CI run Rust and VS Code runner tests and install release binaries into a fresh directory. Packaged VSIX activation and hosted workflow results still need verification.
+- Windows and Linux CI run Rust and VS Code runner tests and install release binaries into a fresh directory. The packaged VSIX passed activation, command registration and selection checks in a clean Windows profile with cloud access off.
 
-- The VS Code active file review command compares staged and unstaged edits. Provider diagnostics suppress account output. Test in a packaged extension and with authenticated clients.
-- Android migrates legacy tokens to Keystore encryption. The unsigned build checks compilation, packaging and alignment without signing credentials. Verify upgrade, token clearing and reconnection on a physical device.
+- The VS Code active file review command compares staged and unstaged edits. Provider diagnostics suppress account output. Test actual review navigation in the editor and provider checks with authenticated clients.
+- Android migrates legacy tokens to Keystore encryption. The unsigned build checks compilation, packaging and alignment without signing credentials. Failed and cancelled requests restore text into an empty composer. Verify upgrade, token clearing and reconnection on a physical device.
+
+- Ctrl+R supports fuzzy recall. The /history pager wraps the current conversation for narrow screens and toggles tool results. Long-term scrollback beyond retained context remains open.
 
 ### Version 0.4.0
 

@@ -336,6 +336,10 @@ pub fn chat_with_persistence(
                                 )?;
                                 continue;
                             }
+                            if query == "/history" {
+                                crate::history::show(&agent.history)?;
+                                continue;
+                            }
                             if query == "/paste" || query.starts_with("/image ") {
                                 let paste = if query == "/paste" {
                                     attachments::clipboard()
