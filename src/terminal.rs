@@ -111,6 +111,34 @@ fn restore_session(agent: &mut crate::agent::Agent) -> Result<usize> {
     Ok(agent.history.len())
 }
 
+fn checkpoint_draft(path: &std::path::Path, draft: &Draft) -> Result<()> {
+    let text = draft.text();
+    if text.is_empty() || text.len() > 8_000_000 || draft.images().next().is_some() {
+        match fs::remove_file(path) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
+            _ => return Ok(()),
+        }
+    }
+    let dir = path.parent().unwrap();
+    fs::create_dir_all(dir)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    tmp.write_all(text.as_bytes())?;
+    tmp.persist(path)?;
+    Ok(())
+}
+
+fn recover_draft(path: &std::path::Path, draft: &mut Draft) -> Result<bool> {
+    let file = match fs::File::open(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        file => file?,
+    };
+    use std::io::Read;
+    let mut text = String::new();
+    file.take(8_000_001).read_to_string(&mut text)?;
+    draft.paste(Paste::Text(text))?;
+    Ok(true)
+}
+
 /// Interactive crossterm chat loop. Commands are handled locally; other lines
 /// are sent to the agent and its events are rendered as they arrive.
 pub fn chat(agent: crate::agent::Agent, max: usize) -> Result<()> {
@@ -141,6 +169,12 @@ pub fn chat_with_persistence(
     )?;
     let cancel = AtomicBool::new(false);
     let mut line = Draft::default();
+    let draft_file = if persist && std::env::var("LITHO_RECOVER_DRAFT").as_deref() == Ok("1") {
+        Some(session_path(&agent)?.with_extension("draft.txt"))
+    } else {
+        None
+    };
+    let mut saved = false;
     let mut stash = Draft::default();
     let mut recall: Vec<Draft> = Vec::new();
     let mut recall_at = 0usize;
@@ -159,6 +193,12 @@ pub fn chat_with_persistence(
         } else if cols > 17 {
             write!(out, "LITHOCODE | /help\r\n")?;
         }
+        if let Some(path) = &draft_file {
+            saved = recover_draft(path, &mut line)?;
+            if saved {
+                write!(out, "Recovered unsent text. Ctrl+U clears it.\r\n")?;
+            }
+        }
         out.flush()?;
         loop {
             execute!(out, cursor::Show)?;
@@ -172,6 +212,15 @@ pub fn chat_with_persistence(
             write!(out, "{prefix}{preview}")?;
             execute!(out, cursor::MoveToColumn(col + prefix.len() as u16))?;
             out.flush()?;
+            if let Some(path) = &draft_file {
+                if line.empty() && saved {
+                    checkpoint_draft(path, &line)?;
+                    saved = false;
+                } else if !line.empty() && !event::poll(std::time::Duration::from_millis(300))? {
+                    checkpoint_draft(path, &line)?;
+                    saved = true;
+                }
+            }
             match event::read()? {
                 Event::Key(key) if key.kind == KeyEventKind::Press => match key.code {
                     KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -234,6 +283,12 @@ pub fn chat_with_persistence(
                     }
                     KeyCode::Enter => {
                         let draft = std::mem::take(&mut line);
+                        if let Some(path) = &draft_file
+                            && saved
+                        {
+                            checkpoint_draft(path, &line)?;
+                            saved = false;
+                        }
                         let mut query = draft.text();
                         let images = draft.images().collect::<Vec<_>>();
                         if query.trim().is_empty() && images.is_empty() {
@@ -897,6 +952,25 @@ mod tests {
         .unwrap();
         assert_eq!(line.text(), "next\n");
         assert!(cancel.load(std::sync::atomic::Ordering::Acquire));
+    }
+
+    #[test]
+    fn recovered_slash_text_is_pasted_as_data() {
+        let mut line = Draft::default();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("draft.txt");
+        assert!(!recover_draft(&path, &mut line).unwrap());
+        for c in "/tools auto".chars() {
+            line.push(c);
+        }
+        checkpoint_draft(&path, &line).unwrap();
+        line.clear();
+        assert!(recover_draft(&path, &mut line).unwrap());
+        assert_eq!(line.text(), "/tools auto");
+        assert!(!line.is_command());
+        line.clear();
+        checkpoint_draft(&path, &line).unwrap();
+        assert!(!path.exists());
     }
 }
 

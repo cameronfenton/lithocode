@@ -99,7 +99,7 @@ Attach up to four images. JSONL writes one event per line and ends successful tu
 
 **Optional authenticated bridge** uses port 8446. Install the Rust binaries, then run `./android/connect.ps1` in PowerShell. Run `./android/connect.ps1 -Pair` locally to display the HTTPS address and token. Windows may require an administrator to configure Serve. If so, run `tailscale serve --bg --https=8446 http://127.0.0.1:8787` in an elevated terminal once and rerun the script as your regular user. Use `-Read` only to share the current project's read tools. The bridge defaults to no tools and never enables shell or writes. It serializes turns, checks a bearer token and expires idle conversations on the next request after 30 minutes. Restart the bridge after reboot. To disconnect, stop `litho-bridge` and disable that route with `tailscale serve --https=8446 off`.
 
-The app stores the address and optional token in private Android preferences with backup disabled. The Windows pairing script stores an encrypted token under the current user's local application data. Never publish pairing output. Cancel closes the client request and server generation may continue.
+The development app keeps the address in private preferences and encrypts the token with Android Keystore. Previously saved plaintext tokens migrate on first load. The Windows pairing script stores an encrypted token under the current user's local application data. Never publish pairing output. Cancel closes the client request and server generation may continue.
 
 ### Build the APK
 
@@ -144,3 +144,12 @@ See [the roadmap](ROADMAP.md) for current limitations and planned work.
 ## License
 
 GNU Affero General Public License v3.0 only. See [LICENSE](LICENSE).
+
+
+### Recovery and review on dev
+
+Set `LITHO_RECOVER_DRAFT=1` to save unsent text locally after 300 ms of inactivity. Each project shares one plaintext draft under the Lithocode home directory. Avoid entering secrets with this enabled. Ctrl+U or submission clears the saved draft. Image drafts, text over 8 MB and ephemeral sessions are excluded. Recovered slash commands are treated as pasted data.
+
+When context fills up, Lithocode tries one local summary of older turns before eviction. It retains the latest completed turn and current request when the summary fits. An unusable summary falls back to whole-turn eviction.
+
+In the development VS Code extension, run **Lithocode: Review Active File Changes** to compare staged or unstaged changes in a trusted workspace.
