@@ -348,6 +348,23 @@ pub fn chat_with_persistence(
         out.flush()?;
         loop {
             execute!(out, cursor::Show)?;
+            let (cols, rows) = terminal::size()?;
+            // Redraw status bar at top of screen every iteration
+            execute!(out, cursor::MoveTo(0, 0))?;
+            let banner = format!(
+                ">_ LITHOCODE  {} | {}K | {} | /help",
+                crate::tools::clean(&agent.api.model),
+                agent.budget / 1024,
+                agent.mode
+            );
+            let display = if banner.len() > usize::from(cols.saturating_sub(1)) {
+                ">_ LITHOCODE | /help"
+            } else {
+                &banner
+            };
+            write!(out, "\x1b[1m{display}\x1b[0m")?;
+            // Move cursor to row 1 for content
+            execute!(out, cursor::MoveTo(0, 1))?;
             let (prefix, width) = prompt_layout(
                 cols,
                 agent.workspace.access == "auto",
