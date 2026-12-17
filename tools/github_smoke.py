@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import posixpath
 import re
 import time
 import urllib.error
@@ -72,7 +73,7 @@ def check_branch(branch, latest):
         for link in doc.links + doc.images:
             if link.startswith(("https://", "http://", "#", "/")):
                 continue
-            require(folder + link.split("#")[0] in files, f"{branch}: missing local file {link}")
+            require(posixpath.normpath(folder + link.split("#")[0]) in files, f"{branch}: missing local file {link}")
         if not folder:
             for ext in ("apk", "vsix"):
                 name = f"lithocode-{latest[1:]}.{ext}"

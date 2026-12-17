@@ -12,9 +12,9 @@ Whenever a contributor uses a useful agent capability to build Lithocode, add it
 | Scheduled jobs and CI repair | GitHub workflow checks the repository. The Windows repair task is external to the CLI. | Diagnose a failed run, test an isolated fix, check the resulting commit on GitHub and report recovery without repeated pushes. |
 | Browser and desktop automation | External browser checks and an isolated VSIX smoke test | Inspect an approved page at phone and desktop widths, record rendering problems and repeat after repair. |
 | Web research and connected services | Explicit handoff to installed CLIs | Retrieve approved documentation with source links. Verify offline mode and show when any workspace data leaves the device. |
-| GitHub release and documentation checks | Automated checks for rendered READMEs, icons, downloads, tags and checksums | Detect a broken anchor or stale release link in a fixture and identify the exact branch and commit. |
+| GitHub release and documentation checks | Automated checks for rendered READMEs, parent-directory links, icons, downloads, tags and checksums | Detect a broken anchor or stale release link in a fixture and identify the exact branch and commit. |
 | Session continuity and steering | Summaries, optional drafts, cancellation and read-only side questions | Recover an interrupted tool turn and accept new instructions without replaying completed edits. |
-| Local diagnostics | Source builds include an offline `litho --doctor` report. | Check redaction against synthetic private values and verify clean installs on each OS. |
+| Local diagnostics | Source builds include an offline `litho --doctor` report. | Synthetic invalid settings test redaction. Verify clean installs on each OS. |
 
 ## Delivery tracker
 
