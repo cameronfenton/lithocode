@@ -40,7 +40,10 @@ impl MarkdownStream {
             // Stream prose immediately. Only hold possible markup and short code lines.
             if self.plain_line
                 || self.pending.len() > 4096
-                || (!self.code && !start.is_empty() && !start.starts_with(['`', '|', '#']))
+                || (!self.code
+                    && !start.is_empty()
+                    && !start.starts_with(['`', '|', '#', '*', '-'])
+                    && !start.contains("**"))
             {
                 out.push(std::mem::take(&mut self.pending));
                 self.plain_line = !part.ends_with('\n');
@@ -90,32 +93,71 @@ impl MarkdownStream {
         if trimmed.starts_with('|') && trimmed[1..].contains('|') {
             return format!("\x1b[36m{}\x1b[0m", line);
         }
-        // Inline code spans: `code` -> cyan
-        if trimmed.contains('`') {
+        // Inline emphasis and code: scan for `code`, **bold** and *italic* anywhere in the line.
+        if trimmed.contains('`') || trimmed.contains("**") || trimmed.contains('*') {
             let mut result = String::new();
-            let mut in_code = false;
-            for c in trimmed.chars() {
-                if c == '`' {
-                    if in_code {
-                        result.push_str("\x1b[0m`");
-                    } else {
-                        result.push_str("`\x1b[36m");
+            let chars: Vec<char> = trimmed.chars().collect();
+            let mut i = 0usize;
+            while i < chars.len() {
+                match chars[i] {
+                    '`' => {
+                        let end = (i + 1..chars.len()).find(|&j| chars[j] == '`');
+                        match end {
+                            Some(j) => {
+                                result.push_str("\x1b[36m`");
+                                result.extend(&chars[i + 1..j]);
+                                result.push_str("`\x1b[0m");
+                                i = j + 1;
+                            }
+                            None => {
+                                result.push('`');
+                                i += 1;
+                            }
+                        }
                     }
-                    in_code = !in_code;
-                } else {
-                    result.push(c);
+                    '*' if i + 1 < chars.len() && chars[i + 1] == '*' => {
+                        let end = (i + 2..chars.len()).find(|&j| {
+                            chars[j] == '*' && j + 1 < chars.len() && chars[j + 1] == '*'
+                        });
+                        match end {
+                            Some(j) if j > i + 1 => {
+                                result.push_str("\x1b[1m");
+                                result.extend(&chars[i + 2..j]);
+                                result.push_str("\x1b[0m");
+                                i = j + 2;
+                            }
+                            _ => {
+                                result.push_str("**");
+                                i += 2;
+                            }
+                        }
+                    }
+                    '*' => {
+                        let end = (i + 1..chars.len()).find(|&j| chars[j] == '*');
+                        match end {
+                            Some(j) if j > i + 1 => {
+                                result.push_str("\x1b[3m");
+                                result.extend(&chars[i + 1..j]);
+                                result.push_str("\x1b[0m");
+                                i = j + 1;
+                            }
+                            _ => {
+                                result.push('*');
+                                i += 1;
+                            }
+                        }
+                    }
+                    c => {
+                        result.push(c);
+                        i += 1;
+                    }
                 }
             }
-            if in_code {
-                result.push_str("\x1b[0m");
+            // Preserve the trailing newline from the original line.
+            if line.ends_with('\n') {
+                result.push('\n');
             }
             return result;
-        }
-        // Bold/italic: **bold** or *italic* -> bold
-        if (trimmed.starts_with("**") && trimmed.ends_with("**"))
-            || (trimmed.starts_with('*') && trimmed.ends_with('*') && !trimmed.starts_with("**"))
-        {
-            return format!("\x1b[1m{trimmed}\x1b[0m");
         }
         // Lists: - item or * item -> dim bullet
         if trimmed.starts_with("- ") || trimmed.starts_with("* ") {
@@ -1238,6 +1280,11 @@ mod tests {
         assert_eq!(stream.push("# prose\n"), ["# prose\n"]);
         stream.push("# title");
         assert_eq!(stream.finish().unwrap(), "\x1b[1mtitle\x1b[0m");
+        let mut mid = MarkdownStream::default();
+        assert_eq!(
+            mid.push("use **bold** and `code` now\n"),
+            ["use \x1b[1mbold\x1b[0m and \x1b[36m`code`\x1b[0m now\n"]
+        );
         stream.no_color = true;
         assert_eq!(stream.push("```rs\nlet x"), ["```rs\nlet x"]);
     }
