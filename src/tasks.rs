@@ -83,7 +83,9 @@ fn operate(query: &str, project: &Path, home: &Path) -> Result<Option<String>> {
                 "No tasks for this project. Add one with /task TEXT".into(),
             ));
         }
-        return Ok(Some(
+        let (open, done, blocked) = summary_counts_at(project, home)?;
+        return Ok(Some(format!(
+            "Tasks: {open} open, {done} done, {blocked} blocked\n{}",
             tasks
                 .iter()
                 .map(|t| {
@@ -101,7 +103,7 @@ fn operate(query: &str, project: &Path, home: &Path) -> Result<Option<String>> {
                 })
                 .collect::<Vec<_>>()
                 .join("\n"),
-        ));
+        )));
     }
     if let Some(text) = q.strip_prefix("/task ") {
         let text = text.trim();
@@ -298,6 +300,7 @@ mod tests {
             run(q)?;
         }
         assert!(run("/tasks")?.unwrap().contains("build"));
+        assert!(run("/tasks")?.unwrap().starts_with("Tasks: "));
         assert!(run("/depends 3 1").is_err());
         assert!(run("/drop 3").is_err());
         run("/done 2")?;
@@ -326,6 +329,11 @@ mod tests {
             operate("/tasks", &a, &home)?
                 .unwrap()
                 .contains("1 [open] First")
+        );
+        assert!(
+            operate("/tasks", &a, &home)?
+                .unwrap()
+                .starts_with("Tasks: 1 open, 0 done, 0 blocked")
         );
         operate("/done 1", &a, &home)?;
         assert!(
