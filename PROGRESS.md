@@ -1,5 +1,9 @@
 # Lithocode progress
 
+## 2026-12-17 · v0.5.0 · Duplicate-tool-call circuit breaker
+
+The agent now blocks an exact duplicate tool call (same tool and arguments) repeated three times in a row, a single tool dominating five consecutive calls, and a completed two-call A/B cycle, returning a nudge that asks the model to change approach or conclude. Interleaved distinct calls are unaffected. Three unit tests cover the guard and the full Rust suite passes on Windows. Also in this increment: `/delete NAME` removes a saved session and its sidecars, `session_cache` in `config.json` relocates the session directory, the busy status keeps its own row above the composer, mouse-wheel scrolling works in the TUI, and the sidebar links workspace file paths (with optional line ranges) back to the editor and pauses auto-scroll on scroll-up. Next is C · Controls acceptance in isolated workspaces.
+
 ## 2026-12-17 · C · Controls (partial)
 
 The sidebar opens rendered links in the browser with a visible focus ring, and a machine-scoped `lithocode.confirmWorkspaceEdits` preference (default on) is sent to the panel on load and on change, with the hint noting when confirmation is off. Append Selection to Prompt adds the file path and line range to the draft without sending. Twenty-two editor tests and the docs check pass. Still open: file paths as clickable links, pausing auto-scroll on scroll-up verification, and streaming Claude text and tools. Next is C · Controls acceptance in isolated workspaces.
