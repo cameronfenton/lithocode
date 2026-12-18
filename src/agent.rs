@@ -100,6 +100,7 @@ pub fn trim_oldest(messages: &mut Vec<Value>) -> bool {
 }
 /// True when appending `entry` to `recent` would repeat the exact same call
 /// three times in a row, or complete a two-call cycle (A, B, A, B, A, B).
+/// The same-tool run guard allows up to six consecutive identical calls.
 fn duplicate_blocked(recent: &[(String, String)], entry: &(String, String)) -> bool {
     let mut seq = recent.to_vec();
     seq.push(entry.clone());
@@ -107,7 +108,7 @@ fn duplicate_blocked(recent: &[(String, String)], entry: &(String, String)) -> b
     if n >= 3 && seq[n - 1] == seq[n - 2] && seq[n - 2] == seq[n - 3] {
         return true;
     }
-    if n >= 5 && seq[n - 5..n].iter().all(|(tool, _)| tool == &entry.0) {
+    if n >= 7 && seq[n - 7..n].iter().all(|(tool, _)| tool == &entry.0) {
         return true;
     }
     if n >= 6 {

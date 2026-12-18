@@ -57,7 +57,7 @@ def terminal(binary, root, port):
     env = dict(os.environ, HOME=str(root), LITHO_HOME=str(root / "config"),
                LITHO_URL=f"http://127.0.0.1:{port}", TERM="xterm-256color")
     env.pop("NO_COLOR", None)
-    proc = subprocess.Popen([binary, "--tools", "ask"], cwd=root, env=env, stdin=slave,
+    proc = subprocess.Popen([binary, "--tools", "ask", "--no-instructions"], cwd=root, env=env, stdin=slave,
                             stdout=slave, stderr=slave, start_new_session=True)
     os.close(slave)
     try:
