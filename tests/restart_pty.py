@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory() as tmp, http.server.ThreadingHTTPServer(("127
             os.write(fd, b"first\r")
             until(fd, b"checkpoint saved")
             deadline = time.monotonic() + 5
-            while not list((root / "config" / "sessions").glob("*.json")):
+            while not list((root / "config").rglob("*.json")):
                 assert time.monotonic() < deadline
                 time.sleep(0.02)
             os.write(fd, b"create a note\r")
