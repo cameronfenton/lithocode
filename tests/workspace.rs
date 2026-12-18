@@ -91,6 +91,33 @@ fn never_overwrite_external_change() {
     assert!(w.undo(&mut |_| true).is_err());
 }
 #[test]
+fn read_file_ranges_and_truncation() {
+    let dir = tempdir().unwrap();
+    let mut w = Workspace::new(dir.path().into(), "read".into()).unwrap();
+    let text: String = (1..=200)
+        .map(|i| format!("line {i}\n"))
+        .collect::<String>()
+        .trim_end()
+        .to_owned();
+    fs::write(dir.path().join("big.txt"), text).unwrap();
+    let whole = run(&mut w, "read_file", json!({"path":"big.txt"})).unwrap();
+    assert!(whole.starts_with("line 1\nline 2"));
+    assert!(whole.contains("[truncated after line 150; pass start/end to read more]"));
+    assert!(!whole.contains("line 151\n"));
+    let ranged = run(
+        &mut w,
+        "read_file",
+        json!({"path":"big.txt","start":"140","end":"160"}),
+    )
+    .unwrap();
+    assert!(ranged.starts_with("line 140\nline 141"));
+    assert!(ranged.contains("line 160"));
+    assert!(!ranged.contains("line 161"));
+    let tail = run(&mut w, "read_file", json!({"path":"big.txt","start":"199"})).unwrap();
+    assert!(tail.starts_with("line 199\nline 200"));
+    assert!(!tail.contains("truncated"));
+}
+#[test]
 fn estimates_clamp_and_interpolate() {
     let points = [
         Point {

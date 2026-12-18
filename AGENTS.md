@@ -17,6 +17,12 @@
 - Run the narrowest relevant test once; if it fails, show the full error output without truncation.
 - Stop immediately after a failed command or edit instead of repeating it; report the failure rather than retrying the same action.
 
+## Prompt Decomposition & Context Discipline
+
+- Search for symbols with `search` first instead of reading large files whole; use `read_file` with `start`/`end` only for the relevant region.
+- Split broad goals into small single-file `/task` items and execute only one per turn.
+- When a test fails, read only ±30 lines around the failure location instead of the whole file.
+
 ## Pre-Push CI Verification
 
 Before every `git push`, run the full `.github/workflows/ci.yml` check suite locally so CI failures are caught before they reach GitHub Actions:

@@ -83,9 +83,9 @@ pub fn schemas(access: &str) -> Vec<Value> {
     let mut v = vec![
         schema(
             "read_file",
-            "Read a UTF-8 source file relative to the current directory. Optional start is a 1-based line number as a string.",
+            "Read a UTF-8 source file relative to the current directory. Optional start and end are 1-based line numbers as strings. Without an explicit end, at most 150 lines are returned with a truncation note.",
             &["path"],
-            &["start"],
+            &["start", "end"],
         ),
         schema(
             "list_files",
@@ -418,16 +418,22 @@ impl Workspace {
         let p = safe(&self.root, &rel)?;
         if name == "read_file" {
             let s = read(&p)?;
-            self.reads.insert(p, s.clone());
+            self.reads.insert(p.clone(), s.clone());
             let start = prop(input, "start").parse::<usize>().unwrap_or(1).max(1);
-            return Ok(s
-                .lines()
-                .skip(start - 1)
-                .collect::<Vec<_>>()
-                .join("\n")
-                .chars()
-                .take(24000)
-                .collect());
+            let lines: Vec<&str> = s.lines().skip(start - 1).collect();
+            let end = prop(input, "end").parse::<usize>().ok();
+            let limit = end
+                .map(|e| e.saturating_add(1).saturating_sub(start))
+                .unwrap_or(150);
+            let shown = lines.len().min(limit);
+            let mut out = lines[..shown].join("\n");
+            if lines.len() > shown {
+                out.push_str(&format!(
+                    "\n[truncated after line {}; pass start/end to read more]",
+                    start + shown - 1
+                ));
+            }
+            return Ok(out.chars().take(24000).collect());
         }
         let create = name == "create_file";
         let old = if create { None } else { Some(read(&p)?) };
