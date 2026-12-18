@@ -7,7 +7,7 @@ use crossterm::{
     cursor,
     event::{
         self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyEventKind,
-        KeyModifiers,
+        KeyModifiers, MouseEventKind,
     },
     execute,
     terminal::{self, Clear, ClearType},
@@ -259,7 +259,7 @@ fn session_path(agent: &crate::agent::Agent) -> Result<PathBuf> {
             .map(|b| format!("{b:02x}"))
             .collect::<String>()
     );
-    let dir = crate::calibrate::home();
+    let dir = crate::calibrate::session_cache_dir();
     let _ = agent;
     Ok(dir.join(name))
 }
@@ -460,6 +460,9 @@ pub fn chat_with_persistence(
                     {
                         line.push('\n')
                     }
+                    KeyCode::Enter if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                        line.push('\n')
+                    }
                     KeyCode::Enter => {
                         let draft = std::mem::take(&mut line);
                         if let Some(path) = &draft_file
@@ -493,6 +496,7 @@ pub fn chat_with_persistence(
                                             | "/resume"
                                             | "/load"
                                             | "/branch"
+                                            | "/delete"
                                             | "/export"
                                             | "/edit-task"
                                             | "/depends"
@@ -785,7 +789,6 @@ pub fn chat_with_persistence(
                                 if persist {
                                     save_session(&agent)?;
                                 }
-                                writeln!(out, "\r\nConversation cleared")?;
                                 continue;
                             }
                             if query == "/undo" {
@@ -1073,6 +1076,11 @@ pub fn chat_with_persistence(
                 }
                 // Reflow on rotation and mobile keyboard changes.
                 Event::Resize(_, _) => continue,
+                Event::Mouse(m) => match m.kind {
+                    MouseEventKind::ScrollUp => ui.scroll(3),
+                    MouseEventKind::ScrollDown => ui.scroll(-3),
+                    _ => {}
+                },
                 _ => {}
             }
         }
@@ -1110,6 +1118,11 @@ fn approve(ui: &Screen, preview: &str) -> bool {
                 }
             },
             Ok(Event::Key(_) | Event::Resize(..)) => continue,
+            Ok(Event::Mouse(m)) => match m.kind {
+                MouseEventKind::ScrollUp => ui.scroll(3),
+                MouseEventKind::ScrollDown => ui.scroll(-3),
+                _ => {}
+            },
             _ => return false,
         }
     }
@@ -1165,6 +1178,11 @@ fn while_busy<T: Send>(
                 {
                     ui.scroll(if k.code == KeyCode::PageUp { 8 } else { -8 });
                 }
+                Ok(Some(Event::Mouse(m))) => match m.kind {
+                    MouseEventKind::ScrollUp => ui.scroll(3),
+                    MouseEventKind::ScrollDown => ui.scroll(-3),
+                    _ => {}
+                },
                 Ok(Some(e)) => {
                     if let Err(e) = buffer_input(draft, cancel, e) {
                         let _ = writeln!(ui.clone(), "\n{}", crate::tools::clean(&e.to_string()));
@@ -1200,6 +1218,8 @@ fn buffer_input(draft: &mut Draft, cancel: &AtomicBool, input: Event) -> Result<
             }
             KeyCode::Char(c) if !k.modifiers.contains(KeyModifiers::CONTROL) => draft.push(c),
             KeyCode::Backspace => draft.pop(),
+            // Windows Terminal may deliver Enter as \r or \r\n; normalize to \n
+            // so burst keystrokes never submit the draft prematurely.
             KeyCode::Enter => draft.push('\n'),
             _ => {}
         },
@@ -1377,6 +1397,31 @@ mod tests {
         .unwrap();
         assert_eq!(line.text(), "next\n");
         assert!(cancel.load(std::sync::atomic::Ordering::Acquire));
+    }
+
+    #[test]
+    fn burst_enter_and_crlf_paste_never_submit() {
+        let mut line = Draft::default();
+        let cancel = AtomicBool::new(false);
+        // Windows Terminal may deliver a multiline paste with CRLF endings.
+        buffer_input(
+            &mut line,
+            &cancel,
+            Event::Paste("one\r\ntwo\r\nthree".into()),
+        )
+        .unwrap();
+        assert_eq!(line.text(), "one\ntwo\nthree");
+        // A rapid burst of Enter key events must insert newlines, not submit.
+        for _ in 0..5 {
+            buffer_input(
+                &mut line,
+                &cancel,
+                Event::Key(event::KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+            )
+            .unwrap();
+        }
+        assert_eq!(line.text(), "one\ntwo\nthree\n\n\n\n\n");
+        assert!(!cancel.load(std::sync::atomic::Ordering::Acquire));
     }
 
     #[test]

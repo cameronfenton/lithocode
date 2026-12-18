@@ -4,7 +4,7 @@ Search [existing issues](https://github.com/cameronfenton/lithocode/issues) firs
 
 Branch from `dev` and target `dev` in your pull request. Keep the change focused. Include the smallest reproduction, a regression test and any user-facing documentation. Remove private code, paths, keys, pairing tokens and transcripts.
 
-Run `rustup update stable` to refresh the compiler selected by [rust-toolchain.toml](rust-toolchain.toml). Use stable Rust, a native linker, Git and Node.js 22 or later. Run the checks for your change from the repository root. These tests use fixtures and need no model or paid account.
+Run `rustup update stable` to refresh the compiler selected by [rust-toolchain.toml](rust-toolchain.toml). Use stable Rust, a native linker, Git and Node.js 22 or later. Run the checks for your change from the repository root. These tests use fixtures and need no model or paid account. For single-feature work, keep diffs minimal, inspect files with `read_file` rather than shell one-liners, run only the narrowest relevant test once, and stop after a failure instead of repeating the same command or edit.
 
 ```sh
 cargo fmt --all -- --check

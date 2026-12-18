@@ -31,7 +31,7 @@ fn valid_name(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 fn dir() -> PathBuf {
-    crate::calibrate::home().join("sessions")
+    crate::calibrate::session_cache_dir()
 }
 fn path(name: &str) -> Result<PathBuf> {
     if !valid_name(name) {
@@ -205,6 +205,23 @@ fn list() -> Result<String> {
     })
 }
 
+/// Delete a named session from the cache. Returns a human-readable message.
+pub fn delete(name: &str) -> Result<String> {
+    anyhow::ensure!(!name.is_empty(), "Usage: /delete NAME");
+    let file = path(name)?;
+    if !file.exists() {
+        anyhow::bail!("No session named '{name}'");
+    }
+    fs::remove_file(&file)?;
+    // Also remove any sidecar files (actions log, draft, markdown export).
+    let stem = file.with_extension("");
+    for ext in ["json.actions.log", "draft.txt", "md"] {
+        let side = stem.with_extension(ext);
+        let _ = fs::remove_file(side);
+    }
+    Ok(format!("Deleted session '{name}'."))
+}
+
 /// Handle `/sessions`, `/save [name]`, `/load name`, `/branch name`,
 /// `/search query`, `/export`, and `/compact turns`. Returns None otherwise.
 pub fn command(agent: &mut crate::agent::Agent, query: &str) -> Result<Option<String>> {
@@ -213,6 +230,12 @@ pub fn command(agent: &mut crate::agent::Agent, query: &str) -> Result<Option<St
     let arg = words.next().unwrap_or("").trim();
     let answer = match cmd {
         "/sessions" => Some(list()?),
+        "/delete" => {
+            if arg.is_empty() {
+                bail!("Usage: /delete NAME")
+            }
+            Some(delete(arg)?)
+        }
         "/save" => {
             let n = if arg.is_empty() { "default" } else { arg };
             save(agent, n)?;
@@ -318,6 +341,14 @@ pub fn command(agent: &mut crate::agent::Agent, query: &str) -> Result<Option<St
             if arg == "off" {
                 agent.instructions = None;
                 Some("Instructions cleared.".into())
+            } else if arg == "auto" {
+                agent.instructions = crate::prompts::default_instructions(
+                    agent.workspace.root(),
+                )?;
+                Some(match &agent.instructions {
+                    Some(_) => "Reloaded default project instructions.".into(),
+                    None => "No AGENTS.md or CLAUDE.md found in the workspace root.".into(),
+                })
             } else if arg.is_empty() {
                 Some(
                     agent
@@ -437,6 +468,41 @@ mod tests {
         assert!(!valid_name("../x"));
         assert!(!valid_name(""));
         assert!(!valid_name("has space"));
+    }
+    #[test]
+    fn delete_removes_named_session_and_sidecars() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        // Use a serial guard so env mutation is safe in tests.
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let original = std::env::var_os("LITHO_HOME");
+        // SAFETY: single-threaded test with mutex guard.
+        unsafe { std::env::set_var("LITHO_HOME", tmp.path()) };
+        let result = (|| -> Result<()> {
+            let dir = dir().join(root_hash()?.1);
+            fs::create_dir_all(&dir)?;
+            let file = dir.join("work.json");
+            fs::write(&file, b"{}")?;
+            fs::write(dir.join("work.json.actions.log"), b"log")?;
+            fs::write(dir.join("work.draft.txt"), b"draft")?;
+            fs::write(dir.join("work.md"), b"# export")?;
+            let msg = delete("work")?;
+            assert!(msg.contains("Deleted"));
+            assert!(!file.exists());
+            assert!(!dir.join("work.json.actions.log").exists());
+            assert!(!dir.join("work.draft.txt").exists());
+            assert!(!dir.join("work.md").exists());
+            assert!(delete("work").is_err());
+            Ok(())
+        })();
+        // Restore env.
+        unsafe {
+            match original {
+                Some(v) => std::env::set_var("LITHO_HOME", v),
+                None => std::env::remove_var("LITHO_HOME"),
+            }
+        }
+        result
     }
     #[test]
     fn export_redacts_images() {

@@ -8,7 +8,7 @@ use std::{
     sync::atomic::AtomicBool,
 };
 
-pub const PRESETS: [usize; 4] = [16, 32, 64, 128];
+pub const PRESETS: [usize; 5] = [16, 32, 64, 128, 256];
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Point {
     pub input: usize,
@@ -37,6 +37,9 @@ pub struct ProjectDefaults {
 pub struct Config {
     pub defaults: Option<ProjectDefaults>,
     pub projects: Option<std::collections::HashMap<String, ProjectDefaults>>,
+    /// Optional local directory for session history caches. Defaults to
+    /// `<LITHO_HOME>/sessions` when unset.
+    pub session_cache: Option<String>,
 }
 pub fn home() -> PathBuf {
     std::env::var_os("LITHO_HOME")
@@ -51,6 +54,24 @@ pub fn home() -> PathBuf {
                 h.join(".lithocode")
             }
         })
+}
+
+/// Resolve the directory used for session history caches. When the user has
+/// configured `session_cache` in `config.json`, that path is returned (joined
+/// with `LITHO_HOME` if relative). Otherwise the default `<LITHO_HOME>/sessions`
+/// is used.
+pub fn session_cache_dir() -> PathBuf {
+    let configured = load_config()
+        .ok()
+        .and_then(|c| c.session_cache)
+        .filter(|s| !s.trim().is_empty());
+    match configured {
+        Some(path) => {
+            let p = std::path::PathBuf::from(path);
+            if p.is_absolute() { p } else { home().join(p) }
+        }
+        None => home().join("sessions"),
+    }
 }
 pub fn load() -> Result<Settings> {
     let p = home().join("settings.json");

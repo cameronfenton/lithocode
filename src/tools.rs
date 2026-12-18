@@ -138,7 +138,7 @@ pub struct Workspace {
     changes: Vec<Change>,
 }
 impl Workspace {
-    pub(crate) fn root(&self) -> &Path {
+    pub fn root(&self) -> &Path {
         &self.root
     }
     pub fn diff(&self) -> String {

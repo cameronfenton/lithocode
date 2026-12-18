@@ -153,6 +153,18 @@ function activate(context) {
           if (m.type==='newChat') {state.history=[];state.reply='';post('newChat');return;}
           if (m.type==='cancel') {job?.cancel();return;}
           if (m.type==='openClaude') {await commands.executeCommand('lithocode.openClaude');return;}
+          if (m.type==='openPath') {
+            const match = String(m.path||'').match(/^([\w./-]+)(?::(\d+)(?:-(\d+))?)?$/);
+            const folders = workspace.workspaceFolders;
+            if (match && folders?.length) {
+              const target = await workspace.openTextDocument(vscode.Uri.joinPath(folders[0].uri,match[1]));
+              const editor = await window.showTextDocument(target);
+              const line = Math.max(0,Math.min(Number(match[2]||1)-1,target.lineCount-1));
+              editor.revealRange(new vscode.Range(line,0,line,0));
+              editor.selection = new vscode.Selection(line,0,line,0);
+            }
+            return;
+          }
           if (m.type==='settings') {commands.executeCommand('workbench.action.openSettings','lithocode.allowCloud');return;}
           if (locked || !['ask','login','terminal'].includes(m.type)) return;
           locked=true;

@@ -62,6 +62,7 @@ test('links URLs, pauses auto-scroll on scroll-up and copies replies', () => {
     return {
       tag, children: [], childNodes: null, nodeType: 1,
       append(...nodes) { this.children.push(...nodes); this.childNodes = this.children; },
+
       replaceChildren() { this.children = []; this.childNodes = []; },
       replaceChild(frag, old) {
         const idx = this.children.indexOf(old);
@@ -78,7 +79,7 @@ test('links URLs, pauses auto-scroll on scroll-up and copies replies', () => {
   vm.runInNewContext(html.match(/<script [^>]+>([\s\S]+)<\/script>/)[1], {
     document: {
       createElement,
-      createTextNode: s => ({nodeType: 3, textContent: s, children: [s]}),
+      createTextNode: s => ({nodeType: 3, textContent: s, children: [s], get childNodes() { return this.children; }}),
       createDocumentFragment: () => ({nodeType: 11, children: [], append(...n) { this.children.push(...n); }}),
       getElementById: id => elements[id] ??= createElement(id)
     },
@@ -95,6 +96,15 @@ test('links URLs, pauses auto-scroll on scroll-up and copies replies', () => {
   assert.equal(link.href, 'https://example.com/docs');
   assert.equal(link.textContent, 'https://example.com/docs');
   assert.match(para.textContent, /^See https:\/\/example\.com\/docs for details\.$/);
+  // A workspace-relative path with a line range links back to the editor.
+  emit('started', 'local');
+  emit('text', 'Check src/main.rs:12-40 for the fix.');
+  emit('idle');
+  const para2 = elements.output.children.at(-1);
+  const pathLink = para2.children.find(n => n.tag === 'a' && String(n.href).startsWith('litho-path:'));
+  assert.ok(pathLink, 'path becomes a link: '+JSON.stringify(para2.children.map(n=>n.tag||typeof n)));
+  assert.equal(pathLink.href, 'litho-path:src/main.rs:12-40');
+  assert.equal(pathLink.textContent, 'src/main.rs:12-40');
 });
 
 test('groups consecutive ordered and unordered items with inline formatting', () => {

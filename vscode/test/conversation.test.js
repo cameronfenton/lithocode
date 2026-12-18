@@ -86,6 +86,27 @@ test('confirmation preference reaches the panel and resets to on',async()=>{
   assert.ok(messages.some(m=>m.type==='confirm'));
 });
 
+test('rendered file paths link back to the editor',()=>{
+  const html=fs.readFileSync(require.resolve('../media/panel.html'),'utf8');
+  assert.match(html,/linkifyPaths\(output\)/);
+  assert.match(html,/protocol==='litho-path:'/);
+  assert.match(html,/type:'openPath'/);
+  assert.match(fs.readFileSync(require.resolve('../extension'),'utf8'),/m\.type==='openPath'/);
+});
+
+test('streaming follows the bottom but pauses when the user scrolls up',()=>{
+  const html=fs.readFileSync(require.resolve('../media/panel.html'),'utf8');
+  // Scroll position updates the follow flag with a 24px slack band.
+  assert.match(html,/autoScroll=output\.scrollTop\+output\.clientHeight>=output\.scrollHeight-24/);
+  // Streaming content only scrolls while following.
+  assert.match(html,/function follow\(\)\{if\(autoScroll\)scrollEnd\(\);\}/);
+  assert.match(html,/type==='text'[\s\S]*follow\(\)/);
+  // Tool cards and status rows respect the pause too.
+  assert.doesNotMatch(html,/toolCard\.dataset\.name!==value\.name\)\{[\s\S]*?scrollEnd\(\);\s*\}\s*\n\s*if\(type==='tool'\)/);
+  // A cleared stream resumes following for the next question.
+  assert.match(html,/function clearStream\(\)\{[^}]*autoScroll=true/);
+});
+
 test('panel keeps the draft on provider switch and renders history',()=>{
   const html=fs.readFileSync(require.resolve('../media/panel.html'),'utf8');
   assert.match(html,/promptBox\.oninput=.*type:'draft'/);

@@ -87,7 +87,7 @@ function scrollEnd(){output.scrollTop=output.scrollHeight;}
 let autoScroll=true;
 if(typeof output.addEventListener==='function')output.addEventListener('scroll',()=>{autoScroll=output.scrollTop+output.clientHeight>=output.scrollHeight-24;});
 function follow(){if(autoScroll)scrollEnd();}
-function clearStream(){output.replaceChildren();reply='';toolCard=null;toolDetail=null;genRow=null;get('copy').hidden=true;}
+function clearStream(){output.replaceChildren();reply='';toolCard=null;toolDetail=null;genRow=null;autoScroll=true;get('copy').hidden=true;}
 function settleTool(failed){
  if(!toolCard)return;
  toolCard.classList.remove('running');
@@ -239,6 +239,7 @@ function renderMarkdown(src) {
     i++;
   }
   linkify(output);
+  linkifyPaths(output);
 }
 // Turn plain http(s) URLs in rendered text into safe links.
 function linkify(root) {
@@ -249,24 +250,55 @@ function linkify(root) {
         const frag = document.createDocumentFragment();
         let at = 0;
         for (const m of child.textContent.matchAll(/https?:\/\/[^\s<>"')\]]+/g)) {
-          frag.append(document.createTextNode(child.textContent.slice(at, m.index)));
+          if (m.index > at) frag.append(document.createTextNode(child.textContent.slice(at, m.index)));
           const a = document.createElement('a');
           a.href = m[0];
           a.textContent = m[0];
           frag.append(a);
           at = m.index + m[0].length;
         }
-        frag.append(document.createTextNode(child.textContent.slice(at)));
+        if (at < child.textContent.length) frag.append(document.createTextNode(child.textContent.slice(at)));
         node.replaceChild(frag, child);
       } else if (child.nodeType === 1) walk(child);
     }
   };
   walk(root);
 }
-// Links open in the browser; the webview itself never navigates.
+// Turn workspace file paths (with optional :line or :start-end) into editor links.
+// Skips text already inside links and URLs handled by linkify.
+function linkifyPaths(root){
+ const walk=node=>{
+  const children=node.childNodes?[...node.childNodes]:[];
+  for(const child of children){
+   if(child.nodeType===3&&/[\w./-]+\.\w+/.test(child.textContent)){
+    const frag=document.createDocumentFragment();
+    let at=0;
+    for(const m of child.textContent.matchAll(/(?:^|[\s(`"'“])([\w./-]+\.[\w]+)(?::(\d+)(?:-(\d+))?)?(?=$|[\s.,;:!?)"'”])/g)){
+     const path=m[1];
+     if(/https?:\/\//.test(path))continue;
+     const start=m.index+m[0].indexOf(path);
+     if(start>at)frag.append(document.createTextNode(child.textContent.slice(at,start)));
+     const a=document.createElement('a');
+     a.href='litho-path:'+path+m[2]+(m[3]?'-'+m[3]:'');
+     a.textContent=path+m[2]+(m[3]?'-'+m[3]:'');
+     a.title='Open '+path+' in the editor';
+     frag.append(a);
+     at=start+(path+m[2]+(m[3]?'-'+m[3]:'')).length;
+    }
+    if(at<child.textContent.length)frag.append(document.createTextNode(child.textContent.slice(at)));
+    node.replaceChild(frag,child);
+   }else if(child.nodeType===1)walk(child);
+  }
+ };
+ walk(root);
+}
+// Links open in the browser; file paths open in the editor. The webview never navigates.
 if(typeof output.addEventListener==='function')output.addEventListener('click',e=>{
  const link=e.target&&e.target.closest?e.target.closest('a'):null;
- if(link&&typeof api.openExternal==='function')api.openExternal(link.href);
+ if(!link)return;
+ if(link.protocol==='litho-path:'&&typeof api.postMessage==='function'){
+  api.postMessage({type:'openPath',path:decodeURIComponent(link.href.slice('litho-path:'.length))});
+ }else if(typeof api.openExternal==='function')api.openExternal(link.href);
 });
 function refresh(){
  const local=provider.value==='local';
@@ -297,6 +329,7 @@ window.addEventListener('message',({data:{type,value}})=>{
    const a=document.createElement('p');a.textContent='Lithocode: '+item.a;
    output.append(q,a);
   }
+  linkifyPaths(output);
   refresh();return;
  }
  if(type==='newChat'){clearStream();get('copy').hidden=true;statusBox.textContent='Ready';statusBox.className='';return;}

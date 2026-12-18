@@ -1,5 +1,9 @@
 # Lithocode progress
 
+## 2026-12-17 · v0.5.0 · Instruction discovery, paste fix, auto-reclaim
+
+Three increments landed on `dev`. Without `--instructions`, Lithocode now loads `AGENTS.md` from the workspace root, falling back to `CLAUDE.md`; `--no-instructions` skips loading and `/instructions auto` reloads the default file. Windows Terminal multiline pastes with CRLF endings are normalized to LF and burst Enter keystrokes insert newlines instead of submitting the draft. `--auto-reclaim` (default) compacts oversized tool outputs, trims the Windows working set between turns and retries Basalt RAM-low aborts; `--no-auto-reclaim` disables it, and `session_cache` in `config.json` relocates the session directory. Unit tests cover instruction precedence, paste normalization and output trimming. Next is C · Controls acceptance in isolated workspaces. A new roadmap item adds a `Ctrl+O` TUI toggle for expanding or collapsing tool and command details, defaulting to the compact view.
+
 ## 2026-12-17 · v0.5.0 · Duplicate-tool-call circuit breaker
 
 The agent now blocks an exact duplicate tool call (same tool and arguments) repeated three times in a row, a single tool dominating five consecutive calls, and a completed two-call A/B cycle, returning a nudge that asks the model to change approach or conclude. Interleaved distinct calls are unaffected. Three unit tests cover the guard and the full Rust suite passes on Windows. Also in this increment: `/delete NAME` removes a saved session and its sidecars, `session_cache` in `config.json` relocates the session directory, the busy status keeps its own row above the composer, mouse-wheel scrolling works in the TUI, and the sidebar links workspace file paths (with optional line ranges) back to the editor and pauses auto-scroll on scroll-up. Next is C · Controls acceptance in isolated workspaces.

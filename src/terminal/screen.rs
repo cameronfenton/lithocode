@@ -161,7 +161,10 @@ impl View {
             composer_rows(draft, prefix, room, usize::from(rows / 3).clamp(1, 6))
         };
         let input = rows.saturating_sub(1 + input_rows.len() as u16);
-        let height = usize::from(input);
+        // A busy status gets its own row above the composer; the bottom hint
+        // always keeps the context line visible.
+        let status_row = usize::from(!self.status.is_empty());
+        let height = usize::from(input).saturating_sub(status_row);
         let mut body = Vec::new();
         if self.history.is_empty() && self.partial.is_empty() && styled {
             if let Some(art) = panda_banner(cols, input) {
@@ -184,6 +187,19 @@ impl View {
         body.truncate(body.len() - self.offset);
         body.drain(..body.len().saturating_sub(height));
         body.resize(height, String::new());
+        if status_row > 0 {
+            let ticks = self
+                .busy_since
+                .map_or(0, |start| start.elapsed().as_millis() / 125);
+            let frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+            let icon = frames[(ticks % frames.len() as u128) as usize];
+            let status = clip(&format!("{icon} {} · Ctrl+C cancel", self.status), width);
+            body.push(if styled {
+                format!("\x1b[90m{status}\x1b[0m")
+            } else {
+                status
+            });
+        }
         body.extend(input_rows);
         if rows > 1 {
             let hint = if self.offset > 0 {
@@ -192,13 +208,6 @@ impl View {
                 "y approve · N decline · PgUp review".into()
             } else if overlay.is_some() {
                 "↑↓ navigate · Enter select · Esc cancel".into()
-            } else if !self.status.is_empty() {
-                let ticks = self
-                    .busy_since
-                    .map_or(0, |start| start.elapsed().as_millis() / 125);
-                let frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-                let icon = frames[(ticks % frames.len() as u128) as usize];
-                format!("{icon} {} · Ctrl+C cancel", self.status)
             } else {
                 self.context.clone()
             };
@@ -246,7 +255,12 @@ impl Screen {
         self.0.lock().unwrap().previous.clear()
     }
     pub(super) fn clear(&self) {
-        self.0.lock().unwrap().history.clear()
+        let mut v = self.0.lock().unwrap();
+        v.history.clear();
+        v.partial.clear();
+        v.offset = 0;
+        // Redraw the launch banner in the same spot instead of the "cleared" notice.
+        v.previous.clear();
     }
     pub(super) fn scroll(&self, delta: isize) {
         let mut v = self.0.lock().unwrap();
@@ -324,6 +338,26 @@ mod tests {
                 assert!(frame.iter().any(|r| r == "界 reply"));
             }
         }
+    }
+    #[test]
+    fn busy_status_shows_above_the_composer_without_hiding_context() {
+        let mut v = View {
+            history: "one\ntwo\n".into(),
+            status: "Working".into(),
+            busy_since: Some(std::time::Instant::now()),
+            context: "ask · 42/8192 ctx".into(),
+            ..Default::default()
+        };
+        let draft = Draft::default();
+        let (frame, _, _) = v.frame((80, 6), &draft, None, false);
+        assert_eq!(frame.len(), 6);
+        assert!(frame[3].ends_with("Working · Ctrl+C cancel"));
+        assert_eq!(frame[4], "> ");
+        assert_eq!(frame[5], "ask · 42/8192 ctx");
+        v.status = String::new();
+        let (frame, _, _) = v.frame((80, 6), &draft, None, false);
+        assert_eq!(frame[4], "> ");
+        assert_eq!(frame[5], "ask · 42/8192 ctx");
     }
     #[test]
     fn scroll_and_modal_keep_transcript_intact() {

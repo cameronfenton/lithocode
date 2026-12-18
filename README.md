@@ -171,8 +171,10 @@ Use `litho --help` to inspect flags. You can pipe text to a one-shot command.
 `litho --bench` measures model throughput and writes calibration data. Use `--context 32 --save-default` to persist a 32K working budget. Settings live under `LITHO_HOME`, defaulting to `~/.lithocode` with legacy settings support. In `config.json`, project overrides take precedence over defaults. Explicit CLI flags win.
 
 ```json
-{"defaults":{"budget":64,"mode":"low","tools":"read"},"projects":{"E:/work/app":{"budget":32}}}
+{"defaults":{"budget":64,"mode":"low","tools":"read"},"projects":{"E:/work/app":{"budget":32}},"session_cache":"E:/cache/litho-sessions"}
 ```
+
+The optional `session_cache` field sets a local directory for session history caches. Relative paths are resolved against `LITHO_HOME`. When unset, the default `<LITHO_HOME>/sessions` is used.
 
 Run `litho-editor --help` for the newline-delimited JSON-RPC bridge. Start with `{"jsonrpc":"2.0","id":1,"method":"initialize"}`. The editor allows only none or read access. Cancellation tests cover stalled model health checks, token counts and streamed responses.
 
@@ -246,7 +248,7 @@ Attach up to four images. JSONL writes one event per line and ends successful tu
 
 ## Reusable instructions and side questions
 
-Load a trusted project guide explicitly with `litho --instructions AGENTS.md` or `/instructions FILE`. Check the file before loading it. Use `/instructions` to inspect the active guidance and `/instructions off` to clear it. No project instructions are loaded automatically.
+Load a trusted project guide explicitly with `litho --instructions AGENTS.md` or `/instructions FILE`. Check the file before loading it. Use `/instructions` to inspect the active guidance, `/instructions auto` to reload the default file, and `/instructions off` to clear it. When no `--instructions` file is given, Litho automatically loads `AGENTS.md` from the workspace root, falling back to `CLAUDE.md` when `AGENTS.md` is absent. Pass `--no-instructions` to skip this automatic loading.
 
 Save a reusable Markdown prompt as `skills/check/SKILL.md` in the settings directory. Discover it with `litho --list-skills` or `/skills`. Use `litho --skill check -p "Review this project"` or `/skill check Review this project`. Skills provide prompt text for one turn and do not grant extra permissions.
 
@@ -257,13 +259,14 @@ Use `/btw QUESTION` for a read-only side question with the current context. The 
 | In chat | Effect |
 |---|---|
 | `/save NAME`, `/branch NAME`, `/sessions`, `/load NAME` | Save a named snapshot, list snapshots or restore one for this project and model |
+| `/delete NAME` | Delete a saved session and its sidecar files |
 | `/compact N` | Keep the latest N turns with their tool results |
 | `/search TEXT`, `/export NAME` | Search the active conversation or save Markdown with images omitted |
 | `/git`, `/changes`, `/staged`, `/branch`, `/branches` | Inspect local Git state |
 | `/review` | Run a read-only review of bounded staged and unstaged diffs |
 | `@src/main.rs` in a typed prompt | Include a file through the workspace read tool |
 
-Named snapshots and exports are under `sessions` in the settings directory. A snapshot is a copy of conversation state. It does not create a Git branch or restore files. Review may omit files in large diffs.
+Named snapshots and exports are under `sessions` in the settings directory by default. Set `session_cache` in `config.json` to use a different local directory for session history. A snapshot is a copy of conversation state. It does not create a Git branch or restore files. Review may omit files in large diffs.
 
 
 ## Recovery and review from source

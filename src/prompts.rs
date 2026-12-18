@@ -17,6 +17,22 @@ pub fn instructions(path: &Path) -> Result<String> {
     Ok(text)
 }
 
+/// Default project guidance files, checked in order at the workspace root.
+pub const DEFAULT_INSTRUCTION_FILES: [&str; 2] = ["AGENTS.md", "CLAUDE.md"];
+
+/// Load the first existing default instruction file under `root`, preferring
+/// `AGENTS.md` over `CLAUDE.md`. Returns `Ok(None)` when neither is present.
+/// A file that exists but fails validation is an error, not a silent skip.
+pub fn default_instructions(root: &Path) -> Result<Option<String>> {
+    for name in DEFAULT_INSTRUCTION_FILES {
+        let path = root.join(name);
+        if path.is_file() {
+            return Ok(Some(instructions(&path)?));
+        }
+    }
+    Ok(None)
+}
+
 fn valid(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 64
@@ -86,5 +102,23 @@ mod tests {
             fs::write(&p, s).unwrap();
             assert!(instructions(&p).is_err());
         }
+    }
+    #[test]
+    fn default_instructions_prefers_agents_md_and_falls_back_to_claude_md() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        assert_eq!(default_instructions(root).unwrap(), None);
+        fs::write(root.join("CLAUDE.md"), "Claude guidance").unwrap();
+        assert_eq!(
+            default_instructions(root).unwrap().as_deref(),
+            Some("Claude guidance")
+        );
+        fs::write(root.join("AGENTS.md"), "Agents guidance").unwrap();
+        assert_eq!(
+            default_instructions(root).unwrap().as_deref(),
+            Some("Agents guidance")
+        );
+        fs::write(root.join("AGENTS.md"), String::new()).unwrap();
+        assert!(default_instructions(root).is_err());
     }
 }

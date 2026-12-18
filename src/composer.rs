@@ -198,6 +198,13 @@ impl Draft {
             }
             Paste::Text(s) => {
                 ensure!(s.len() <= 8_000_000, "Paste exceeds 8 MB");
+                // Normalize Windows CRLF line endings to a single LF so burst
+                // pastes never carry stray carriage returns into the draft.
+                let s = if s.contains('\r') {
+                    s.replace("\r\n", "\n").replace('\r', "\n")
+                } else {
+                    s
+                };
                 if s.len() > 256 || s.contains(['\n', '\r']) || s.trim_start().starts_with('/') {
                     let badge = format!("[Paste: {} lines, {} bytes]", s.lines().count(), s.len());
                     self.insert(Unit::Blob(s.into(), badge))
@@ -345,10 +352,19 @@ mod tests {
         d.go(-1);
         let s = "α\r\n\txyz\n".repeat(50000);
         d.paste(Paste::Text(s.clone())).unwrap();
-        assert_eq!(d.text(), format!("a{s}b"));
+        let normalized = s.replace("\r\n", "\n");
+        assert_eq!(d.text(), format!("a{normalized}b"));
         assert!(d.preview(60).0.contains("Paste:"));
         d.pop();
         assert_eq!(d.text(), "ab");
+    }
+    #[test]
+    fn multiline_paste_inserts_all_lines_without_submitting() {
+        let mut d = Draft::default();
+        d.paste(Paste::Text("line one\r\nline two\r\nline three".into()))
+            .unwrap();
+        assert_eq!(d.text(), "line one\nline two\nline three");
+        assert!(d.preview(120).0.contains("Paste:"));
     }
     #[test]
     fn pasted_commands_are_data() {

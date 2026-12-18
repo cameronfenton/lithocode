@@ -45,6 +45,9 @@ struct Options {
     /// Load a trusted text instruction file for this run
     #[arg(long)]
     instructions: Option<std::path::PathBuf>,
+    /// Skip automatic AGENTS.md or CLAUDE.md loading for this run
+    #[arg(long, conflicts_with = "instructions")]
+    no_instructions: bool,
     /// Apply a named user skill to one task
     #[arg(long)]
     skill: Option<String>,
@@ -84,6 +87,13 @@ struct Options {
     /// Stop after the first model response instead of looping on tool calls
     #[arg(long)]
     single_step: bool,
+    /// Reclaim memory automatically: compact old tool outputs when context or
+    /// free RAM is tight and retry Basalt RAM-low aborts (default behavior)
+    #[arg(long)]
+    auto_reclaim: bool,
+    /// Disable automatic memory reclamation
+    #[arg(long, conflicts_with = "auto_reclaim")]
+    no_auto_reclaim: bool,
     prompt: Vec<String>,
 }
 
@@ -280,11 +290,15 @@ fn run(opt: Options) -> Result<()> {
         agent.max_steps = 1;
     }
     agent.planning = opt.plan;
-    agent.instructions = opt
-        .instructions
-        .as_deref()
-        .map(lithocode::prompts::instructions)
-        .transpose()?;
+    agent.auto_reclaim = !opt.no_auto_reclaim;
+    agent.instructions = if opt.no_instructions {
+        None
+    } else {
+        match opt.instructions.as_deref() {
+            Some(path) => Some(lithocode::prompts::instructions(path)?),
+            None => lithocode::prompts::default_instructions(agent.workspace.root())?,
+        }
+    };
     if opt.yolo {
         eprintln!("YOLO enabled. Edits and unsandboxed shell commands are automatically approved.");
         agent.workspace.audit_path = Some(terminal::audit_path(&agent)?);
