@@ -67,6 +67,143 @@ pub fn trim_working_set() {
     }
 }
 
+/// Windows-only: reclaim free physical RAM system-wide. When free RAM is
+/// below `PRE_REQUEST_RAM_TIGHT_BYTES`, trim Lithocode's own working set and
+/// empty the working sets of other user processes (skipping `basalt.exe`) so
+/// Windows can move their pages back to the standby list, then pause briefly.
+/// On other platforms this is a no-op.
+pub fn reclaim_system_ram() {
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GlobalMemoryStatusEx(buffer: *mut MEMORYSTATUSEX) -> i32;
+        }
+        #[link(name = "psapi")]
+        unsafe extern "system" {
+            fn EmptyWorkingSet(process: isize) -> i32;
+        }
+        #[repr(C)]
+        #[allow(clippy::upper_case_acronyms)]
+        struct MEMORYSTATUSEX {
+            dw_length: u32,
+            _memory_load: u32,
+            ull_total_phys: u64,
+            ull_avail_phys: u64,
+            ull_total_page_file: u64,
+            ull_avail_page_file: u64,
+            ull_total_virtual: u64,
+            ull_avail_virtual: u64,
+            ull_avail_extended_virtual: u64,
+        }
+        unsafe {
+            let mut status = MEMORYSTATUSEX {
+                dw_length: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+                _memory_load: 0,
+                ull_total_phys: 0,
+                ull_avail_phys: 0,
+                ull_total_page_file: 0,
+                ull_avail_page_file: 0,
+                ull_total_virtual: 0,
+                ull_avail_virtual: 0,
+                ull_avail_extended_virtual: 0,
+            };
+            if GlobalMemoryStatusEx(&mut status) == 0 {
+                return;
+            }
+            if status.ull_avail_phys >= PRE_REQUEST_RAM_TIGHT_BYTES {
+                return;
+            }
+            trim_working_set();
+            // Iterate user processes and empty their working sets so Windows
+            // can reclaim free pages. Skip basalt.exe itself.
+            const PROCESS_QUERY_INFORMATION: u32 = 0x0400;
+            const PROCESS_VM_READ: u32 = 0x0010;
+            const TH32CS_SNAPPROCESS: u32 = 0x2;
+            #[repr(C)]
+            struct PROCESSENTRY32W {
+                dw_size: u32,
+                _usage: u32,
+                process_id: u32,
+                _default_heap_id: usize,
+                _module_id: u32,
+                _thread_count: u32,
+                _parent_process_id: u32,
+                _priority_base: u32,
+                _flags: u32,
+                sz_ex_e_file_name: [u16; 260],
+            }
+            #[link(name = "kernel32")]
+            unsafe extern "system" {
+                fn CreateToolhelp32Snapshot(flags: u32, process_id: u32) -> isize;
+                fn Process32FirstW(snapshot: isize, entry: *mut PROCESSENTRY32W) -> i32;
+                fn Process32NextW(snapshot: isize, entry: *mut PROCESSENTRY32W) -> i32;
+                fn OpenProcess(access: u32, inherit: i32, process_id: u32) -> isize;
+                fn CloseHandle(handle: isize) -> i32;
+            }
+            const INVALID_HANDLE_VALUE: isize = -1;
+            let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if snapshot == INVALID_HANDLE_VALUE {
+                return;
+            }
+            let mut entry = PROCESSENTRY32W {
+                dw_size: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+                _usage: 0,
+                process_id: 0,
+                _default_heap_id: 0,
+                _module_id: 0,
+                _thread_count: 0,
+                _parent_process_id: 0,
+                _priority_base: 0,
+                _flags: 0,
+                sz_ex_e_file_name: [0; 260],
+            };
+            if Process32FirstW(snapshot, &mut entry) != 0 {
+                loop {
+                    let name_len = entry
+                        .sz_ex_e_file_name
+                        .iter()
+                        .position(|&c| c == 0)
+                        .unwrap_or(entry.sz_ex_e_file_name.len());
+                    let name = String::from_utf16_lossy(&entry.sz_ex_e_file_name[..name_len])
+                        .to_lowercase();
+                    if name != "basalt.exe" {
+                        let handle = OpenProcess(
+                            PROCESS_QUERY_INFORMATION | PROCESS_VM_READ,
+                            0,
+                            entry.process_id,
+                        );
+                        if handle != 0 && handle != INVALID_HANDLE_VALUE {
+                            EmptyWorkingSet(handle);
+                            CloseHandle(handle);
+                        }
+                    }
+                    if Process32NextW(snapshot, &mut entry) == 0 {
+                        break;
+                    }
+                }
+            }
+            CloseHandle(snapshot);
+            // Give Windows a moment to move the emptied pages out.
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        // No portable equivalent; nothing to do.
+    }
+}
+
+/// Free physical RAM below this threshold triggers `reclaim_system_ram`
+/// before a Basalt request.
+#[cfg(windows)]
+pub const PRE_REQUEST_RAM_TIGHT_BYTES: u64 = 1500 * 1024 * 1024;
+
+/// Free physical RAM below this threshold triggers `reclaim_system_ram`
+/// before a Basalt request.
+#[cfg(not(windows))]
+pub const PRE_REQUEST_RAM_TIGHT_BYTES: u64 = 0;
+
 /// Available system RAM in bytes when the platform exposes it
 /// (MemAvailable from /proc/meminfo on Linux), otherwise None.
 pub fn free_ram_bytes() -> Option<u64> {
@@ -108,7 +245,7 @@ fn duplicate_blocked(recent: &[(String, String)], entry: &(String, String)) -> b
     if n >= 3 && seq[n - 1] == seq[n - 2] && seq[n - 2] == seq[n - 3] {
         return true;
     }
-    if n >= 7 && seq[n - 7..n].iter().all(|(tool, _)| tool == &entry.0) {
+    if n >= 7 && entry.0 == "shell" && seq[n - 7..n].iter().all(|(tool, _)| tool == &entry.0) {
         return true;
     }
     if n >= 6 {
@@ -297,6 +434,9 @@ impl Agent {
                 // and retry once instead of failing immediately.
                 let mut attempt = 0;
                 loop {
+                    // Reclaim free RAM before every Basalt request, including
+                    // the very first one on turn 0.
+                    reclaim_system_ram();
                     let attempt_result = self.api.stream(
                         &req,
                         cancel,
@@ -313,7 +453,7 @@ impl Agent {
                         Ok(res) => break res,
                         Err(e)
                             if self.auto_reclaim
-                                && attempt == 0
+                                && attempt < 3
                                 && !cancel.load(Ordering::Relaxed)
                                 && is_ram_low_error(&e) =>
                         {
@@ -321,7 +461,7 @@ impl Agent {
                             {
                                 sink.borrow_mut()(
                                     "status",
-                                    json!({"status":"Basalt reported low RAM. Compacting older context and retrying"}),
+                                    json!({"status":"Basalt reported low RAM. Reclaiming system RAM and retrying"}),
                                 );
                             }
                             let current = req["messages"].as_array().unwrap().clone();
@@ -337,8 +477,10 @@ impl Agent {
                             {
                             }
                             messages = std::mem::take(req["messages"].as_array_mut().unwrap());
+                            reclaim_system_ram();
                             trim_working_set();
-                            std::thread::sleep(Duration::from_millis(500));
+                            // Backoff so Windows can finish reclaiming pages.
+                            std::thread::sleep(Duration::from_millis(500 * attempt as u64));
                             // Rebuild the request with the compacted context.
                             req["messages"] = Value::Array(messages.clone());
                         }
@@ -488,6 +630,21 @@ fn trim_tool_outputs_truncates_large_results() {
 #[test]
 fn working_set_trim_is_safe_to_call() {
     trim_working_set();
+}
+
+#[test]
+fn reclaim_system_ram_is_safe_to_call() {
+    // On non-Windows this is a no-op; on Windows it must not panic even when
+    // free RAM is plentiful.
+    reclaim_system_ram();
+}
+
+#[test]
+fn pre_request_ram_threshold_is_1500_mib() {
+    #[cfg(windows)]
+    assert_eq!(PRE_REQUEST_RAM_TIGHT_BYTES, 1500 * 1024 * 1024);
+    #[cfg(not(windows))]
+    assert_eq!(PRE_REQUEST_RAM_TIGHT_BYTES, 0);
 }
 
 #[test]

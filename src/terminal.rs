@@ -2,7 +2,7 @@ use crate::{
     attachments::{self, Paste},
     composer::Draft,
 };
-use anyhow::Result;
+use anyhow::{Context, Result, bail};
 use crossterm::{
     cursor,
     event::{
@@ -314,6 +314,35 @@ fn restore_session(agent: &mut crate::agent::Agent) -> Result<usize> {
     crate::sessions::restore(agent, &session_path(agent)?)
 }
 
+/// Run a verification command; on non-zero exit return a truncated combined
+/// stderr/stdout report so it can be fed into the next retry prompt.
+fn run_verification(cmd: &str) -> Result<()> {
+    #[cfg(windows)]
+    let mut command = {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", cmd]);
+        c
+    };
+    #[cfg(not(windows))]
+    let mut command = {
+        let mut c = std::process::Command::new("sh");
+        c.arg("-c").arg(cmd);
+        c
+    };
+    let output = command
+        .output()
+        .with_context(|| format!("Cannot run verification command: {cmd}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let mut report = String::from_utf8_lossy(&output.stderr).into_owned();
+    report.push_str(&String::from_utf8_lossy(&output.stdout));
+    bail!(
+        "Verification `{cmd}` failed:\n{}",
+        report.chars().take(4000).collect::<String>()
+    )
+}
+
 fn checkpoint_draft(path: &std::path::Path, draft: &Draft) -> Result<()> {
     let text = draft.text();
     if text.is_empty() || text.len() > 8_000_000 || draft.images().next().is_some() {
@@ -382,6 +411,9 @@ pub fn chat_with_persistence(
     let mut recall: Vec<Draft> = Vec::new();
     let mut recall_at = 0usize;
     let mut workers = crate::workers::Workers::default();
+    // Collapsed by default like the Claude Code CLI; Ctrl+O expands tool and
+    // command details and persists across turns.
+    let details = AtomicBool::new(false);
     let result = (|| -> Result<()> {
         let mut out = Screen::default();
         let ui = out.clone();
@@ -445,6 +477,14 @@ pub fn chat_with_persistence(
                     }
                     KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                         line.clear()
+                    }
+                    KeyCode::Char('o') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                        let expanded = toggle_details(&details);
+                        writeln!(
+                            out,
+                            "\r\n\x1b[90mTool details {}\x1b[0m",
+                            if expanded { "expanded" } else { "collapsed" }
+                        )?;
                     }
                     KeyCode::PageUp => ui.scroll(8),
                     KeyCode::PageDown => ui.scroll(-8),
@@ -517,7 +557,7 @@ pub fn chat_with_persistence(
                             }
                             if query == "/survey" || query.starts_with("/survey ") {
                                 let task = query[7..].trim();
-                                let result = while_busy(&ui, &mut line, &cancel, |_| {
+                                let result = while_busy(&ui, &mut line, &cancel, &details, |_| {
                                     crate::survey::generate(&agent.api, task, &cancel)
                                 });
                                 match result {
@@ -578,7 +618,7 @@ pub fn chat_with_persistence(
                                 {
                                     continue;
                                 }
-                                let result = while_busy(&ui, &mut line, &cancel, |_| {
+                                let result = while_busy(&ui, &mut line, &cancel, &details, |_| {
                                     crate::mcp::run(&args, &cancel)
                                 });
                                 let output = result.unwrap_or_else(|e| format!("{e:#}"));
@@ -621,6 +661,117 @@ pub fn chat_with_persistence(
                                     }
                                 }
                             }
+                            if query == "/persist" || query.starts_with("/persist ") {
+                                let verify = query.strip_prefix("/persist").unwrap_or("").trim();
+                                let verify = if verify.is_empty() {
+                                    "cargo +stable test --lib".to_owned()
+                                } else {
+                                    verify.to_owned()
+                                };
+                                let mut done_titles: Vec<String> = Vec::new();
+                                loop {
+                                    let Some((id, text)) = crate::tasks::next_ready()? else {
+                                        break;
+                                    };
+                                    writeln!(out, "\r\nPersist: task {id}: {text}")?;
+                                    let prompt = if done_titles.is_empty() {
+                                        text.clone()
+                                    } else {
+                                        let handoff = done_titles
+                                            .iter()
+                                            .rev()
+                                            .take(8)
+                                            .map(|t| format!("- {t}"))
+                                            .collect::<Vec<_>>()
+                                            .join("\n");
+                                        format!(
+                                            "Completed tasks so far:\n{handoff}\n\nNow do this task: {text}"
+                                        )
+                                    };
+                                    let mut attempt = 0;
+                                    let mut outcome = Err(anyhow::anyhow!("not started"));
+                                    let mut feedback = String::new();
+                                    while attempt < 3
+                                        && !cancel.load(std::sync::atomic::Ordering::Relaxed)
+                                    {
+                                        attempt += 1;
+                                        agent.clear();
+                                        let turn_prompt = if feedback.is_empty() {
+                                            prompt.clone()
+                                        } else {
+                                            format!(
+                                                "{prompt}\n\nPrevious attempt failed verification:\n{feedback}\nFix the failure and retry."
+                                            )
+                                        };
+                                        feedback.clear();
+                                        if let Err(e) = agent.api.wait_ready(&cancel) {
+                                            writeln!(
+                                                out,
+                                                "\r\n{}",
+                                                crate::tools::clean(&e.to_string())
+                                            )?;
+                                            break;
+                                        }
+                                        outcome = while_busy(
+                                            &ui,
+                                            &mut line,
+                                            &cancel,
+                                            &details,
+                                            |permit| {
+                                                agent.turn_observed(
+                                                    (&turn_prompt, &[]),
+                                                    max,
+                                                    &cancel,
+                                                    &mut |_, _| {},
+                                                    permit,
+                                                    &mut |_, _| {},
+                                                )
+                                            },
+                                        );
+                                        if outcome.is_ok()
+                                            && let Err(e) = run_verification(&verify)
+                                        {
+                                            outcome = Err(e);
+                                        }
+                                        if outcome.is_ok() {
+                                            break;
+                                        }
+                                        writeln!(
+                                            out,
+                                            "\r\nAttempt {attempt} failed: {}",
+                                            crate::tools::clean(
+                                                &outcome.as_ref().unwrap_err().to_string()
+                                            )
+                                        )?;
+                                        feedback = outcome
+                                            .as_ref()
+                                            .unwrap_err()
+                                            .to_string()
+                                            .chars()
+                                            .take(4000)
+                                            .collect();
+                                    }
+                                    match outcome {
+                                        Ok(_) => {
+                                            crate::tasks::command(&format!("/done {id}"))?;
+                                            done_titles.push(text);
+                                        }
+                                        Err(e) => {
+                                            writeln!(
+                                                out,
+                                                "\r\nTask {id} failed after {attempt} attempts: {}",
+                                                crate::tools::clean(&e.to_string())
+                                            )?;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if persist && let Err(e) = save_session(&agent) {
+                                    writeln!(out, "\r\nCould not save: {e}")?;
+                                }
+                                writeln!(out, "\r\nPersist finished.")?;
+                                continue;
+                            }
                             if query == "/help" {
                                 writeln!(
                                     out,
@@ -642,7 +793,7 @@ pub fn chat_with_persistence(
                                     continue;
                                 };
                                 writeln!(out, "\r\nSummarizing older messages. Ctrl+C cancels.")?;
-                                match while_busy(&ui, &mut line, &cancel, |_| {
+                                match while_busy(&ui, &mut line, &cancel, &details, |_| {
                                     crate::summary::summarize(&mut agent, n, &cancel)
                                 }) {
                                     Ok(summary) => {
@@ -767,11 +918,13 @@ pub fn chat_with_persistence(
                                 continue;
                             }
                             if query == "/bench" {
-                                if let Err(e) = while_busy(&ui, &mut line, &cancel, |_| {
-                                    crate::calibrate::calibrate(&agent.api, &cancel, |s| {
-                                        let _ = writeln!(out, "\r\n{}", crate::tools::clean(s));
+                                if let Err(e) =
+                                    while_busy(&ui, &mut line, &cancel, &details, |_| {
+                                        crate::calibrate::calibrate(&agent.api, &cancel, |s| {
+                                            let _ = writeln!(out, "\r\n{}", crate::tools::clean(s));
+                                        })
                                     })
-                                }) {
+                                {
                                     writeln!(out, "\r\n{}", crate::tools::clean(&e.to_string()))?;
                                 }
                                 continue;
@@ -927,22 +1080,10 @@ pub fn chat_with_persistence(
                                     let name = get("name");
                                     out.status(&format!("Running {name}"));
                                     let _ = writeln!(out, "\x1b[36m● {name}\x1b[0m");
-                                    if let Some(args) = p.get("input").and_then(Value::as_object) {
-                                        for (key, value) in args.iter().take(5) {
-                                            let val = match value {
-                                                Value::String(s) => s.clone(),
-                                                v => v.to_string(),
-                                            };
-                                            let value = crate::tools::clean(&val);
-                                            let short = screen::clip(&value, 140);
-                                            let suffix =
-                                                if short.len() < value.len() { "…" } else { "" };
-                                            let _ = writeln!(
-                                                out,
-                                                "  \x1b[90m{}\x1b[0m {short}{suffix}",
-                                                screen::clip(&crate::tools::clean(key), 32)
-                                            );
-                                        }
+                                    if details.load(std::sync::atomic::Ordering::Relaxed) {
+                                        tool_details(&p, &mut |line| {
+                                            let _ = writeln!(out, "{line}");
+                                        });
                                     }
                                 }
                                 "toolResult" => {
@@ -964,7 +1105,7 @@ pub fn chat_with_persistence(
                                 if access == "none" { "none" } else { "read" }.into();
                             agent.planning = false;
                         }
-                        let outcome = while_busy(&ui, &mut line, &cancel, |permit| {
+                        let outcome = while_busy(&ui, &mut line, &cancel, &details, |permit| {
                             agent.turn_with((&query, &images), max, &cancel, &mut render, permit)
                         });
                         out.partial("");
@@ -1129,10 +1270,31 @@ fn approve(ui: &Screen, preview: &str) -> bool {
 }
 // Only the UI thread reads terminal events. The worker waits for each approval.
 // Typed input during generation is a draft and is never submitted automatically.
+// Collapsed by default like the Claude Code CLI; Ctrl+O expands tool and
+// command details and persists across turns.
+fn tool_details(p: &Value, emit: &mut dyn FnMut(&str)) {
+    if let Some(obj) = p["input"].as_object() {
+        for (k, v) in obj {
+            let s = match v {
+                Value::String(s) => s.lines().next().unwrap_or("").to_string(),
+                other => other.to_string(),
+            };
+            let short: String = s.chars().take(120).collect();
+            emit(&format!("  \x1b[90m{k} {short}\x1b[0m"));
+        }
+    }
+}
+fn toggle_details(details: &AtomicBool) -> bool {
+    use std::sync::atomic::Ordering;
+    let expanded = !details.load(Ordering::Relaxed);
+    details.store(expanded, Ordering::Relaxed);
+    expanded
+}
 fn while_busy<T: Send>(
     ui: &Screen,
     draft: &mut Draft,
     cancel: &AtomicBool,
+    _details: &AtomicBool,
     work: impl FnOnce(&mut dyn FnMut(&str) -> bool) -> Result<T> + Send,
 ) -> Result<T> {
     use std::sync::{atomic::Ordering, mpsc};
@@ -1441,6 +1603,30 @@ mod tests {
         line.clear();
         checkpoint_draft(&path, &line).unwrap();
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn verification_reports_nonzero_exit_with_truncated_output() {
+        #[cfg(not(windows))]
+        assert!(run_verification("true").is_ok());
+        #[cfg(windows)]
+        assert!(run_verification("exit /b 0").is_ok());
+        #[cfg(not(windows))]
+        let err = run_verification("echo out; echo err >&2; exit 3").unwrap_err();
+        #[cfg(windows)]
+        let err = run_verification("(echo out & echo err 1>&2 & exit 3)").unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("failed"));
+        assert!(msg.contains("err"));
+        assert!(msg.contains("out"));
+        #[cfg(not(windows))]
+        let long = run_verification("printf 'x%.0s' $(seq 1 5000); exit 1").unwrap_err();
+        #[cfg(windows)]
+        let long = run_verification(
+            "powershell -NoProfile -Command [Console]::Write('x'*5000);[Environment]::Exit(1)",
+        )
+        .unwrap_err();
+        assert!(long.to_string().chars().count() < 4200);
     }
 
     #[test]
