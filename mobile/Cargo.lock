@@ -82,7 +82,7 @@ dependencies = [
 
 [[package]]
 name = "litho-mobile"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "jni",
  "serde_json",
