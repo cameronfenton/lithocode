@@ -21,11 +21,13 @@ use std::{
     sync::atomic::AtomicBool,
 };
 
+mod screen;
+use screen::Screen;
+
 #[derive(Default)]
 struct MarkdownStream {
     pending: String,
     code: bool,
-    plain_line: bool,
     no_color: bool,
 }
 impl MarkdownStream {
@@ -33,50 +35,42 @@ impl MarkdownStream {
         if self.no_color {
             return vec![text.to_owned()];
         }
-        let mut out = Vec::new();
+        let mut lines = Vec::new();
         for part in text.split_inclusive('\n') {
             self.pending.push_str(part);
-            let start = self.pending.trim_start();
-            // Stream prose immediately. Only hold possible markup and short code lines.
-            if self.plain_line
-                || self.pending.len() > 4096
-                || (!self.code
-                    && !start.is_empty()
-                    && !start.starts_with(['`', '|', '#', '*', '-'])
-                    && !start.contains("**"))
-            {
-                out.push(std::mem::take(&mut self.pending));
-                self.plain_line = !part.ends_with('\n');
-            } else if part.ends_with('\n') {
-                let line = std::mem::take(&mut self.pending);
-                out.push(self.format_line(line));
+            if part.ends_with('\n') || self.pending.len() > 8192 {
+                lines.push(self.finish().unwrap())
             }
         }
-        out
+        lines
     }
     fn finish(&mut self) -> Option<String> {
         if self.pending.is_empty() {
-            None
-        } else {
-            let line = std::mem::take(&mut self.pending);
-            Some(self.format_line(line))
+            return None;
         }
+        let raw = std::mem::take(&mut self.pending);
+        let mut result = self.format_line(raw.trim_end_matches('\n'));
+        if raw.ends_with('\n') {
+            result.push('\n')
+        }
+        Some(result)
     }
-    fn format_line(&mut self, line: String) -> String {
+    fn format_line(&mut self, line: &str) -> String {
         let trimmed = line.trim();
         if trimmed.starts_with("```") && (!self.code || trimmed.trim_matches('`').is_empty()) {
             self.code = !self.code;
-            // Show the language label dimmed after the opening fence, like Codex.
-            if self.code {
-                let lang = trimmed.trim_start_matches("```").trim();
-                if lang.is_empty() {
-                    return format!("\x1b[90m{}\x1b[0m", line);
-                }
-                return format!("\x1b[90m``` \x1b[3m{lang}\x1b[0m\x1b[0m");
-            }
-            return format!("\x1b[90m{}\x1b[0m", line);
+            let label = trimmed.trim_start_matches("```").trim();
+            return if self.code {
+                format!(
+                    "\x1b[90m╭─ {}\x1b[0m",
+                    if label.is_empty() { "code" } else { label }
+                )
+            } else {
+                "\x1b[90m╰──\x1b[0m".into()
+            };
         }
         if self.code {
+            // Dim gutter with a subtle border, like Codex code blocks.
             let color = if trimmed.starts_with(['#', '/']) {
                 "\x1b[32m"
             } else if trimmed.contains("fn ")
@@ -86,9 +80,9 @@ impl MarkdownStream {
             {
                 "\x1b[36m"
             } else {
-                return line;
+                return format!("\x1b[90m│\x1b[0m {line}");
             };
-            return format!("{}{}\x1b[0m", color, line);
+            return format!("\x1b[90m│\x1b[0m {color}{line}\x1b[0m");
         }
         if let Some((prefix, _)) = trimmed.split_once(' ')
             && (1..=6).contains(&prefix.len())
@@ -109,92 +103,90 @@ impl MarkdownStream {
             }
             return format!("\x1b[36m{}\x1b[0m", line);
         }
-        // Inline emphasis and code: scan for `code`, **bold** and *italic* anywhere in the line.
-        if trimmed.contains('`') || trimmed.contains("**") || trimmed.contains('*') {
-            let mut result = String::new();
-            let chars: Vec<char> = trimmed.chars().collect();
-            let mut i = 0usize;
-            while i < chars.len() {
-                match chars[i] {
-                    '`' => {
-                        let end = (i + 1..chars.len()).find(|&j| chars[j] == '`');
-                        match end {
-                            Some(j) => {
-                                result.push_str("\x1b[36m`");
-                                result.extend(&chars[i + 1..j]);
-                                result.push_str("`\x1b[0m");
-                                i = j + 1;
-                            }
-                            None => {
-                                result.push('`');
-                                i += 1;
-                            }
-                        }
+        let start = line.trim_start();
+        let indent = &line[..line.len() - start.len()];
+        if let Some(item) = start
+            .strip_prefix("- ")
+            .or_else(|| start.strip_prefix("* "))
+        {
+            return format!("{indent}\x1b[90m  •\x1b[0m {}", inline(item));
+        }
+        if let Some(item) = start.strip_prefix("> ") {
+            return format!("{indent}\x1b[90m│\x1b[0m {}", inline(item));
+        }
+        if trimmed.len() >= 3
+            && (trimmed.bytes().all(|b| b == b'-') || trimmed.bytes().all(|b| b == b'*'))
+        {
+            return format!("{indent}\x1b[90m────────\x1b[0m");
+        }
+        if let Some((n, item)) = start.split_once(". ")
+            && !n.is_empty()
+            && n.bytes().all(|b| b.is_ascii_digit())
+        {
+            return format!("{indent}\x1b[36m{n}.\x1b[0m {}", inline(item));
+        }
+        inline(line)
+    }
+}
+fn inline(line: &str) -> String {
+    let mut result = String::new();
+    let chars: Vec<char> = line.chars().collect();
+    let mut i = 0usize;
+    while i < chars.len() {
+        match chars[i] {
+            '`' => {
+                let end = (i + 1..chars.len()).find(|&j| chars[j] == '`');
+                match end {
+                    Some(j) => {
+                        result.push_str("\x1b[36m`");
+                        result.extend(&chars[i + 1..j]);
+                        result.push_str("`\x1b[0m");
+                        i = j + 1;
                     }
-                    '*' if i + 1 < chars.len() && chars[i + 1] == '*' => {
-                        let end = (i + 2..chars.len()).find(|&j| {
-                            chars[j] == '*' && j + 1 < chars.len() && chars[j + 1] == '*'
-                        });
-                        match end {
-                            Some(j) if j > i + 1 => {
-                                result.push_str("\x1b[1m");
-                                result.extend(&chars[i + 2..j]);
-                                result.push_str("\x1b[0m");
-                                i = j + 2;
-                            }
-                            _ => {
-                                result.push_str("**");
-                                i += 2;
-                            }
-                        }
-                    }
-                    '*' => {
-                        let end = (i + 1..chars.len()).find(|&j| chars[j] == '*');
-                        match end {
-                            Some(j) if j > i + 1 => {
-                                result.push_str("\x1b[3m");
-                                result.extend(&chars[i + 1..j]);
-                                result.push_str("\x1b[0m");
-                                i = j + 1;
-                            }
-                            _ => {
-                                result.push('*');
-                                i += 1;
-                            }
-                        }
-                    }
-                    c => {
-                        result.push(c);
+                    None => {
+                        result.push('`');
                         i += 1;
                     }
                 }
             }
-            // Preserve the trailing newline from the original line.
-            if line.ends_with('\n') {
-                result.push('\n');
+            '*' if i + 1 < chars.len() && chars[i + 1] == '*' => {
+                let end = (i + 2..chars.len())
+                    .find(|&j| chars[j] == '*' && j + 1 < chars.len() && chars[j + 1] == '*');
+                match end {
+                    Some(j) if j > i + 1 => {
+                        result.push_str("\x1b[1m");
+                        result.extend(&chars[i + 2..j]);
+                        result.push_str("\x1b[0m");
+                        i = j + 2;
+                    }
+                    _ => {
+                        result.push_str("**");
+                        i += 2;
+                    }
+                }
             }
-            return result;
-        }
-        // Lists: - item or * item -> dim bullet
-        if trimmed.starts_with("- ") || trimmed.starts_with("* ") {
-            return format!("\x1b[90m•\x1b[0m {}", &trimmed[2..]);
-        }
-        // Blockquotes: > quoted -> dim with a bar
-        if trimmed.starts_with("> ") {
-            return format!("\x1b[90m│\x1b[0m {}", &trimmed[2..]);
-        }
-        // Horizontal rules: --- or *** -> dim rule
-        if trimmed.chars().all(|c| c == '-' || c == '*') && trimmed.len() >= 3 {
-            return format!("\x1b[90m{}\x1b[0m", "─".repeat(usize::from(terminal::size().map_or(40, |(c, _)| c.saturating_sub(2)))));
-        }
-        // Numbered lists: 1. item -> cyan number
-        if let Some(dot_pos) = trimmed.find(". ") {
-            if trimmed[..dot_pos].chars().all(|c| c.is_ascii_digit()) && !trimmed[..dot_pos].is_empty() {
-                return format!("\x1b[36m{}\x1b[0m {}", &trimmed[..dot_pos + 1], &trimmed[dot_pos + 2..]);
+            '*' => {
+                let end = (i + 1..chars.len()).find(|&j| chars[j] == '*');
+                match end {
+                    Some(j) if j > i + 1 => {
+                        result.push_str("\x1b[3m");
+                        result.extend(&chars[i + 1..j]);
+                        result.push_str("\x1b[0m");
+                        i = j + 1;
+                    }
+                    _ => {
+                        result.push('*');
+                        i += 1;
+                    }
+                }
+            }
+            c => {
+                result.push(c);
+                i += 1;
             }
         }
-        line
     }
+    result
 }
 
 // Two vertical pixels share one terminal cell. Centered horizontally and vertically.
@@ -212,7 +204,7 @@ fn panda_banner(cols: u16, rows: u16) -> Option<String> {
     let top = (usize::from(rows) - art_rows) / 2;
     let mut out = String::new();
     for _ in 0..top {
-        out.push_str(&"\r\n");
+        out.push_str("\r\n");
     }
     for y in (0..sprite.height()).step_by(2) {
         out.push_str(&" ".repeat(pad));
@@ -391,51 +383,17 @@ pub fn chat_with_persistence(
     let mut recall_at = 0usize;
     let mut workers = crate::workers::Workers::default();
     let result = (|| -> Result<()> {
-        execute!(out, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
-        let (cols, rows) = terminal::size()?;
-        if std::env::var_os("NO_COLOR").is_none()
-            && std::env::var("TERM").as_deref() != Ok("dumb")
-            && let Some(art) = panda_banner(cols, rows)
-        {
-            write!(out, "{art}")?;
-        }
+        let mut out = Screen::default();
+        let ui = out.clone();
         if let Some(path) = &draft_file {
             saved = recover_draft(path, &mut line)?;
             if saved {
                 write!(out, "Recovered unsent text. Ctrl+U clears it.\r\n")?;
             }
         }
-        out.flush()?;
         loop {
-            execute!(out, cursor::Show)?;
-            let (cols, rows) = terminal::size()?;
-            // Redraw status bar one row above the bottom, prompt on the last row.
-            let status_row = rows.saturating_sub(2);
-            execute!(out, cursor::MoveTo(0, status_row))?;
-            let banner = format!(
-                ">_ LITHOCODE  {} | {}K | {} | /help",
-                crate::tools::clean(&agent.api.model),
-                agent.budget / 1024,
-                agent.mode
-            );
-            let display = if banner.len() > usize::from(cols.saturating_sub(1)) {
-                ">_ LITHOCODE | /help"
-            } else {
-                &banner
-            };
-            write!(out, "\x1b[1m{display}\x1b[0m")?;
-            // Prompt sits on the bottom row, just under the status bar.
-            execute!(out, cursor::MoveTo(0, rows.saturating_sub(1)))?;
-            let (prefix, width) = prompt_layout(
-                cols,
-                agent.workspace.access == "auto",
-                agent.planning,
-            );
-            let (preview, col) = line.preview(width);
-            execute!(out, cursor::MoveToColumn(0), Clear(ClearType::CurrentLine))?;
-            write!(out, "{prefix}{preview}")?;
-            execute!(out, cursor::MoveToColumn(col + prefix.len() as u16))?;
-            out.flush()?;
+            ui.configure(&agent);
+            ui.draw(&line, None)?;
             if let Some(path) = &draft_file {
                 if line.empty() && saved {
                     checkpoint_draft(path, &line)?;
@@ -488,6 +446,8 @@ pub fn chat_with_persistence(
                     KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                         line.clear()
                     }
+                    KeyCode::PageUp => ui.scroll(8),
+                    KeyCode::PageDown => ui.scroll(-8),
                     KeyCode::Left => line.go(-1),
                     KeyCode::Right => line.go(1),
                     KeyCode::Home => line.go(isize::MIN),
@@ -513,8 +473,10 @@ pub fn chat_with_persistence(
                         if query.trim().is_empty() && images.is_empty() {
                             continue;
                         }
-                        let caption = draft.preview(width).0;
-                        writeln!(out, "\r\n> {caption}")?;
+                        ui.scroll(isize::MIN);
+                        let (left, right) = draft.display_parts();
+                        let caption = (left + &right).replace('\n', "\n  ");
+                        write!(out, "\r\n\x1b[1m> {caption}\x1b[0m")?;
                         let side = draft.is_command() && query.starts_with("/btw ");
                         let review = draft.is_command() && query.trim() == "/review";
                         if draft.is_command() {
@@ -551,7 +513,7 @@ pub fn chat_with_persistence(
                             }
                             if query == "/survey" || query.starts_with("/survey ") {
                                 let task = query[7..].trim();
-                                let result = while_busy(&mut line, &cancel, |_| {
+                                let result = while_busy(&ui, &mut line, &cancel, |_| {
                                     crate::survey::generate(&agent.api, task, &cancel)
                                 });
                                 match result {
@@ -559,6 +521,7 @@ pub fn chat_with_persistence(
                                         let mut answers = String::new();
                                         for q in questions {
                                             let Some(answer) = pick_with_custom(
+                                                &ui,
                                                 &q.question,
                                                 &q.choices,
                                                 "",
@@ -605,12 +568,13 @@ pub fn chat_with_persistence(
                                 let args = crate::mcp::arguments(&query[4..]);
                                 if !args.is_empty()
                                     && !approve(
+                                        &ui,
                                         "Run a configured MCP server with your account permissions?",
                                     )
                                 {
                                     continue;
                                 }
-                                let result = while_busy(&mut line, &cancel, |_| {
+                                let result = while_busy(&ui, &mut line, &cancel, |_| {
                                     crate::mcp::run(&args, &cancel)
                                 });
                                 let output = result.unwrap_or_else(|e| format!("{e:#}"));
@@ -619,6 +583,7 @@ pub fn chat_with_persistence(
                             }
                             if query == "/history" {
                                 crate::history::show(&agent.history)?;
+                                ui.invalidate();
                                 continue;
                             }
                             if query == "/paste" || query.starts_with("/image ") {
@@ -638,7 +603,7 @@ pub fn chat_with_persistence(
 
                             if query == "/load" {
                                 match crate::sessions::names()
-                                    .and_then(|names| pick("Session", &names, ""))
+                                    .and_then(|names| pick(&ui, "Session", &names, ""))
                                 {
                                     Ok(Some(name)) => query = format!("/load {name}"),
                                     Ok(None) => continue,
@@ -673,7 +638,7 @@ pub fn chat_with_persistence(
                                     continue;
                                 };
                                 writeln!(out, "\r\nSummarizing older messages. Ctrl+C cancels.")?;
-                                match while_busy(&mut line, &cancel, |_| {
+                                match while_busy(&ui, &mut line, &cancel, |_| {
                                     crate::summary::summarize(&mut agent, n, &cancel)
                                 }) {
                                     Ok(summary) => {
@@ -692,7 +657,9 @@ pub fn chat_with_persistence(
                             }
                             if query.starts_with("/apply ") {
                                 let message = workers
-                                    .apply(&query, &mut agent.workspace, &mut approve)
+                                    .apply(&query, &mut agent.workspace, &mut |preview| {
+                                        approve(&ui, preview)
+                                    })
                                     .unwrap_or_else(|e| e.to_string());
                                 writeln!(out, "\r\n{}", crate::tools::clean(&message))?;
                                 continue;
@@ -796,9 +763,9 @@ pub fn chat_with_persistence(
                                 continue;
                             }
                             if query == "/bench" {
-                                if let Err(e) = while_busy(&mut line, &cancel, |_| {
+                                if let Err(e) = while_busy(&ui, &mut line, &cancel, |_| {
                                     crate::calibrate::calibrate(&agent.api, &cancel, |s| {
-                                        println!("\r\n{}", crate::tools::clean(s))
+                                        let _ = writeln!(out, "\r\n{}", crate::tools::clean(s));
                                     })
                                 }) {
                                     writeln!(out, "\r\n{}", crate::tools::clean(&e.to_string()))?;
@@ -814,6 +781,7 @@ pub fn chat_with_persistence(
                             }
                             if query == "/clear" {
                                 agent.clear();
+                                out.clear();
                                 if persist {
                                     save_session(&agent)?;
                                 }
@@ -821,7 +789,11 @@ pub fn chat_with_persistence(
                                 continue;
                             }
                             if query == "/undo" {
-                                writeln!(out, "\r\n{}", agent.workspace.undo(&mut approve)?)?;
+                                writeln!(
+                                    out,
+                                    "\r\n{}",
+                                    agent.workspace.undo(&mut |preview| approve(&ui, preview))?
+                                )?;
                                 continue;
                             }
                             if query == "/save" {
@@ -911,45 +883,75 @@ pub fn chat_with_persistence(
                             recall.remove(0);
                         }
                         recall_at = recall.len();
-                        out.flush()?;
 
                         cancel.store(false, std::sync::atomic::Ordering::Relaxed);
                         let mut markdown = MarkdownStream {
-                            no_color: std::env::var_os("NO_COLOR").is_some()
-                                || std::env::var("TERM").as_deref() == Ok("dumb"),
+                            no_color: !screen::color(),
                             ..Default::default()
                         };
+                        writeln!(out)?;
+                        let mut last_error = String::new();
                         let mut render = |kind: &str, p: Value| {
-                            if matches!(kind, "status" | "tool")
-                                && let Some(last) = markdown.finish()
-                            {
-                                let _ = write!(out, "{last}");
+                            let get = |key: &str| {
+                                crate::tools::clean(
+                                    p.get(key)
+                                        .and_then(Value::as_str)
+                                        .or_else(|| p.as_str())
+                                        .unwrap_or_default(),
+                                )
+                            };
+                            if matches!(kind, "tool" | "toolResult" | "status") {
+                                if let Some(last) = markdown.finish() {
+                                    let _ = writeln!(out, "{last}");
+                                }
+                                out.partial("");
                             }
                             match kind {
                                 "text" => {
-                                    if let Some(s) =
-                                        p.as_str().or_else(|| p.get("text").and_then(Value::as_str))
-                                    {
-                                        let safe = crate::tools::clean(s);
-                                        for line in markdown.push(&safe) {
-                                            let _ = write!(out, "{}", line);
-                                        }
+                                    for line in markdown.push(&get("text")) {
+                                        let _ = write!(out, "{line}");
                                     }
+                                    out.partial(&markdown.pending);
+                                    out.status("Writing");
                                 }
                                 "status" => {
-                                    if let Some(s) = p
-                                        .as_str()
-                                        .or_else(|| p.get("status").and_then(Value::as_str))
-                                    {
-                                        let _ = write!(out, "\r\n[{}]\r\n", crate::tools::clean(s));
+                                    let label = get("status");
+                                    if label != last_error {
+                                        out.status(&label)
                                     }
                                 }
                                 "tool" => {
-                                    let _ = write!(out, "\r\n[tool {}]\r\n", p);
+                                    let name = get("name");
+                                    out.status(&format!("Running {name}"));
+                                    let _ = writeln!(out, "\x1b[36m● {name}\x1b[0m");
+                                    if let Some(args) = p.get("input").and_then(Value::as_object) {
+                                        for (key, value) in args.iter().take(5) {
+                                            let val = match value {
+                                                Value::String(s) => s.clone(),
+                                                v => v.to_string(),
+                                            };
+                                            let value = crate::tools::clean(&val);
+                                            let short = screen::clip(&value, 140);
+                                            let suffix =
+                                                if short.len() < value.len() { "…" } else { "" };
+                                            let _ = writeln!(
+                                                out,
+                                                "  \x1b[90m{}\x1b[0m {short}{suffix}",
+                                                screen::clip(&crate::tools::clean(key), 32)
+                                            );
+                                        }
+                                    }
+                                }
+                                "toolResult" => {
+                                    last_error = get("error");
+                                    if last_error.is_empty() {
+                                        let _ = writeln!(out, "  \x1b[32m✓ Done\x1b[0m");
+                                    } else {
+                                        let _ = writeln!(out, "  \x1b[31m× {last_error}\x1b[0m");
+                                    }
                                 }
                                 _ => (),
                             }
-                            let _ = out.flush();
                         };
                         let saved = side.then(|| (agent.history.clone(), agent.used));
                         let access = agent.workspace.access.clone();
@@ -959,9 +961,10 @@ pub fn chat_with_persistence(
                                 if access == "none" { "none" } else { "read" }.into();
                             agent.planning = false;
                         }
-                        let outcome = while_busy(&mut line, &cancel, |permit| {
+                        let outcome = while_busy(&ui, &mut line, &cancel, |permit| {
                             agent.turn_with((&query, &images), max, &cancel, &mut render, permit)
                         });
+                        out.partial("");
                         if let Some(last) = markdown.finish() {
                             write!(out, "{}", last)?;
                         }
@@ -1018,7 +1021,7 @@ pub fn chat_with_persistence(
                                 })
                                 .map(str::to_owned)
                                 .collect::<Vec<_>>();
-                            pick("File", &choices, &token)
+                            pick(&ui, "File", &choices, &token)
                         });
                         match result {
                             Ok(Some(path)) => {
@@ -1068,56 +1071,62 @@ pub fn chat_with_persistence(
                         writeln!(out, "\r\n{e}")?;
                     }
                 }
-                // SSH window changes include keyboard toggles. Redraw only the input row.
+                // Reflow on rotation and mobile keyboard changes.
                 Event::Resize(_, _) => continue,
                 _ => {}
             }
         }
         Ok(())
     })();
-    execute!(
+    let cleanup = execute!(
         out,
         cursor::Show,
         DisableBracketedPaste,
         terminal::LeaveAlternateScreen
-    )?;
+    );
     terminal::disable_raw_mode()?;
+    cleanup?;
     result
 }
 
-fn approve(preview: &str) -> bool {
-    let mut out = io::stdout();
-    if write!(
-        out,
-        "\r\n{}\r\nApprove? [y/N] ",
-        crate::tools::clean(preview)
-    )
-    .and_then(|_| out.flush())
-    .is_err()
-    {
-        return false;
-    }
+fn approve(ui: &Screen, preview: &str) -> bool {
+    ui.scroll(isize::MIN);
+    let mut out = ui.clone();
+    let _ = writeln!(out, "\n{}", crate::tools::clean(preview));
     loop {
+        if ui.draw(&Draft::default(), Some("Approve? [y/N] ")).is_err() {
+            return false;
+        }
         match event::read() {
-            Ok(Event::Key(k)) if k.kind == KeyEventKind::Press => {
-                return matches!(k.code, KeyCode::Char('y' | 'Y'));
-            }
-            Ok(Event::Key(_)) => continue,
+            Ok(Event::Key(k)) if k.kind == KeyEventKind::Press => match k.code {
+                KeyCode::PageUp => ui.scroll(8),
+                KeyCode::PageDown => ui.scroll(-8),
+                code => {
+                    ui.scroll(isize::MIN);
+                    let yes = matches!(code, KeyCode::Char('y' | 'Y'))
+                        && (k.modifiers - KeyModifiers::SHIFT).is_empty();
+                    let _ = writeln!(out, "{}", if yes { "Approved" } else { "Declined" });
+                    return yes;
+                }
+            },
+            Ok(Event::Key(_) | Event::Resize(..)) => continue,
             _ => return false,
         }
     }
 }
-
 // Only the UI thread reads terminal events. The worker waits for each approval.
 // Typed input during generation is a draft and is never submitted automatically.
 fn while_busy<T: Send>(
+    ui: &Screen,
     draft: &mut Draft,
     cancel: &AtomicBool,
     work: impl FnOnce(&mut dyn FnMut(&str) -> bool) -> Result<T> + Send,
 ) -> Result<T> {
     use std::sync::{atomic::Ordering, mpsc};
     cancel.store(false, Ordering::Release);
-    std::thread::scope(|scope| {
+    ui.status("Working");
+    ui.draw(draft, None)?;
+    let result = std::thread::scope(|scope| {
         let (request, requests) = mpsc::channel::<String>();
         let (answer, answers) = mpsc::channel::<bool>();
         let handle = scope.spawn(move || {
@@ -1128,9 +1137,18 @@ fn while_busy<T: Send>(
                 answers.recv().unwrap_or(false)
             })
         });
+        let mut last = std::time::Instant::now();
         while !handle.is_finished() {
+            if last.elapsed().as_millis() >= 50 {
+                if let Err(e) = ui.draw(draft, None) {
+                    cancel.store(true, Ordering::Release);
+                    drop(answer);
+                    return Err(e);
+                }
+                last = std::time::Instant::now();
+            }
             if let Ok(preview) = requests.try_recv() {
-                let allowed = !cancel.load(Ordering::Acquire) && approve(&preview);
+                let allowed = !cancel.load(Ordering::Acquire) && approve(ui, &preview);
                 let _ = answer.send(allowed);
                 continue;
             }
@@ -1141,9 +1159,15 @@ fn while_busy<T: Send>(
                     Ok(None)
                 }
             }) {
+                Ok(Some(Event::Key(k)))
+                    if k.kind == KeyEventKind::Press
+                        && matches!(k.code, KeyCode::PageUp | KeyCode::PageDown) =>
+                {
+                    ui.scroll(if k.code == KeyCode::PageUp { 8 } else { -8 });
+                }
                 Ok(Some(e)) => {
                     if let Err(e) = buffer_input(draft, cancel, e) {
-                        eprintln!("\r\n{}", crate::tools::clean(&e.to_string()));
+                        let _ = writeln!(ui.clone(), "\n{}", crate::tools::clean(&e.to_string()));
                     }
                 }
                 Ok(None) => {}
@@ -1157,7 +1181,9 @@ fn while_busy<T: Send>(
         handle
             .join()
             .map_err(|_| anyhow::anyhow!("Request worker stopped unexpectedly"))?
-    })
+    });
+    ui.status("");
+    result
 }
 fn buffer_input(draft: &mut Draft, cancel: &AtomicBool, input: Event) -> Result<()> {
     match input {
@@ -1182,21 +1208,23 @@ fn buffer_input(draft: &mut Draft, cancel: &AtomicBool, input: Event) -> Result<
     Ok(())
 }
 
-fn pick(label: &str, options: &[String], initial: &str) -> Result<Option<String>> {
-    pick_with_custom(label, options, initial, false)
+fn pick(ui: &Screen, label: &str, options: &[String], initial: &str) -> Result<Option<String>> {
+    pick_with_custom(ui, label, options, initial, false)
 }
 
 fn pick_with_custom(
+    ui: &Screen,
     label: &str,
     options: &[String],
     initial: &str,
     custom: bool,
 ) -> Result<Option<String>> {
-    use unicode_width::UnicodeWidthChar;
     anyhow::ensure!(!options.is_empty(), "No available entries");
-    let mut filter = initial.to_owned();
+    let mut filter = crate::tools::clean(initial);
     let mut index = 0usize;
-    let mut out = io::stdout();
+    ui.scroll(isize::MIN);
+    let mut out = ui.clone();
+    let label = crate::tools::clean(label);
     writeln!(
         out,
         "\r\n{label}: type to filter, arrows to browse, Enter to choose, Esc to cancel"
@@ -1221,27 +1249,29 @@ fn pick_with_custom(
         };
         let selected = found.get(index).copied().unwrap_or("No match");
         let count = found.len();
-        let mut room = terminal::size()?.0.saturating_sub(1) as usize;
-        let display = format!(
-            "[{}/{}] {} > {}",
-            (index + 1).min(count),
-            count,
-            filter,
-            selected
-        );
-        let visible = display
-            .chars()
-            .take_while(|c| {
-                let Some(left) = room.checked_sub(c.width().unwrap_or_default()) else {
-                    return false;
-                };
-                room = left;
-                true
-            })
-            .collect::<String>();
-        execute!(out, cursor::MoveToColumn(0), Clear(ClearType::CurrentLine))?;
-        write!(out, "{visible}")?;
-        out.flush()?;
+        let (cols, rows) = terminal::size()?;
+        let limit = usize::from(rows.saturating_sub(5)).clamp(1, 5);
+        let start = index
+            .saturating_sub(limit / 2)
+            .min(count.saturating_sub(limit));
+        let mut menu = String::new();
+        for (i, option) in found.iter().enumerate().skip(start).take(limit) {
+            let option = screen::clip(
+                &crate::tools::clean(option),
+                usize::from(cols.saturating_sub(3)),
+            );
+            if i == index {
+                menu.push_str(&format!("\n\x1b[36m› {option}\x1b[0m"))
+            } else {
+                menu.push_str(&format!("\n  {option}"))
+            }
+        }
+        if count == 0 {
+            menu.push_str("\nNo match")
+        }
+        ui.partial(&menu);
+        let display = format!("[{}/{}] > {}", (index + 1).min(count), count, filter);
+        ui.draw(&Draft::default(), Some(&display))?;
         let Event::Key(key) = event::read()? else {
             continue;
         };
@@ -1269,7 +1299,15 @@ fn pick_with_custom(
             _ => {}
         }
     };
-    writeln!(out, "\r\n")?;
+    ui.partial("");
+    writeln!(
+        out,
+        "{}",
+        result
+            .as_deref()
+            .map(crate::tools::clean)
+            .unwrap_or_else(|| "Cancelled".into())
+    )?;
     Ok(result)
 }
 
@@ -1293,8 +1331,8 @@ mod tests {
         assert!(lines[0].contains("\x1b[90m"));
         assert!(lines[1].contains("\x1b[36m"));
         assert!(lines[3].contains("\x1b[36m"));
-        assert_eq!(stream.push("tail"), ["tail"]);
-        assert_eq!(stream.push("# prose\n"), ["# prose\n"]);
+        assert!(stream.push("tail").is_empty());
+        assert_eq!(stream.push("# prose\n"), ["tail# prose\n"]);
         stream.push("# title");
         assert_eq!(stream.finish().unwrap(), "\x1b[1mtitle\x1b[0m");
         let mut mid = MarkdownStream::default();
@@ -1304,6 +1342,18 @@ mod tests {
         );
         stream.no_color = true;
         assert_eq!(stream.push("```rs\nlet x"), ["```rs\nlet x"]);
+    }
+    #[test]
+    fn markdown_does_not_depend_on_network_chunk_boundaries() {
+        let text = "  * **one**\n- two\n> quote\n1. item\n# Heading\n```rs\nlet a = 2;\n```\n";
+        let mut md = MarkdownStream::default();
+        let mut result = String::new();
+        for c in text.chars() {
+            result.push_str(&md.push(&c.to_string()).concat());
+        }
+        assert_eq!(result.lines().count(), 8);
+        assert!(result.starts_with("  \x1b[90m  •\x1b[0m \x1b[1mone"));
+        assert_eq!(result, MarkdownStream::default().push(text).concat());
     }
     #[test]
     fn queued_input_never_submits() {

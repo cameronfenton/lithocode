@@ -88,6 +88,17 @@ with tempfile.TemporaryDirectory() as home, http.server.HTTPServer(("127.0.0.1",
             resize(fd, rows, cols)
             output = read_until(fd, draft)
             assert b"\x1b[2J" not in output, output
+        # A long draft wraps above the status line and survives paging.
+        os.write(fd, b"-continued-across-the-next-line")
+        read_until(fd, b"next-line")
+        os.write(fd, b"\x15/help\r")
+        read_until(fd, b"/quit")
+        resize(fd, 8, 38)
+        read_until(fd, b"> ")
+        os.write(fd, b"\x1b[5~")
+        read_until(fd, b"PgDn")
+        os.write(fd, b"\x1b[6~")
+        read_until(fd, b"/help")
         os.write(fd, b"\x15/history\r")
         read_until(fd, b"t show tools")
         os.write(fd, b"t")

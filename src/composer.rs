@@ -247,19 +247,25 @@ impl Draft {
         matches!(self.units.first(), Some(Unit::Key('/')))
             && self.units.iter().all(|u| matches!(u, Unit::Key(_)))
     }
-    pub fn preview(&self, width: usize) -> (String, u16) {
+    pub(crate) fn display_parts(&self) -> (String, String) {
         let mut left = String::new();
         let mut right = String::new();
         for (i, u) in self.units.iter().enumerate() {
             let dst = if i < self.pos { &mut left } else { &mut right };
             match u {
-                Unit::Key('\n') => dst.push('↵'),
                 Unit::Key('\t') => dst.push('→'),
                 Unit::Key(c) => dst.push(*c),
                 Unit::Blob(_, label) => dst.push_str(label),
                 Unit::Image(image) => dst.push_str(&format!("[Image: {}]", image.label)),
             }
         }
+        (crate::tools::clean(&left), crate::tools::clean(&right))
+    }
+
+    pub fn preview(&self, width: usize) -> (String, u16) {
+        let (left, right) = self.display_parts();
+        let left = left.replace('\n', "↵");
+        let right = right.replace('\n', "↵");
         let mut remaining = width;
         let mut take = |c: &char| {
             let w = c.width().unwrap_or(0);
@@ -269,15 +275,11 @@ impl Draft {
             remaining -= w;
             true
         };
-        let mut visible = crate::tools::clean(&left)
-            .chars()
-            .rev()
-            .take_while(&mut take)
-            .collect::<Vec<_>>();
+        let mut visible = left.chars().rev().take_while(&mut take).collect::<Vec<_>>();
         visible.reverse();
         let mut text: String = visible.into_iter().collect();
         let cursor = unicode_width::UnicodeWidthStr::width(text.as_str());
-        text.extend(crate::tools::clean(&right).chars().take_while(take));
+        text.extend(right.chars().take_while(take));
         (text, cursor as u16)
     }
 }

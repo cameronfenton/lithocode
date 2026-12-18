@@ -79,6 +79,7 @@ pub fn help() -> String {
         "  /image PATH            Attach an image",
         "  Ctrl+S stash   Ctrl+U clear   Alt+Enter newline",
         "  Ctrl+Z undo    Ctrl+Y redo    Ctrl+R recall match",
+        "  PgUp / PgDn            Scroll the conversation",
         "  Tab completes commands or cycles the context budget",
         "Conversation",
         "  /history               Scroll messages, t toggles tool output, q exits",

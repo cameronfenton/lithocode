@@ -1,0 +1,363 @@
+use super::*;
+use crossterm::queue;
+use std::sync::{Arc, Mutex};
+use unicode_width::UnicodeWidthChar;
+
+#[derive(Default, Clone)]
+pub(super) struct Screen(Arc<Mutex<View>>);
+
+#[derive(Default)]
+struct View {
+    history: String,
+    partial: String,
+    status: String,
+    busy_since: Option<std::time::Instant>,
+    context: String,
+    previous: Vec<String>,
+    cursor: Option<(u16, u16)>,
+    size: (u16, u16),
+    offset: usize,
+    auto: bool,
+    plan: bool,
+}
+
+impl Write for Screen {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let mut v = self.0.lock().unwrap();
+        v.history
+            .push_str(std::str::from_utf8(bytes).map_err(io::Error::other)?);
+        if v.history.len() > 512 * 1024 {
+            let start = v.history.ceil_char_boundary(256 * 1024);
+            let cut = v.history[start..]
+                .find('\n')
+                .map_or(start, |n| start + n + 1);
+            v.history.drain(..cut);
+        }
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+pub(super) fn color() -> bool {
+    std::env::var_os("NO_COLOR").is_none() && std::env::var("TERM").as_deref() != Ok("dumb")
+}
+
+pub(super) fn clip(text: &str, width: usize) -> String {
+    let mut room = width;
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take_while(|c| {
+            let Some(left) = room.checked_sub(c.width().unwrap_or(0)) else {
+                return false;
+            };
+            room = left;
+            true
+        })
+        .collect()
+}
+
+// Only SGR styling is accepted. Each physical row can be repainted independently.
+fn wrap(text: &str, width: usize, styled: bool) -> Vec<String> {
+    let mut rows = vec![String::new()];
+    let mut used = 0;
+    let mut style = String::new();
+    let mut chars = text.chars().peekable();
+    while let Some(mut c) = chars.next() {
+        if c == '\x1b' && chars.next_if_eq(&'[').is_some() {
+            let mut seq = String::from("\x1b[");
+            while let Some(n) = chars.next_if(|n| n.is_ascii_digit() || *n == ';') {
+                seq.push(n)
+            }
+            if chars.next_if_eq(&'m').is_some() && styled {
+                seq.push('m');
+                if seq == "\x1b[0m" {
+                    style.clear()
+                } else {
+                    style.clone_from(&seq)
+                }
+                rows.last_mut().unwrap().push_str(&seq);
+            }
+            continue;
+        }
+        if c == '\n' {
+            rows.push(style.clone());
+            used = 0;
+            continue;
+        }
+        if c == '\t' {
+            c = ' '
+        }
+        if c.is_control() {
+            continue;
+        }
+        let w = c.width().unwrap_or(0);
+        if w > width {
+            continue;
+        }
+        if used + w > width {
+            rows.push(style.clone());
+            used = 0
+        }
+        rows.last_mut().unwrap().push(c);
+        used += w;
+    }
+    rows
+}
+
+fn composer_rows(
+    draft: &Draft,
+    prefix: &str,
+    room: usize,
+    limit: usize,
+) -> (Vec<String>, u16, u16) {
+    if limit == 1 || room < 2 {
+        let (line, col) = draft.preview(room);
+        return (
+            vec![format!("{prefix}{line}")],
+            prefix.len() as u16 + col,
+            0,
+        );
+    }
+    let (left, right) = draft.display_parts();
+    let mut lines = wrap(&left, room, false);
+    let cursor = lines.len() - 1;
+    let current = lines.pop().unwrap();
+    let x = prefix.len() + unicode_width::UnicodeWidthStr::width(current.as_str());
+    lines.extend(wrap(&(current + &right), room, false));
+    let start = cursor
+        .saturating_sub(limit / 2)
+        .min(lines.len().saturating_sub(limit));
+    let pad = " ".repeat(prefix.len());
+    let rows = lines
+        .into_iter()
+        .skip(start)
+        .take(limit)
+        .enumerate()
+        .map(|(i, line)| {
+            let marker = if i == 0 { prefix } else { &pad };
+            format!("{marker}{line}")
+        })
+        .collect();
+    (rows, x as u16, (cursor - start) as u16)
+}
+
+impl View {
+    fn frame(
+        &mut self,
+        (cols, rows): (u16, u16),
+        draft: &Draft,
+        overlay: Option<&str>,
+        styled: bool,
+    ) -> (Vec<String>, u16, u16) {
+        let width = usize::from(cols.saturating_sub(1));
+        let (prefix, room) = prompt_layout(cols, self.auto, self.plan);
+        let (input_rows, x, caret) = if let Some(label) = overlay {
+            let visible = clip(label, width);
+            let x = unicode_width::UnicodeWidthStr::width(visible.as_str()) as u16;
+            (vec![visible], x, 0)
+        } else {
+            composer_rows(draft, prefix, room, usize::from(rows / 3).clamp(1, 6))
+        };
+        let input = rows.saturating_sub(1 + input_rows.len() as u16);
+        let height = usize::from(input);
+        let mut body = Vec::new();
+        if self.history.is_empty() && self.partial.is_empty() && styled {
+            if let Some(art) = panda_banner(cols, input) {
+                body = art.lines().map(String::from).collect()
+            }
+        } else {
+            let text = if self.partial.is_empty() {
+                std::borrow::Cow::Borrowed(self.history.as_str())
+            } else {
+                std::borrow::Cow::Owned(format!("{}{}", self.history, self.partial))
+            };
+            // Limit work to the logical lines needed for this viewport.
+            let start = text
+                .rmatch_indices('\n')
+                .nth(height + self.offset)
+                .map_or(0, |(i, _)| i + 1);
+            body = wrap(&text[start..], width, styled);
+        }
+        self.offset = self.offset.min(body.len().saturating_sub(height));
+        body.truncate(body.len() - self.offset);
+        body.drain(..body.len().saturating_sub(height));
+        body.resize(height, String::new());
+        body.extend(input_rows);
+        if rows > 1 {
+            let hint = if self.offset > 0 {
+                format!("↑ {} rows · PgDn to return", self.offset)
+            } else if overlay.is_some_and(|s| s.starts_with("Approve?")) {
+                "y approve · N decline · PgUp review".into()
+            } else if overlay.is_some() {
+                "↑↓ navigate · Enter select · Esc cancel".into()
+            } else if !self.status.is_empty() {
+                let ticks = self
+                    .busy_since
+                    .map_or(0, |start| start.elapsed().as_millis() / 125);
+                let frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+                let icon = frames[(ticks % frames.len() as u128) as usize];
+                format!("{icon} {} · Ctrl+C cancel", self.status)
+            } else {
+                self.context.clone()
+            };
+            let hint = clip(&hint, width);
+            body.push(if styled {
+                format!("\x1b[90m{hint}\x1b[0m")
+            } else {
+                hint
+            });
+        }
+        (body, x, input + caret)
+    }
+}
+
+impl Screen {
+    pub(super) fn configure(&self, agent: &crate::agent::Agent) {
+        let mut v = self.0.lock().unwrap();
+        v.auto = agent.workspace.access == "auto";
+        v.plan = agent.planning;
+        v.context = format!(
+            "{} · {}/{} ctx · /help · Tab context · PgUp scroll · {}",
+            if v.plan {
+                "plan"
+            } else {
+                &agent.workspace.access
+            },
+            agent.used,
+            agent.budget,
+            crate::tools::clean(&agent.api.model)
+        );
+    }
+    pub(super) fn status(&self, s: &str) {
+        let mut v = self.0.lock().unwrap();
+        if s.is_empty() {
+            v.busy_since = None;
+        } else {
+            v.busy_since.get_or_insert_with(std::time::Instant::now);
+        }
+        v.status = s.to_owned()
+    }
+    pub(super) fn partial(&self, s: &str) {
+        self.0.lock().unwrap().partial = s.to_owned()
+    }
+    pub(super) fn invalidate(&self) {
+        self.0.lock().unwrap().previous.clear()
+    }
+    pub(super) fn clear(&self) {
+        self.0.lock().unwrap().history.clear()
+    }
+    pub(super) fn scroll(&self, delta: isize) {
+        let mut v = self.0.lock().unwrap();
+        v.offset = v.offset.saturating_add_signed(delta);
+    }
+    pub(super) fn draw(&self, draft: &Draft, overlay: Option<&str>) -> Result<()> {
+        let mut v = self.0.lock().unwrap();
+        let size = terminal::size()?;
+        let size = if size.0 == 0 || size.1 == 0 {
+            (80, 24)
+        } else {
+            size
+        };
+        let (frame, x, y) = v.frame(size, draft, overlay, color());
+        if v.size == size && v.previous == frame && v.cursor == Some((x, y)) {
+            return Ok(());
+        }
+        let mut bytes = Vec::new();
+        queue!(bytes, cursor::Hide)?;
+        if v.size != size {
+            v.previous.clear();
+            v.size = size;
+        }
+        for (i, row) in frame.iter().enumerate() {
+            if v.previous.get(i) != Some(row) {
+                queue!(
+                    bytes,
+                    cursor::MoveTo(0, i as u16),
+                    Clear(ClearType::CurrentLine)
+                )?;
+                write!(bytes, "{row}")?;
+                if row.contains('\x1b') {
+                    bytes.extend_from_slice(b"\x1b[0m");
+                }
+            }
+        }
+        queue!(bytes, cursor::MoveTo(x, y), cursor::Show)?;
+        let mut stdout = io::stdout().lock();
+        stdout.write_all(&bytes)?;
+        stdout.flush()?;
+        v.cursor = Some((x, y));
+        v.previous = frame;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn viewport_reflows_without_losing_prompt_or_leaking_drafts() {
+        let mut v = View {
+            history: "one\ntwo\nthree\nfour\n".into(),
+            partial: "界 reply".into(),
+            context: "ask · 42/8192 ctx".into(),
+            ..Default::default()
+        };
+        let mut draft = Draft::default();
+        for c in "private界".chars() {
+            draft.push(c)
+        }
+        draft.go(-1);
+        for size in [(80, 24), (10, 5), (2, 2), (1, 1), (80, 6)] {
+            let (frame, x, y) = v.frame(size, &draft, None, false);
+            assert_eq!(frame.len(), usize::from(size.1));
+            assert!(x < size.0);
+            assert!(y <= size.1.saturating_sub(2));
+            for row in &frame {
+                assert!(unicode_width::UnicodeWidthStr::width(row.as_str()) < usize::from(size.0))
+            }
+            if size.0 == 80 {
+                assert_eq!(x, 9);
+                assert_eq!(frame[y as usize], "> private界");
+                assert_eq!(frame.last().unwrap(), "ask · 42/8192 ctx");
+                assert!(frame.iter().any(|r| r == "界 reply"));
+            }
+        }
+    }
+    #[test]
+    fn scroll_and_modal_keep_transcript_intact() {
+        let mut v = View {
+            history: "a\nb\nc\nd".into(),
+            offset: 2,
+            ..Default::default()
+        };
+        let draft = Draft::default();
+        let (frame, _, _) = v.frame((32, 4), &draft, Some("Approve? [y/N]"), false);
+        assert_eq!(&frame[..3], ["a", "b", "Approve? [y/N]"]);
+        v.offset = 0;
+        let (frame, _, _) = v.frame((32, 4), &draft, None, false);
+        assert_eq!(&frame[..3], ["c", "d", "> "]);
+    }
+    #[test]
+    fn wrapped_rows_restore_color_and_strip_terminal_commands() {
+        let text = "\x1b[36mabc界\x1b[0m\r\n\x1b[2Jok";
+        assert_eq!(wrap(text, 4, true)[1], "\x1b[36m界\x1b[0m");
+        assert_eq!(wrap(text, 4, false), ["abc", "界", "Jok"]);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn composer_tracks_the_caret_across_wraps_and_newlines() {
+    let mut draft = Draft::default();
+    for c in "abc界\nnext".chars() {
+        draft.push(c)
+    }
+    let (lines, x, y) = composer_rows(&draft, "> ", 4, 3);
+    assert_eq!(lines, ["> abc", "  界", "  next"]);
+    assert_eq!((x, y), (6, 2));
+    draft.go(-5);
+    let (_, x, y) = composer_rows(&draft, "> ", 4, 3);
+    assert_eq!((x, y), (4, 1));
+}

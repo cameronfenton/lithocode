@@ -249,7 +249,10 @@ impl Agent {
                 event("tool", json!({"name":name,"input":args}));
                 let mut result = json!({"type":"tool_result","tool_use_id":id});
                 match self.workspace.run(name, args, approve, cancel) {
-                    Ok(text) => result["content"] = json!(text),
+                    Ok(text) => {
+                        result["content"] = json!(text);
+                        event("toolResult", json!({"name":name}));
+                    }
                     Err(e) => {
                         if cancel.load(Ordering::Relaxed)
                             || e.to_string().to_lowercase().contains("declined")
@@ -258,6 +261,7 @@ impl Agent {
                         }
                         result["is_error"] = json!(true);
                         result["content"] = json!(e.to_string());
+                        event("toolResult", json!({"name":name,"error":e.to_string()}));
                         event("status", json!({"status":e.to_string()}));
                     }
                 }

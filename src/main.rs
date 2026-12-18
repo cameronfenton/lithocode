@@ -323,6 +323,14 @@ fn run(opt: Options) -> Result<()> {
                     let _ = io::stdout().flush();
                 }
                 "tool" => eprintln!("* {}", clean(v["name"].as_str().unwrap_or_default())),
+                "toolResult" => {
+                    let name = clean(v["name"].as_str().unwrap_or_default());
+                    if v.get("error").is_some() {
+                        eprintln!("✖ {name}");
+                    } else {
+                        eprintln!("✔ {name}");
+                    }
+                }
                 _ => (),
             }
         },
