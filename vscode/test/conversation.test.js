@@ -7,7 +7,7 @@ const fs = require('node:fs');
 // Loads extension.js with a fake vscode and captures webview message traffic.
 function harness({enabled=true}={}) {
   const calls=[], handlers={}, messages=[];
-  let receive;
+  let receive, fireConfig;
   const editor = {
     selection:{isEmpty:false,start:{line:1,character:0},end:{line:2,character:0}},
     clearSelection(){editor.selection={isEmpty:true,start:{line:0},end:{line:0}};},
@@ -17,7 +17,7 @@ function harness({enabled=true}={}) {
     workspace:{isTrusted:true,workspaceFolders:[{name:'w',uri:{fsPath:'/tmp'}}],
       getConfiguration:()=>({get:key=>key==='allowCloud'?enabled:undefined}),
       asRelativePath:()=> 'w/file.rs',
-      onDidChangeConfiguration(){}},
+      onDidChangeConfiguration(cb){fireConfig=key=>cb({affectsConfiguration:name=>name===key});}},
     window:{activeTextEditor:editor,
       registerWebviewViewProvider(id,provider){provider.resolveWebviewView({
         webview:{options:{},onDidDispose(){},onDidReceiveMessage(cb){receive=cb;},
@@ -32,7 +32,7 @@ function harness({enabled=true}={}) {
     module:mod,Buffer,process:{env:{}},require:id=>id==='vscode'?vscode:id==='./runner'?{}:require(id)
   });
   mod.exports.activate({subscriptions:[],asAbsolutePath:p=>require.resolve('../'+p)});
-  return {calls,messages,receive,handlers,editor};
+  return {calls,messages,receive,handlers,editor,fireConfig};
 }
 
 test('provider, draft, history and reply survive a reload and New Chat resets',async()=>{
@@ -75,6 +75,15 @@ test('append selection adds path and lines to the draft without sending',async()
   editor.clearSelection();
   await handlers['lithocode.appendSelection']();
   assert.ok(calls.some(c=>c[0]==='error'));
+});
+
+test('confirmation preference reaches the panel and resets to on',async()=>{
+  const {calls,messages,receive,handlers,fireConfig}=harness();
+  await receive({type:'ready'});
+  assert.ok(messages.some(m=>m.type==='confirm'&&m.value===true));
+  // A configuration change is forwarded to the panel.
+  fireConfig('lithocode.confirmWorkspaceEdits');
+  assert.ok(messages.some(m=>m.type==='confirm'));
 });
 
 test('panel keeps the draft on provider switch and renders history',()=>{

@@ -10,6 +10,7 @@ function activate(context) {
   const enabled = () => config().get('allowCloud',false) === true;
   const useApiKey = () => config().get('claudeUseApiKey',false) === true;
   const billing = () => useApiKey() ? 'API key' : 'Claude sign-in';
+  const confirmEdits = () => config().get('confirmWorkspaceEdits',true) !== false;
   const open = () => commands.executeCommand('lithocode.chat.focus');
   let view, job, pending = '', locked = false;
   const state = {provider:'local', history:[], draft:'', reply:''};
@@ -126,6 +127,7 @@ function activate(context) {
     workspace.onDidChangeConfiguration(e=>{
       if(e.affectsConfiguration('lithocode.allowCloud'))post('cloud',enabled());
       if(e.affectsConfiguration('lithocode.claudeUseApiKey'))post('billing',billing());
+      if(e.affectsConfiguration('lithocode.confirmWorkspaceEdits'))post('confirm',confirmEdits());
     }),
     {dispose(){job?.cancel();}},
     window.registerWebviewViewProvider('lithocode.chat',{
@@ -137,6 +139,7 @@ function activate(context) {
           if (m.type==='ready') {
             post('billing',billing());
             post('cloud',enabled());
+            post('confirm',confirmEdits());
             post('state',{provider:state.provider,history:state.history,draft:state.draft,reply:state.reply});
             if(pending){post('draft',pending);pending='';}
             return;

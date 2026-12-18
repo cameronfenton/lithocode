@@ -123,6 +123,12 @@
           "default": false,
           "scope": "machine",
           "description": "Allow the Claude CLI launched by Lithocode to use ANTHROPIC_API_KEY for API billing instead of Claude sign-in. Requires Allow Cloud. This does not control Anthropic's separate extension."
+        },
+        "lithocode.confirmWorkspaceEdits": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "description": "Show a confirmation before Lithocode applies workspace edits. Turn off only for trusted, isolated workspaces."
         }
       }
     }

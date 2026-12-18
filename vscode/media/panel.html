@@ -79,7 +79,7 @@ footer{flex-wrap:wrap;gap:6px}
 <script nonce="__NONCE__">
 const api=acquireVsCodeApi(), get=id=>document.getElementById(id);
 const provider=get('provider'), promptBox=get('prompt'), output=get('output'), statusBox=get('status');
-let reply='', billing='Claude sign-in';
+let reply='', billing='Claude sign-in', confirmEdits=true;
 let toolDetail=null, toolCard=null, genRow=null;
 const GLYPH={read:'📖',list:'🗂',search:'🔎',grep:'🔎',glob:'🗂',edit:'✏️',write:'✏️',apply:'✏️',bash:'⌨️',shell:'⌨️',run:'⌨️',fetch:'🌐',web:'🌐'};
 const LABELS={'Counting context':'Counting context…','Summarizing older context':'Summarizing older context…','Summarized older context':'Summarized older context','Generating':'Generating…'};
@@ -271,7 +271,7 @@ if(typeof output.addEventListener==='function')output.addEventListener('click',e
 function refresh(){
  const local=provider.value==='local';
  get('login').hidden=local;
- get('hint').textContent=local?'Read-only · One question at a time':
+ get('hint').textContent=local?'Read-only · One question at a time'+(confirmEdits?'':' · Confirmation off'):
    (provider.value==='claude'?billing+' · ':'')+'Official CLI · may send project context to the provider';
 }
 function busy(on){for(const id of ['ask','terminal','login','provider','openClaude','newChat'])get(id).disabled=on;get('stop').disabled=!on;}
@@ -285,6 +285,7 @@ provider.onchange=()=>{clearStream();refresh();};
 promptBox.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();get('ask').click();}};
 window.addEventListener('message',({data:{type,value}})=>{
  if(type==='billing'){billing=value;refresh();}
+ if(type==='confirm'){confirmEdits=value;refresh();}
  if(type==='cloud'){for(const option of provider.options)if(option.value!=='local')option.disabled=!value;if(!value)provider.value='local';refresh();}
  if(type==='state'){
   if(['local','codex','claude'].includes(value.provider))provider.value=value.provider;
