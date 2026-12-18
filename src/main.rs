@@ -103,7 +103,7 @@ fn main() {
     if args.get(1).is_some_and(|a| a == "cloud") {
         if matches!(args.get(2).map(String::as_str), Some("--help" | "-h")) {
             println!(
-                "litho cloud <codex|claude> [--login|--status|--doctor|--ask]\nRuns the installed official CLI with its own account, provider settings and permissions. Use --doctor for a redacted JSON status check. Pipe your prompt to --ask. Omit flags to open its interactive terminal."
+                "litho cloud <codex|claude> [--login|--status|--doctor|--ask] [--use-api-key]\nRuns the installed official CLI with its own account, provider settings and permissions. Use --doctor for a redacted JSON status check. Pipe your prompt to --ask. Omit actions to open its interactive terminal.\nClaude sign-in is the default. Only pass --use-api-key with claude to allow ANTHROPIC_API_KEY billing for this invocation."
             );
             return;
         }

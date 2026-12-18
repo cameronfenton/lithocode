@@ -5,6 +5,7 @@ pub fn report() -> Value {
     let cwd = std::env::current_dir();
     json!({
         "version":env!("CARGO_PKG_VERSION"),
+        "claudeBilling":crate::cloud::claude_billing(false),
         "os":std::env::consts::OS,
         "arch":std::env::consts::ARCH,
         "modelConfigValid":crate::api::Basalt::new().is_ok(),
