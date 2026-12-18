@@ -1,5 +1,9 @@
 # Lithocode progress
 
+## 2026-12-18 · v0.5.0 · Search call limit and RAM floor in auto-reclaim
+
+`DuplicateGuard::check` now counts distinct `search` calls per turn and soft-blocks past `SEARCH_CALLS_PER_TURN` (8) with a limit message matching the shell and read_file ones, mirroring the existing verdict handling in the turn loop. The auto-reclaim tight-RAM check uses `available_memory()` so the `RAM_FLOOR_BYTES` floor applies instead of raw `free_ram_bytes()`. A new unit test covers the search limit; the full Rust suite passes on Windows. Next is C · Controls acceptance in isolated workspaces.
+
 ## 2026-12-17 · v0.5.0 · Duplicate guard and read budget fixes
 
 The duplicate-tool-call guard now keys on (tool name, canonical JSON arguments) instead of tool name alone: exact repeats return a soft tool error that lets the turn continue, seen fingerprints clear after any file-mutating tool runs, and up to 15 distinct shell calls per turn are allowed. To fix the working-budget abort, `read_file` defaults to 200 lines / 8000 characters with a line-range hint, is capped at 8 calls per turn with a soft tool error, and read outputs older than the 4 most recent collapse in the active turn history. AGENTS.md gained a Tool & Context Hygiene section. Seven new unit tests plus a workspace truncation test cover the changes; `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` pass on Windows. Next is C · Controls acceptance in isolated workspaces.

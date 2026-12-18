@@ -330,6 +330,8 @@ pub enum DuplicateVerdict {
     ShellLimit,
     /// More than `READ_FILE_CALLS_PER_TURN` read_file calls in one turn.
     ReadFileLimit,
+    /// More than `SEARCH_CALLS_PER_TURN` distinct search calls in one turn.
+    SearchLimit,
 }
 
 /// Guard state for one turn: the fingerprints of calls already seen this
@@ -339,6 +341,7 @@ pub struct DuplicateGuard {
     seen: Vec<(String, String)>,
     shell_calls: usize,
     read_file_calls: usize,
+    search_calls: usize,
 }
 
 impl DuplicateGuard {
@@ -362,6 +365,12 @@ impl DuplicateGuard {
             self.read_file_calls += 1;
             if self.read_file_calls > crate::tools::READ_FILE_CALLS_PER_TURN {
                 return DuplicateVerdict::ReadFileLimit;
+            }
+        }
+        if entry.0 == "search" {
+            self.search_calls += 1;
+            if self.search_calls > SEARCH_CALLS_PER_TURN {
+                return DuplicateVerdict::SearchLimit;
             }
         }
         if self.seen.contains(entry) {
@@ -682,6 +691,15 @@ impl Agent {
                         event("toolResult", json!({"name":name,"error":message}));
                         event("status", json!({"status":message}));
                     }
+                    DuplicateVerdict::SearchLimit => {
+                        let message = format!(
+                            "Search call limit reached: at most {SEARCH_CALLS_PER_TURN} distinct search calls per turn. Use more specific queries or read_file with targeted ranges instead."
+                        );
+                        result["is_error"] = json!(true);
+                        result["content"] = json!(message);
+                        event("toolResult", json!({"name":name,"error":message}));
+                        event("status", json!({"status":message}));
+                    }
                     DuplicateVerdict::Allow => {
                         event("tool", json!({"name":name,"input":args}));
                         match self.workspace.run(name, args, approve, cancel) {
@@ -718,7 +736,7 @@ impl Agent {
             // set and compact older tool outputs when free system RAM is tight.
             if self.auto_reclaim {
                 trim_working_set();
-                if free_ram_bytes().is_some_and(|free| free < RAM_TIGHT_BYTES) {
+                if available_memory().is_some_and(|free| free < RAM_TIGHT_BYTES) {
                     event(
                         "status",
                         json!({"status":"Free RAM is low. Trimming older tool outputs"}),
@@ -856,6 +874,17 @@ fn guard_limits_read_file_calls_per_turn() {
     }
     let key = canonical_fingerprint("read_file", &json!({"path":"extra.txt"}));
     assert_eq!(guard.check(&key), DuplicateVerdict::ReadFileLimit);
+}
+
+#[test]
+fn guard_limits_search_calls_per_turn() {
+    let mut guard = DuplicateGuard::new();
+    for i in 0..SEARCH_CALLS_PER_TURN {
+        let key = canonical_fingerprint("search", &json!({"query":format!("q{i}")}));
+        assert_eq!(guard.check(&key), DuplicateVerdict::Allow, "{i}");
+    }
+    let key = canonical_fingerprint("search", &json!({"query":"extra"}));
+    assert_eq!(guard.check(&key), DuplicateVerdict::SearchLimit);
 }
 
 #[test]
