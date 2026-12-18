@@ -241,6 +241,24 @@ pub fn command(query: &str) -> Result<Option<String>> {
     operate(query, &std::env::current_dir()?, &crate::calibrate::home())
 }
 
+/// The lowest-ID open task whose dependencies are all done, if any.
+pub fn next_ready() -> Result<Option<(u64, String)>> {
+    next_ready_at(&std::env::current_dir()?, &crate::calibrate::home())
+}
+fn next_ready_at(project: &Path, home: &Path) -> Result<Option<(u64, String)>> {
+    let tasks = load_at(&file_at(home, project)?)?;
+    Ok(tasks
+        .iter()
+        .filter(|t| !t.done)
+        .filter(|t| {
+            t.depends
+                .iter()
+                .all(|dep| tasks.iter().any(|d| d.id == *dep && d.done))
+        })
+        .min_by_key(|t| t.id)
+        .map(|t| (t.id, t.text.clone())))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -310,6 +328,32 @@ mod tests {
         assert!(operate("/task  bad\ntext", t.path(), t.path()).is_err());
         assert!(operate("/done nope", t.path(), t.path()).is_err());
         assert!(operate("hello", t.path(), t.path())?.is_none());
+        Ok(())
+    }
+    #[test]
+    fn next_ready_returns_lowest_ready_task() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let run = |q| operate(q, temp.path(), temp.path());
+        run("/task first")?;
+        run("/task second")?;
+        run("/task third")?;
+        run("/depends 2 1")?;
+        assert_eq!(
+            next_ready_at(temp.path(), temp.path())?,
+            Some((1, "first".into()))
+        );
+        run("/done 1")?;
+        assert_eq!(
+            next_ready_at(temp.path(), temp.path())?,
+            Some((2, "second".into()))
+        );
+        run("/done 2")?;
+        assert_eq!(
+            next_ready_at(temp.path(), temp.path())?,
+            Some((3, "third".into()))
+        );
+        run("/done 3")?;
+        assert_eq!(next_ready_at(temp.path(), temp.path())?, None);
         Ok(())
     }
 }

@@ -174,6 +174,34 @@ impl Basalt {
         self.images = h.images;
         Ok(h)
     }
+    /// Poll `/health` with exponential backoff (200ms -> 3.2s, max 5 attempts)
+    /// until the model reports loaded, so callers can start a turn safely.
+    pub fn wait_ready(&mut self, cancel: &AtomicBool) -> Result<()> {
+        let mut delay = Duration::from_millis(200);
+        for attempt in 1..=5 {
+            if cancel.load(Ordering::Acquire) {
+                bail!("Cancelled")
+            }
+            let health: Result<Health> = self.wait(cancel, async {
+                Ok(self.send("/health", None).await?.json().await?)
+            });
+            match health {
+                Ok(h) if h.loaded && h.max_context > 0 && !h.model.is_empty() => {
+                    self.model = h.model.clone();
+                    self.capacity = h.max_context;
+                    self.images = h.images;
+                    return Ok(());
+                }
+                _ if attempt == 5 => {
+                    bail!("Basalt is still loading after 5 attempts. Check /health and retry.")
+                }
+                _ => {}
+            }
+            std::thread::sleep(delay);
+            delay = (delay * 2).min(Duration::from_millis(3200));
+        }
+        unreachable!("loop returns or bails")
+    }
     pub fn count(&self, r: &Value) -> Result<usize> {
         self.count_with_cancel(r, &AtomicBool::new(false))
     }
