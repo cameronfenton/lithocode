@@ -5,17 +5,27 @@ const os = require('node:os');
 const fs = require('node:fs');
 const readline = require('node:readline');
 
-function executable(config) {
+function executable(config, folders = []) {
   const binary = config || path.join(process.env.CARGO_HOME || path.join(os.homedir(), '.cargo'), 'bin', process.platform === 'win32' ? 'litho.exe' : 'litho');
   if (!path.isAbsolute(binary) || !fs.existsSync(binary) || !fs.statSync(binary).isFile()) {
-    throw Error('Install Lithocode with cargo install --locked --path . or set lithocode.executable to its absolute path.');
+    throw Error('Install Lithocode on the workspace host with cargo install --locked --path . or set lithocode.executable in user or Remote settings to an absolute path outside the workspace.');
+  }
+  const real = fs.realpathSync(binary);
+  const key = p => process.platform === 'win32' ? p.toLowerCase() : p;
+  for (const folder of folders || []) {
+    let root;
+    try { root = fs.realpathSync(folder); } catch { continue; }
+    const relative = path.relative(key(root), key(real));
+    if (relative && !relative.startsWith('..') && !path.isAbsolute(relative)) {
+      throw Error('The Lithocode executable is inside the workspace. Install it on the workspace host outside the project and set lithocode.executable in user or Remote settings to that absolute path.');
+    }
   }
   return binary;
 }
 
 function args(provider, action, allowCloud, useApiKey = false) {
   if (!['local', 'codex', 'claude'].includes(provider)) throw Error('Unknown provider.');
-  if (provider !== 'local' && !allowCloud) throw Error('Cloud providers are disabled. Enable lithocode.allowCloud in user settings if your organization permits it.');
+  if (provider !== 'local' && !allowCloud) throw Error('Cloud providers are disabled. Enable lithocode.allowCloud in user or Remote settings on the workspace host if your organization permits it.');
   if (provider === 'local') {
     if (action === 'terminal') return [];
     if (action === 'ask') return ['--jsonl', '--tools', 'read', '--ephemeral', '--single-step'];

@@ -110,19 +110,19 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Absolute path to the Rust litho executable. Defaults to the Cargo bin directory."
+          "description": "Absolute path to the Rust litho executable outside the workspace. Defaults to the Cargo bin directory. In Remote SSH, WSL and containers set it in Remote settings for the workspace host."
         },
         "lithocode.allowCloud": {
           "type": "boolean",
           "default": false,
           "scope": "machine",
-          "description": "Allow explicit handoff to the official Claude Code extension and installed Codex and Claude Code CLIs. Verify employer policy and billing before enabling."
+          "description": "Allow explicit handoff to the official Claude Code extension and installed Codex and Claude Code CLIs on the workspace host. Use Remote settings in SSH, WSL and containers. Verify employer policy and billing before enabling."
         },
         "lithocode.claudeUseApiKey": {
           "type": "boolean",
           "default": false,
           "scope": "machine",
-          "description": "Allow the Claude CLI launched by Lithocode to use ANTHROPIC_API_KEY for API billing instead of Claude sign-in. Requires Allow Cloud. This does not control Anthropic's separate extension."
+          "description": "Allow the Claude CLI launched by Lithocode to use ANTHROPIC_API_KEY for API billing instead of Claude sign-in. Requires Allow Cloud. Set it in Remote settings for SSH, WSL and containers. This does not control Anthropic's separate extension."
         },
         "lithocode.confirmWorkspaceEdits": {
           "type": "boolean",

@@ -1,4 +1,4 @@
-use std::{env::consts::EXE_SUFFIX, fs, process::Command};
+use std::{env::consts::EXE_SUFFIX, fs, process::Command, process::Stdio};
 
 // A native fixture works with the same executable resolution rules on Windows and Unix.
 // It records presence only. No provider, sign-in or network is involved.
@@ -100,4 +100,23 @@ fn claude_billing_is_explicit_for_every_launch_path() {
     assert!(offline.status.success());
     assert!(String::from_utf8_lossy(&offline.stdout).contains("Claude sign-in"));
     assert!(!observed.exists());
+
+    // A workspace-local Claude CLI is ignored even when the workspace is on PATH.
+    let local = project.join(format!("claude{EXE_SUFFIX}"));
+    fs::copy(tmp.path().join(format!("claude{EXE_SUFFIX}")), &local).unwrap();
+    let rejected = Command::new(env!("CARGO_BIN_EXE_litho"))
+        .current_dir(&project)
+        .args(["cloud", "claude", "--ask"])
+        .env("PATH", &project)
+        .env_remove("ANTHROPIC_API_KEY")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(!rejected.status.success());
+    let message = String::from_utf8_lossy(&rejected.stderr);
+    assert!(
+        message.contains("outside the workspace")
+            && message.contains("workspace-local CLIs are ignored"),
+        "{message}"
+    );
 }

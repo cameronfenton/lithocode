@@ -47,6 +47,18 @@ test('defaults to CARGO_HOME when locating the executable',()=>{
   try { assert.equal(executable(),exe); }
   finally { if(old===undefined)delete process.env.CARGO_HOME;else process.env.CARGO_HOME=old; fs.rmSync(dir,{recursive:true,force:true}); }
 });
+test('refuses an in-workspace executable and explains Remote settings',()=>{
+  const os=require('node:os');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'litho-ws-'));
+  const workspace=path.join(dir,'project'); fs.mkdirSync(workspace);
+  const inside=path.join(workspace,process.platform==='win32'?'litho.exe':'litho'); fs.writeFileSync(inside,'');
+  const outside=path.join(dir,process.platform==='win32'?'litho-outside.exe':'litho-outside'); fs.writeFileSync(outside,'');
+  try {
+    assert.equal(executable(outside,[workspace]),outside);
+    assert.throws(()=>executable(inside,[workspace]),/inside the workspace.*outside the project.*Remote settings/);
+    assert.throws(()=>executable('relative.exe',[workspace]),/Remote settings/);
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+});
 test('sends prompt literally on stdin and parses fragmented events',async()=>{
   const events=[];
   const script="let s='';process.stdin.setEncoding('utf8');process.stdin.on('data',d=>s+=d);process.stdin.on('end',()=>{process.stdout.write('{');process.stdout.write(JSON.stringify({type:'text',data:{text:s}}).slice(1)+'\\n');console.log(JSON.stringify({type:'result',data:{}}));})";

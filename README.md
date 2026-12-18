@@ -36,6 +36,7 @@ Run `litho` inside your own repository for interactive chat. Use `/help` to see 
 1. Install the CLI on the machine that opens your project. Download the [v0.4.0 VSIX](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix) and [checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix.sha256).
 2. Run **Extensions: Install from VSIX…** in VS Code 1.95 or newer. Open a trusted folder and choose **Lithocode: Open Assistant**.
 3. Select code and choose **Ask About Selection**. Edit the draft and press **Ctrl+Enter** to send. Each question starts fresh. Choose **Terminal** for an interactive editing session.
+4. For Remote SSH, WSL or containers, install the extension and CLI on the workspace host and set `lithocode.executable` and cloud settings in Remote settings. An executable inside the workspace is refused.
 
 <img src="vscode/media/local-review.png" width="365" alt="Lithocode sidebar showing a read-only local model explaining how the Android client handles pairing tokens">
 
@@ -144,7 +145,7 @@ litho cloud claude
 
 Pipe a question to `litho cloud codex --ask` or `litho cloud claude --ask` for one-shot use. Codex uses ephemeral execution with a read-only sandbox. Claude Code uses plan mode with Read, Grep and Glob as the built-in tools. Interactive launches follow the official client's normal permissions. No Lithocode YOLO flag is forwarded. Provider configuration, project instructions, hooks and connected servers may still apply.
 
-For VS Code, enable `lithocode.allowCloud` on the workspace host only where permitted. Select the provider, then choose **Sign in** for the official login flow. Each cloud action requires confirmation. **Open Claude Code** launches Anthropic's separate extension. Its environment and billing are independent, so Lithocode warns if it detects a key. Lithocode never falls back to cloud when local inference fails.
+For VS Code, enable `lithocode.allowCloud` on the workspace host only where permitted; use Remote settings in SSH, WSL and container windows. A Codex or Claude CLI inside the workspace is ignored; install it outside the project. Select the provider, then choose **Sign in** for the official login flow. Each cloud action requires confirmation. **Open Claude Code** launches Anthropic's separate extension. Its environment and billing are independent, so Lithocode warns if it detects a key. Lithocode never falls back to cloud when local inference fails.
 
 **Workplace use** requires an approved account, repository and provider configuration. Check billing and data retention with your administrator. A personal subscription does not confer permission to upload work code. API credentials, gateways or environment settings can change where requests go and who pays. Verify the official CLI's status before sending data. See [Codex authentication](https://developers.openai.com/codex/auth/), [Claude Code authentication](https://code.claude.com/docs/en/authentication) and [Claude Code usage terms](https://code.claude.com/docs/en/legal-and-compliance).
 
@@ -152,7 +153,7 @@ For VS Code, enable `lithocode.allowCloud` on the workspace host only where perm
 
 | Symptom | First check |
 |---|---|
-| `litho` is missing | Add Cargo’s bin directory to PATH and reopen the terminal. In VS Code set `lithocode.executable` to the absolute binary path on the workspace host. |
+| `litho` is missing | Add Cargo’s bin directory to PATH and reopen the terminal. In VS Code set `lithocode.executable` to the absolute binary path on the workspace host outside the project; use Remote settings for SSH, WSL and containers. |
 | No local response | Run `litho --status` in the workspace. Check the server has loaded a model and that the address and context size match. |
 | New command or setting is missing | Compare the installed VSIX with the [latest release](https://github.com/cameronfenton/lithocode/releases). Update both components and reload VS Code. |
 | Unexpected provider billing | Stop sending prompts. Check [Claude billing mode](#use-the-official-clis) and the official client’s active account. |

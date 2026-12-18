@@ -1,5 +1,11 @@
 # Lithocode progress
 
+## 2026-12-18 · D · Remote SSH guidance
+
+The extension now refuses a `lithocode.executable` inside the open workspace and explains where to install it, while still allowing an absolute executable outside the project. Panel errors for disabled cloud, sign-in, Claude Code handoff and the executable setting now direct SSH, WSL and container users to Remote settings on the workspace host. The CLI error for a missing Codex or Claude CLI now says that workspace-local CLIs are ignored, without relaxing the existing absolute-PATH and outside-workspace checks. Both READMEs describe Remote settings for `lithocode.executable`, `lithocode.allowCloud` and `lithocode.claudeUseApiKey`. New extension and Rust cloud tests cover the in-workspace refusal and guidance; the local test and lint checks pass. The live check on a real Remote SSH host is still open; mark D · Remote SSH verified only after that check.
+
+Merged the previous increment to `main` at `a75fe93`; [dev run 50373687977](https://github.com/cameronfenton/lithocode/actions/runs/50373687977) and [main run 50375078752](https://github.com/cameronfenton/lithocode/actions/runs/50375078752) passed the desktop and Android jobs. `github-smoke` remains red on the empty owner-created `v0.5.5` release. Next: verify on a Remote SSH host, then D · Compatibility.
+
 ## 2026-12-18 · VS Code cloud, diff, keyboard, theme and scroll acceptance
 
 Ran the remaining VS Code live checks in a real VS Code 1.150 window with an isolated profile, fresh source VSIX, a fake local model server and native fake Codex/Claude CLIs. Switching providers local → Codex → Claude mid-draft kept the draft and updated the hints, and a full window reload restored provider `claude` and the draft. Fake Codex and Claude requests showed the expected confirmation dialogs; Codex received `exec --ephemeral --sandbox read-only -` and Claude received `-p --output-format stream-json --verbose --permission-mode plan --tools Read,Grep,Glob --no-session-persistence`, both with only the new prompt on stdin. The live check found a real bug: Claude cloud JSONL events were rendered as raw text and its tool input arrived as a string. `vscode/runner.js` now parses Claude cloud JSONL, normalizes tool input to an object and keeps Codex plain text; a new runner test covers both paths, and 30 extension tests pass.

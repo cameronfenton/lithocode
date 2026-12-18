@@ -129,7 +129,7 @@ fn resolve(v: Vendor) -> Result<PathBuf> {
         }
     }
     bail!(
-        "{} CLI was not found in an absolute PATH directory",
+        "{} CLI was not found in an absolute PATH directory. Install it outside the workspace; workspace-local CLIs are ignored.",
         match v {
             Vendor::Codex => "Codex",
             Vendor::Claude => "Claude",

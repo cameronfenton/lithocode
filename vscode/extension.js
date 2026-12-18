@@ -33,7 +33,7 @@ function activate(context) {
     if (!folders?.length) throw Error('Open a project folder first.');
     const folder = folders.length === 1 ? folders[0] : await window.showWorkspaceFolderPick();
     if (!folder) return;
-    const binary = runner.executable(config().get('executable'));
+    const binary = runner.executable(config().get('executable'), folders.map(folder => folder.uri.fsPath));
     const claude = provider === 'claude';
     const optIn = claude && useApiKey();
     const args = runner.args(provider,action,enabled(),optIn);
@@ -43,7 +43,7 @@ function activate(context) {
         'Use '+provider+' in '+folder.name+'? The official CLI may send your prompt and project context to its provider and use billable credentials. Only continue for approved work.';
       const notice = claude ? 'Billing mode: '+billing()+'. ' : '';
       if (await window.showWarningMessage(notice+message,{modal:true},'Continue') !== 'Continue') return;
-      if (!enabled()) throw Error('Cloud disabled.');
+      if (!enabled()) throw Error('Cloud disabled. Enable lithocode.allowCloud in user or Remote settings on the workspace host if permitted.');
       if (claude && optIn !== useApiKey()) throw Error('Billing mode changed. Review it and try again.');
     }
     if (action !== 'ask') {
@@ -62,7 +62,7 @@ function activate(context) {
   async function choose(action) {
     const options = action==='login' ? [] : ['local'];
     if (enabled()) options.push('codex','claude');
-    if (!options.length) throw Error('Enable lithocode.allowCloud in user settings to sign in.');
+    if (!options.length) throw Error('Enable lithocode.allowCloud in user or Remote settings on the workspace host to sign in.');
     const provider = options.length===1 ? options[0] : await window.showQuickPick(options,{placeHolder:'Choose a CLI'});
     if (provider) await launch(provider,action);
   }
@@ -71,7 +71,7 @@ function activate(context) {
     if (!workspace.isTrusted) throw Error('Lithocode requires a trusted workspace.');
     if (!enabled()) {
       const choice = await window.showInformationMessage(
-        'Enable Lithocode: Allow Cloud in user settings to open Claude Code, then try again.',
+        'Enable Lithocode: Allow Cloud in user or Remote settings on the workspace host to open Claude Code, then try again.',
         'Open Settings');
       if (choice) await commands.executeCommand('workbench.action.openSettings','lithocode.allowCloud');
       return;
