@@ -51,6 +51,11 @@
         "category": "Lithocode"
       },
       {
+        "command": "lithocode.appendSelection",
+        "title": "Append Selection to Prompt",
+        "category": "Lithocode"
+      },
+      {
         "command": "lithocode.reviewFile",
         "title": "Review Active File Changes",
         "category": "Lithocode"
@@ -72,6 +77,11 @@
           "command": "lithocode.selection",
           "when": "editorHasSelection",
           "group": "navigation@21"
+        },
+        {
+          "command": "lithocode.appendSelection",
+          "when": "editorHasSelection",
+          "group": "navigation@22"
         }
       ]
     },

@@ -95,7 +95,6 @@ function activate(context) {
     if (!editor || editor.selection.isEmpty) throw Error('Select some code first.');
     const text = editor.document.getText(editor.selection);
     if (Buffer.byteLength(text)>7500000) throw Error('Select a smaller region.');
-    pending = 'Explain this selection:\n\n'+text;
     const doc = editor.document;
     const startLine = doc.lineAt(editor.selection.start).lineNumber + 1;
     const endLine = doc.lineAt(editor.selection.end).lineNumber + 1;
@@ -103,6 +102,21 @@ function activate(context) {
     pending = 'Explain this selection in '+where+':\n\n'+text;
     await open();
     if (view && await post('draft',pending)) pending='';
+  });
+  register('appendSelection',async()=>{
+    const editor = window.activeTextEditor;
+    if (!editor || editor.selection.isEmpty) throw Error('Select some code first.');
+    const text = editor.document.getText(editor.selection);
+    if (Buffer.byteLength(text)>7500000) throw Error('Select a smaller region.');
+    const doc = editor.document;
+    const startLine = doc.lineAt(editor.selection.start).lineNumber + 1;
+    const endLine = doc.lineAt(editor.selection.end).lineNumber + 1;
+    const where = workspace.asRelativePath(doc.uri) + (startLine === endLine ? ':'+startLine : ':'+startLine+'-'+endLine);
+    const block = where+'\n'+text;
+    const draft = state.draft ? state.draft.replace(/\s+$/,'')+'\n\n'+block : block;
+    state.draft = draft.slice(0,8000000);
+    await open();
+    if (view) post('draft',state.draft);
   });
   register('reviewFile', () => require('./review')(vscode));
   const panda = fs.readFileSync(context.asAbsolutePath('media/panda.png')).toString('base64');
