@@ -1,5 +1,9 @@
 # Lithocode progress
 
+## 2026-12-17 · C · Controls (partial)
+
+The sidebar opens rendered links in the browser with a visible focus ring, and a machine-scoped `lithocode.confirmWorkspaceEdits` preference (default on) is sent to the panel on load and on change, with the hint noting when confirmation is off. Append Selection to Prompt adds the file path and line range to the draft without sending. Twenty-two editor tests and the docs check pass. Still open: file paths as clickable links, pausing auto-scroll on scroll-up verification, and streaming Claude text and tools. Next is C · Controls acceptance in isolated workspaces.
+
 ## 2026-12-17 · YOLO step limit
 
 YOLO mode (`--yolo` or `/yolo on`) now ignores the step limit and the tool call ceiling and runs until the model stops calling tools. All other access modes keep the existing `--max-steps` behavior unchanged, including the single-question sidebar. The full Rust test suite, formatting and Clippy pass on Windows. Next is C · Controls.
