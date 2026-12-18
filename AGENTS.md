@@ -23,6 +23,13 @@
 - Split broad goals into small single-file `/task` items and execute only one per turn.
 - When a test fails, read only ±30 lines around the failure location instead of the whole file.
 
+## Tool & Context Hygiene
+
+- Use `rg`/`search_code` (or the `search` tool) to locate symbols before `read_file`; never read whole files to find something a search can pinpoint.
+- Read targeted line slices with `start`/`end` instead of full files; stop reading as soon as you have enough context to act.
+- Batch related shell commands into a single call to stay within the per-turn shell limit.
+- Prefer the narrowest test that covers the change; avoid re-reading files you have already inspected this turn.
+
 ## Pre-Push CI Verification
 
 Before every `git push`, run the full `.github/workflows/ci.yml` check suite locally so CI failures are caught before they reach GitHub Actions:

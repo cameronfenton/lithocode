@@ -12,6 +12,14 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+/// Default per-read cap for `read_file` output: at most 8000 characters and
+/// 200 lines, with a line-range hint when truncated.
+pub const READ_FILE_CHAR_LIMIT: usize = 8000;
+pub const READ_FILE_LINE_LIMIT: usize = 200;
+/// Maximum `read_file` calls allowed per turn before the agent guard
+/// soft-blocks with a tool error.
+pub const READ_FILE_CALLS_PER_TURN: usize = 8;
+
 pub fn clean(s: &str) -> String {
     s.chars()
         .filter(|&c| {
@@ -83,7 +91,7 @@ pub fn schemas(access: &str) -> Vec<Value> {
     let mut v = vec![
         schema(
             "read_file",
-            "Read a UTF-8 source file relative to the current directory. Optional start and end are 1-based line numbers as strings. Without an explicit end, at most 150 lines are returned with a truncation note.",
+            "Read a UTF-8 source file relative to the current directory. Optional start and end are 1-based line numbers as strings. Without an explicit end, at most 200 lines and 8000 characters are returned with a truncation note.",
             &["path"],
             &["start", "end"],
         ),
@@ -424,16 +432,26 @@ impl Workspace {
             let end = prop(input, "end").parse::<usize>().ok();
             let limit = end
                 .map(|e| e.saturating_add(1).saturating_sub(start))
-                .unwrap_or(150);
+                .unwrap_or(READ_FILE_LINE_LIMIT);
             let shown = lines.len().min(limit);
             let mut out = lines[..shown].join("\n");
-            if lines.len() > shown {
+            // Default working budget: cap read_file output at 8000 chars with
+            // a line-range hint so one read cannot exhaust the turn budget.
+            if out.len() > READ_FILE_CHAR_LIMIT {
+                let head: String = out.chars().take(READ_FILE_CHAR_LIMIT).collect();
+                let cut = head.lines().count();
+                out = format!(
+                    "{head}\n[truncated at {} characters / line {}; pass start/end to read more]",
+                    READ_FILE_CHAR_LIMIT,
+                    start + cut - 1
+                );
+            } else if lines.len() > shown {
                 out.push_str(&format!(
                     "\n[truncated after line {}; pass start/end to read more]",
                     start + shown - 1
                 ));
             }
-            return Ok(out.chars().take(24000).collect());
+            return Ok(out);
         }
         let create = name == "create_file";
         let old = if create { None } else { Some(read(&p)?) };

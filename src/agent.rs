@@ -35,6 +35,46 @@ pub fn trim_tool_outputs(messages: &mut [Value]) -> usize {
     trimmed
 }
 
+/// Collapse `read_file` tool_result outputs older than the most recent
+/// `keep` ones in `messages`, keeping the newest `keep` intact. Returns the
+/// number of outputs collapsed.
+pub fn collapse_old_read_outputs(messages: &mut [Value], keep: usize) -> usize {
+    const COLLAPSED: &str = "[read_file output collapsed to reclaim context]";
+    let mut ids: Vec<String> = vec![];
+    for m in messages.iter() {
+        if let Some(blocks) = m["content"].as_array() {
+            for b in blocks {
+                if b["type"] == "tool_result"
+                    && b.get("tool_name").and_then(Value::as_str) == Some("read_file")
+                {
+                    ids.push(b["tool_use_id"].as_str().unwrap_or_default().to_owned());
+                }
+            }
+        }
+    }
+    let cutoff = ids.len().saturating_sub(keep);
+    let stale: std::collections::HashSet<&str> = ids[..cutoff].iter().map(String::as_str).collect();
+    let mut collapsed = 0;
+    for m in messages.iter_mut() {
+        let Some(blocks) = m["content"].as_array_mut() else {
+            continue;
+        };
+        for b in blocks.iter_mut() {
+            if b["type"] != "tool_result"
+                || b.get("tool_name").and_then(Value::as_str) != Some("read_file")
+            {
+                continue;
+            }
+            let id = b["tool_use_id"].as_str().unwrap_or_default();
+            if stale.contains(id) && b["content"].as_str().is_some_and(|c| c != COLLAPSED) {
+                b["content"] = json!(COLLAPSED);
+                collapsed += 1;
+            }
+        }
+    }
+    collapsed
+}
+
 /// True when Basalt aborted the request because system RAM is low,
 /// e.g. `RAM low (guard): request stopped`.
 pub fn is_ram_low_error(e: &anyhow::Error) -> bool {
@@ -235,27 +275,95 @@ pub fn trim_oldest(messages: &mut Vec<Value>) -> bool {
         false
     }
 }
-/// True when appending `entry` to `recent` would repeat the exact same call
-/// three times in a row, or complete a two-call cycle (A, B, A, B, A, B).
-/// The same-tool run guard allows up to six consecutive identical calls.
-fn duplicate_blocked(recent: &[(String, String)], entry: &(String, String)) -> bool {
-    let mut seq = recent.to_vec();
-    seq.push(entry.clone());
-    let n = seq.len();
-    if n >= 3 && seq[n - 1] == seq[n - 2] && seq[n - 2] == seq[n - 3] {
-        return true;
-    }
-    if n >= 7 && entry.0 == "shell" && seq[n - 7..n].iter().all(|(tool, _)| tool == &entry.0) {
-        return true;
-    }
-    if n >= 6 {
-        let a = &seq[n - 2];
-        let b = &seq[n - 1];
-        if a != b && seq[n - 6] == *a && seq[n - 5] == *b && seq[n - 4] == *a && seq[n - 3] == *b {
-            return true;
+/// Canonical fingerprint of a tool call: tool name plus its arguments with
+/// object keys sorted, so the same call always hashes to the same key.
+pub fn canonical_fingerprint(name: &str, args: &Value) -> (String, String) {
+    (name.to_owned(), canonical_json(args))
+}
+
+fn canonical_json(value: &Value) -> String {
+    match value {
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            let parts: Vec<String> = keys
+                .into_iter()
+                .map(|k| format!("{}:{}", k, canonical_json(&map[k])))
+                .collect();
+            format!("{{{}}}", parts.join(","))
         }
+        Value::Array(items) => {
+            let parts: Vec<String> = items.iter().map(canonical_json).collect();
+            format!("[{}]", parts.join(","))
+        }
+        other => other.to_string(),
     }
-    false
+}
+
+/// Tools that mutate the workspace; after any of them runs, the seen-call
+/// fingerprints are cleared so a repeated call is no longer a duplicate.
+pub fn is_mutating_tool(name: &str) -> bool {
+    matches!(name, "edit_file" | "create_file" | "shell")
+}
+
+/// Distinct shell calls allowed per turn before the guard soft-blocks.
+pub const SHELL_CALLS_PER_TURN: usize = 15;
+
+/// Outcome of checking a tool call against the seen-call fingerprints.
+#[derive(Debug, PartialEq, Eq)]
+pub enum DuplicateVerdict {
+    /// Fresh call: record the fingerprint and run it.
+    Allow,
+    /// Exact repeat of an already-seen (tool, canonical args) fingerprint.
+    /// The turn continues with a soft tool error instead of a hard stop.
+    SoftBlock(String),
+    /// More than `SHELL_CALLS_PER_TURN` distinct shell calls in one turn.
+    ShellLimit,
+    /// More than `READ_FILE_CALLS_PER_TURN` read_file calls in one turn.
+    ReadFileLimit,
+}
+
+/// Guard state for one turn: the fingerprints of calls already seen this
+/// turn and how many distinct shell calls have run.
+#[derive(Default)]
+pub struct DuplicateGuard {
+    seen: Vec<(String, String)>,
+    shell_calls: usize,
+    read_file_calls: usize,
+}
+
+impl DuplicateGuard {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// Clear all seen fingerprints, e.g. after a file-mutating tool ran.
+    pub fn clear(&mut self) {
+        self.seen.clear();
+    }
+    /// Check `entry` (fingerprint from `canonical_fingerprint`) against the
+    /// fingerprints seen so far this turn.
+    pub fn check(&mut self, entry: &(String, String)) -> DuplicateVerdict {
+        if entry.0 == "shell" {
+            self.shell_calls += 1;
+            if self.shell_calls > SHELL_CALLS_PER_TURN {
+                return DuplicateVerdict::ShellLimit;
+            }
+        }
+        if entry.0 == "read_file" {
+            self.read_file_calls += 1;
+            if self.read_file_calls > crate::tools::READ_FILE_CALLS_PER_TURN {
+                return DuplicateVerdict::ReadFileLimit;
+            }
+        }
+        if self.seen.contains(entry) {
+            return DuplicateVerdict::SoftBlock(format!(
+                "Duplicate tool call blocked: `{}` was already called with identical arguments this turn. Vary the arguments or stop repeating it.",
+                entry.0
+            ));
+        }
+        self.seen.push(entry.clone());
+        DuplicateVerdict::Allow
+    }
 }
 
 pub struct Agent {
@@ -373,7 +481,7 @@ impl Agent {
         let mut attempted_summary = false;
         // YOLO (auto access) runs until the model stops calling tools.
         let unlimited = self.workspace.access == "auto";
-        let mut recent: Vec<(String, String)> = vec![];
+        let mut guard = DuplicateGuard::new();
         let mut step = 0;
         loop {
             ensure!(!cancel.load(Ordering::Relaxed), "Cancelled");
@@ -536,37 +644,67 @@ impl Agent {
             for (id, name, args) in actions {
                 ensure!(!cancel.load(Ordering::Relaxed), "Cancelled");
                 calls += 1;
-                let key = (name.clone(), args.to_string());
-                if duplicate_blocked(&recent, &key) {
-                    bail!(
-                        "Duplicate tool call blocked: repeated `{}` calls detected. Stopping turn.",
-                        name
-                    );
-                }
-                recent.push(key);
-                event("tool", json!({"name":name,"input":args}));
+                let key = canonical_fingerprint(name, args);
+                let verdict = guard.check(&key);
                 let mut result = json!({"type":"tool_result","tool_use_id":id});
-                match self.workspace.run(name, args, approve, cancel) {
-                    Ok(text) => {
-                        result["content"] = json!(text);
-                        event("toolResult", json!({"name":name}));
-                    }
-                    Err(e) => {
-                        if cancel.load(Ordering::Relaxed)
-                            || e.to_string().to_lowercase().contains("declined")
-                        {
-                            return Err(e);
-                        }
+                match verdict {
+                    DuplicateVerdict::SoftBlock(message) => {
                         result["is_error"] = json!(true);
-                        result["content"] = json!(e.to_string());
-                        event("toolResult", json!({"name":name,"error":e.to_string()}));
-                        event("status", json!({"status":e.to_string()}));
+                        result["content"] = json!(message);
+                        event("toolResult", json!({"name":name,"error":message}));
+                        event("status", json!({"status":message}));
+                    }
+                    DuplicateVerdict::ShellLimit => {
+                        let message = format!(
+                            "Shell call limit reached: at most {SHELL_CALLS_PER_TURN} distinct shell calls per turn. Batch related commands into fewer calls."
+                        );
+                        result["is_error"] = json!(true);
+                        result["content"] = json!(message);
+                        event("toolResult", json!({"name":name,"error":message}));
+                        event("status", json!({"status":message}));
+                    }
+                    DuplicateVerdict::ReadFileLimit => {
+                        let message = format!(
+                            "read_file call limit reached: at most {} read_file calls per turn. Use targeted start/end ranges or search instead.",
+                            crate::tools::READ_FILE_CALLS_PER_TURN
+                        );
+                        result["is_error"] = json!(true);
+                        result["content"] = json!(message);
+                        event("toolResult", json!({"name":name,"error":message}));
+                        event("status", json!({"status":message}));
+                    }
+                    DuplicateVerdict::Allow => {
+                        event("tool", json!({"name":name,"input":args}));
+                        match self.workspace.run(name, args, approve, cancel) {
+                            Ok(text) => {
+                                result["content"] = json!(text);
+                                result["tool_name"] = json!(name);
+                                event("toolResult", json!({"name":name}));
+                            }
+                            Err(e) => {
+                                if cancel.load(Ordering::Relaxed)
+                                    || e.to_string().to_lowercase().contains("declined")
+                                {
+                                    return Err(e);
+                                }
+                                result["is_error"] = json!(true);
+                                result["content"] = json!(e.to_string());
+                                event("toolResult", json!({"name":name,"error":e.to_string()}));
+                                event("status", json!({"status":e.to_string()}));
+                            }
+                        }
+                        if is_mutating_tool(name) {
+                            guard.clear();
+                        }
                     }
                 }
                 observe(name, &result);
                 results.push(result);
             }
             messages.push(json!({"role":"user","content":results}));
+            // Collapse read_file outputs older than the four most recent in
+            // the active turn history to keep the working budget available.
+            collapse_old_read_outputs(&mut messages, 4);
             // Resilient memory persistence: between turns, trim the OS working
             // set and compact older tool outputs when free system RAM is tight.
             if self.auto_reclaim {
@@ -648,34 +786,88 @@ fn pre_request_ram_threshold_is_1500_mib() {
 }
 
 #[test]
-fn duplicate_guard_blocks_three_in_a_row() {
-    let a = ("read_file".to_string(), "src/main.rs".to_string());
-    let mut recent = vec![];
-    assert!(!duplicate_blocked(&recent, &a));
-    recent.push(a.clone());
-    assert!(!duplicate_blocked(&recent, &a));
-    recent.push(a.clone());
-    assert!(duplicate_blocked(&recent, &a));
+fn canonical_fingerprint_ignores_key_order() {
+    let a = canonical_fingerprint("read_file", &json!({"path":"a.txt","start":"1"}));
+    let b = canonical_fingerprint("read_file", &json!({"start":"1","path":"a.txt"}));
+    assert_eq!(a, b);
+    let c = canonical_fingerprint("read_file", &json!({"path":"a.txt","start":"2"}));
+    assert_ne!(a, c);
+    let d = canonical_fingerprint("shell", &json!({"command":"ls"}));
+    assert_ne!(a, d);
 }
 
 #[test]
-fn duplicate_guard_blocks_two_call_cycle() {
-    let a = ("edit_file".to_string(), "{}".to_string());
-    let b = ("shell".to_string(), "{}".to_string());
-    let mut recent = vec![a.clone(), b.clone(), a.clone(), b.clone(), a.clone()];
-    assert!(duplicate_blocked(&recent, &b));
-    recent.push(b.clone());
-    assert!(duplicate_blocked(&recent, &a));
+fn guard_soft_blocks_exact_repeats() {
+    let mut guard = DuplicateGuard::new();
+    let key = canonical_fingerprint("read_file", &json!({"path":"a.txt"}));
+    assert_eq!(guard.check(&key), DuplicateVerdict::Allow);
+    assert!(matches!(guard.check(&key), DuplicateVerdict::SoftBlock(_)));
 }
 
 #[test]
-fn duplicate_guard_allows_interleaved_calls() {
-    let a = ("edit_file".to_string(), "{}".to_string());
-    let b = ("shell".to_string(), "{}".to_string());
-    let c = ("read_file".to_string(), "{}".to_string());
-    let mut recent = vec![a.clone(), b.clone(), a.clone(), c.clone()];
-    assert!(!duplicate_blocked(&recent, &b));
-    assert!(!duplicate_blocked(&recent, &c));
-    recent.push(a.clone());
-    assert!(!duplicate_blocked(&recent, &a));
+fn guard_allows_same_tool_different_args() {
+    let mut guard = DuplicateGuard::new();
+    for i in 0..7 {
+        let key = canonical_fingerprint("read_file", &json!({"path":format!("{i}.txt")}));
+        assert_eq!(guard.check(&key), DuplicateVerdict::Allow);
+    }
+}
+
+#[test]
+fn guard_clears_after_mutating_tool() {
+    let mut guard = DuplicateGuard::new();
+    let key = canonical_fingerprint("read_file", &json!({"path":"a.txt"}));
+    assert_eq!(guard.check(&key), DuplicateVerdict::Allow);
+    assert!(matches!(guard.check(&key), DuplicateVerdict::SoftBlock(_)));
+    assert!(is_mutating_tool("edit_file"));
+    assert!(is_mutating_tool("create_file"));
+    assert!(is_mutating_tool("shell"));
+    assert!(!is_mutating_tool("read_file"));
+    guard.clear();
+    assert_eq!(guard.check(&key), DuplicateVerdict::Allow);
+}
+
+#[test]
+fn guard_allows_fifteen_distinct_shell_calls() {
+    let mut guard = DuplicateGuard::new();
+    for i in 0..SHELL_CALLS_PER_TURN {
+        let key = canonical_fingerprint("shell", &json!({"command":format!("echo {i}")}));
+        assert_eq!(guard.check(&key), DuplicateVerdict::Allow, "{i}");
+    }
+    let key = canonical_fingerprint("shell", &json!({"command":"echo 15"}));
+    assert_eq!(guard.check(&key), DuplicateVerdict::ShellLimit);
+}
+
+#[test]
+fn guard_limits_read_file_calls_per_turn() {
+    let mut guard = DuplicateGuard::new();
+    for i in 0..crate::tools::READ_FILE_CALLS_PER_TURN {
+        let key = canonical_fingerprint("read_file", &json!({"path":format!("{i}.txt")}));
+        assert_eq!(guard.check(&key), DuplicateVerdict::Allow, "{i}");
+    }
+    let key = canonical_fingerprint("read_file", &json!({"path":"extra.txt"}));
+    assert_eq!(guard.check(&key), DuplicateVerdict::ReadFileLimit);
+}
+
+#[test]
+fn collapse_keeps_four_most_recent_read_outputs() {
+    let mut m = vec![json!({"role":"user","content":[
+        {"type":"tool_result","tool_use_id":"a","tool_name":"read_file","content":"old a"},
+        {"type":"tool_result","tool_use_id":"b","tool_name":"read_file","content":"old b"},
+        {"type":"tool_result","tool_use_id":"c","tool_name":"read_file","content":"old c"},
+        {"type":"tool_result","tool_use_id":"d","tool_name":"read_file","content":"old d"},
+        {"type":"tool_result","tool_use_id":"e","tool_name":"read_file","content":"new e"},
+        {"type":"tool_result","tool_use_id":"f","tool_name":"shell","content":"shell f"},
+    ]})];
+    assert_eq!(collapse_old_read_outputs(&mut m, 4), 1);
+    let blocks = m[0]["content"].as_array().unwrap();
+    assert_eq!(
+        blocks[0]["content"],
+        "[read_file output collapsed to reclaim context]"
+    );
+    assert_eq!(blocks[1]["content"], "old b");
+    assert_eq!(blocks[4]["content"], "new e");
+    assert_eq!(blocks[5]["content"], "shell f");
+    // Collapsing again is a no-op.
+    assert_eq!(collapse_old_read_outputs(&mut m, 4), 0);
 }

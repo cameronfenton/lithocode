@@ -1,5 +1,9 @@
 # Lithocode progress
 
+## 2026-12-17 · v0.5.0 · Duplicate guard and read budget fixes
+
+The duplicate-tool-call guard now keys on (tool name, canonical JSON arguments) instead of tool name alone: exact repeats return a soft tool error that lets the turn continue, seen fingerprints clear after any file-mutating tool runs, and up to 15 distinct shell calls per turn are allowed. To fix the working-budget abort, `read_file` defaults to 200 lines / 8000 characters with a line-range hint, is capped at 8 calls per turn with a soft tool error, and read outputs older than the 4 most recent collapse in the active turn history. AGENTS.md gained a Tool & Context Hygiene section. Seven new unit tests plus a workspace truncation test cover the changes; `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` pass on Windows. Next is C · Controls acceptance in isolated workspaces.
+
 ## 2026-12-17 · v0.5.0 · Instruction discovery, paste fix, auto-reclaim
 
 Three increments landed on `dev`. Without `--instructions`, Lithocode now loads `AGENTS.md` from the workspace root, falling back to `CLAUDE.md`; `--no-instructions` skips loading and `/instructions auto` reloads the default file. Windows Terminal multiline pastes with CRLF endings are normalized to LF and burst Enter keystrokes insert newlines instead of submitting the draft. `--auto-reclaim` (default) compacts oversized tool outputs, trims the Windows working set between turns and retries Basalt RAM-low aborts; `--no-auto-reclaim` disables it, and `session_cache` in `config.json` relocates the session directory. Unit tests cover instruction precedence, paste normalization and output trimming. Next is C · Controls acceptance in isolated workspaces. A new roadmap item adds a `Ctrl+O` TUI toggle for expanding or collapsing tool and command details, defaulting to the compact view.

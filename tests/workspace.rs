@@ -102,8 +102,8 @@ fn read_file_ranges_and_truncation() {
     fs::write(dir.path().join("big.txt"), text).unwrap();
     let whole = run(&mut w, "read_file", json!({"path":"big.txt"})).unwrap();
     assert!(whole.starts_with("line 1\nline 2"));
-    assert!(whole.contains("[truncated after line 150; pass start/end to read more]"));
-    assert!(!whole.contains("line 151\n"));
+    assert!(whole.contains("line 200"));
+    assert!(!whole.contains("line 201\n"));
     let ranged = run(
         &mut w,
         "read_file",
@@ -116,6 +116,20 @@ fn read_file_ranges_and_truncation() {
     let tail = run(&mut w, "read_file", json!({"path":"big.txt","start":"199"})).unwrap();
     assert!(tail.starts_with("line 199\nline 200"));
     assert!(!tail.contains("truncated"));
+}
+#[test]
+fn read_file_caps_default_output_at_8000_chars() {
+    let dir = tempdir().unwrap();
+    let mut w = Workspace::new(dir.path().into(), "read".into()).unwrap();
+    let text: String = (1..=500)
+        .map(|i| format!("line {i} {}", "x".repeat(60)))
+        .collect::<String>();
+    fs::write(dir.path().join("wide.txt"), text).unwrap();
+    let out = run(&mut w, "read_file", json!({"path":"wide.txt"})).unwrap();
+    assert!(out.len() <= lithocode::tools::READ_FILE_CHAR_LIMIT + 128);
+    assert!(out.contains("pass start/end to read more"));
+    // The line cap is 200 by default.
+    assert!(!out.contains("line 201"));
 }
 #[test]
 fn estimates_clamp_and_interpolate() {

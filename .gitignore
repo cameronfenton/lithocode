@@ -15,3 +15,4 @@ local.properties
 *.dpapi
 *.vsix
 /mobile/target/
+overnight.ps1
