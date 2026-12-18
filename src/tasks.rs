@@ -236,6 +236,27 @@ fn operate(query: &str, project: &Path, home: &Path) -> Result<Option<String>> {
     Ok(None)
 }
 
+/// Counts of `(open, done, blocked)` tasks; blocked tasks are open tasks
+/// with at least one unfinished prerequisite.
+pub fn summary_counts() -> Result<(usize, usize, usize)> {
+    summary_counts_at(&std::env::current_dir()?, &crate::calibrate::home())
+}
+fn summary_counts_at(project: &Path, home: &Path) -> Result<(usize, usize, usize)> {
+    let tasks = load_at(&file_at(home, project)?)?;
+    let done = tasks.iter().filter(|t| t.done).count();
+    let blocked = tasks
+        .iter()
+        .filter(|t| {
+            !t.done
+                && t.depends
+                    .iter()
+                    .any(|dep| tasks.iter().any(|d| d.id == *dep && !d.done))
+        })
+        .count();
+    let open = tasks.iter().filter(|t| !t.done).count();
+    Ok((open - blocked, done, blocked))
+}
+
 /// Handle project-scoped task commands; unrelated input returns None.
 pub fn command(query: &str) -> Result<Option<String>> {
     operate(query, &std::env::current_dir()?, &crate::calibrate::home())
@@ -354,6 +375,21 @@ mod tests {
         );
         run("/done 3")?;
         assert_eq!(next_ready_at(temp.path(), temp.path())?, None);
+        Ok(())
+    }
+    #[test]
+    fn summary_counts_covers_empty_blocked_and_mixed_states() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let run = |q| operate(q, temp.path(), temp.path());
+        assert_eq!(summary_counts_at(temp.path(), temp.path())?, (0, 0, 0));
+        run("/task a")?;
+        run("/task b")?;
+        run("/depends 2 1")?;
+        assert_eq!(summary_counts_at(temp.path(), temp.path())?, (1, 0, 1));
+        run("/done 1")?;
+        assert_eq!(summary_counts_at(temp.path(), temp.path())?, (1, 1, 0));
+        run("/done 2")?;
+        assert_eq!(summary_counts_at(temp.path(), temp.path())?, (0, 2, 0));
         Ok(())
     }
 }
