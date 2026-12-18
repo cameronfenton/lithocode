@@ -12,7 +12,7 @@ Open the Lithocode activity bar icon or run **Lithocode: Open Assistant**. Ask a
 
 ## Reading replies from source
 
-After v0.4.0, the sidebar streams plain text and formats headings, ordered and unordered lists, emphasis, inline code, fenced blocks and simple pipe tables when the request ends. Use a language label such as `rust`, `js`, `ts` or `python` for basic keyword and string highlighting. HTML stays literal. Replies over 64,000 UTF-16 code units stay plain to limit rendering work.
+After v0.4.0, the sidebar streams plain text and formats headings, ordered and unordered lists, emphasis, inline code, fenced blocks and simple pipe tables when the request ends. Use a language label such as `rust`, `js`, `ts` or `python` for basic keyword and string highlighting. HTML stays literal. Replies over 64,000 UTF-16 code units stay plain to limit rendering work. The sidebar keeps the provider choice, draft and visible question history for the workspace across VS Code window reloads. New Chat clears the visible history.
 
 ## Review changes from source
 

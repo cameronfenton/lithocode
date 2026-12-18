@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 
 // Loads extension.js with a fake vscode and captures webview message traffic.
-function harness({enabled=true}={}) {
+function harness({enabled=true,store={value:undefined},runner={}}={}) {
   const calls=[], handlers={}, messages=[];
   let receive, fireConfig;
   const editor = {
@@ -29,9 +29,10 @@ function harness({enabled=true}={}) {
   };
   const mod={};
   vm.runInNewContext(fs.readFileSync(require.resolve('../extension'),'utf8'),{
-    module:mod,Buffer,process:{env:{}},require:id=>id==='vscode'?vscode:id==='./runner'?{}:require(id)
+    module:mod,Buffer,process:{env:{}},require:id=>id==='vscode'?vscode:id==='./runner'?runner:require(id)
   });
-  mod.exports.activate({subscriptions:[],asAbsolutePath:p=>require.resolve('../'+p)});
+  mod.exports.activate({subscriptions:[],asAbsolutePath:p=>require.resolve('../'+p),
+    workspaceState:{get:()=>store.value,update:(k,v)=>{store.value=v;}}});
   return {calls,messages,receive,handlers,editor,fireConfig};
 }
 
@@ -107,10 +108,75 @@ test('streaming follows the bottom but pauses when the user scrolls up',()=>{
   assert.match(html,/function clearStream\(\)\{[^}]*autoScroll=true/);
 });
 
+test('provider, draft, history and reply survive a window reload',async()=>{
+  const store={value:undefined};
+  const first=harness({enabled:false,store});
+  await first.receive({type:'ready'});
+  await first.receive({type:'draft',value:'half-typed'});
+  await first.receive({type:'ask',provider:'local',prompt:'hello'});
+  await new Promise(r=>setTimeout(r,20));
+  await first.receive({type:'answer',text:'hi there'});
+  await first.receive({type:'provider',value:'codex'});
+  // A fresh extension host reads the saved workspace state.
+  const second=harness({enabled:false,store});
+  await second.receive({type:'ready'});
+  const restored=second.messages.find(m=>m.type==='state').value;
+  assert.equal(restored.provider,'codex');
+  assert.equal(restored.draft,'half-typed');
+  assert.equal(restored.history.length,1);
+  assert.equal(restored.history[0].provider,'local');
+  assert.equal(restored.history[0].a,'hi there');
+  // New Chat also clears the saved history.
+  await second.receive({type:'newChat'});
+  const third=harness({enabled:false,store});
+  await third.receive({type:'ready'});
+  assert.equal(third.messages.find(m=>m.type==='state').value.history.length,0);
+});
+
+test('question and answer are paired in history and survive a window reload',async()=>{
+  const store={value:undefined};
+  const runner={executable:()=>'/bin/true',args:()=>[],start:()=>({done:Promise.resolve('Ready'),cancel(){}})};
+  const first=harness({store,runner});
+  await first.receive({type:'ready'});
+  await first.receive({type:'ask',provider:'local',prompt:'first question'});
+  await new Promise(r=>setTimeout(r,20));
+  await first.receive({type:'answer',text:'first answer'});
+  const second=harness({store,runner});
+  await second.receive({type:'ready'});
+  const state=second.messages.find(m=>m.type==='state').value;
+  assert.equal(state.history.length,1);
+  assert.equal(state.history[0].q,'first question');
+  assert.equal(state.history[0].a,'first answer');
+  // An empty answer is not stored as a blank history item.
+  await second.receive({type:'answer',text:''});
+  assert.equal(state.history.length,1);
+});
+
+test('history renderer skips missing question or answer fields',()=>{
+  const html=fs.readFileSync(require.resolve('../media/panel.html'),'utf8');
+  assert.match(html,/if\(item\.q!==undefined\)/);
+  assert.match(html,/if\(item\.a!==undefined\)/);
+});
+
+test('provider switches are sent to the extension so reload restores them',()=>{
+  const html=fs.readFileSync(require.resolve('../media/panel.html'),'utf8');
+  assert.match(html,/provider\.onchange=\(\)=>\{[^}]*type:'provider'/);
+  assert.match(fs.readFileSync(require.resolve('../extension'),'utf8'),/m\.type==='provider'/);
+});
+
+test('status updates keep the Copy reply button in the DOM',()=>{
+  const html=fs.readFileSync(require.resolve('../media/panel.html'),'utf8');
+  // A dedicated status span is updated so the sibling copy button survives.
+  assert.match(html,/id="status"[^>]*><span id="statusText">/);
+  assert.match(html,/id="statusText"[^>]*>[^<]*<\/span><button id="copy"/);
+  assert.doesNotMatch(html,/statusBox\.textContent\s*=/);
+  assert.match(html,/statusText\.textContent=/);
+});
+
 test('panel keeps the draft on provider switch and renders history',()=>{
   const html=fs.readFileSync(require.resolve('../media/panel.html'),'utf8');
   assert.match(html,/promptBox\.oninput=.*type:'draft'/);
-  assert.match(html,/provider\.onchange=\(\)=>\{clearStream\(\);refresh\(\);\}/);
+  assert.match(html,/provider\.onchange=\(\)=>\{clearStream\(\);refresh\(\);/);
   assert.doesNotMatch(html,/provider\.onchange[\s\S]{0,40}promptBox\.value=''/);
   assert.match(html,/id="newChat"/);
   assert.match(html,/type==='state'/);

@@ -13,7 +13,14 @@ function activate(context) {
   const confirmEdits = () => config().get('confirmWorkspaceEdits',true) !== false;
   const open = () => commands.executeCommand('lithocode.chat.focus');
   let view, job, pending = '', locked = false;
-  const state = {provider:'local', history:[], draft:'', reply:''};
+  const saved = context.workspaceState?.get('lithocode.state') || {};
+  const state = {
+    provider: ['local','codex','claude'].includes(saved.provider) ? saved.provider : 'local',
+    history: Array.isArray(saved.history) ? saved.history : [],
+    draft: typeof saved.draft === 'string' ? saved.draft : '',
+    reply: typeof saved.reply === 'string' ? saved.reply : ''
+  };
+  const save = () => { Promise.resolve(context.workspaceState?.update('lithocode.state', state)).catch(()=>{}); };
   function post(type,value) { return view?.webview.postMessage({type,value}); }
   function register(key,fn) {
     context.subscriptions.push(commands.registerCommand('lithocode.'+key, async () => {
@@ -144,13 +151,23 @@ function activate(context) {
             if(pending){post('draft',pending);pending='';}
             return;
           }
-          if (m.type==='draft') {state.draft=String(m.value||'').slice(0,8000000);return;}
+          if (m.type==='draft') {state.draft=String(m.value||'').slice(0,8000000);save();return;}
+          if (m.type==='provider') {if(['local','codex','claude'].includes(m.value)){state.provider=m.value;save();}return;}
           if (m.type==='copy') {
             const text=String(m.text||'').slice(0,200000);
             if(text) env.clipboard.writeText(text);
           }
-          if (m.type==='answer') {state.history.push({provider:state.provider,a:String(m.text||'').slice(0,200000)});return;}
-          if (m.type==='newChat') {state.history=[];state.reply='';post('newChat');return;}
+          if (m.type==='answer') {
+            const text=String(m.text||'').slice(0,200000);
+            if(text){
+              const last=state.history.at(-1);
+              if(last&&last.a===undefined&&last.provider===state.provider)last.a=text;
+              else state.history.push({provider:state.provider,a:text});
+              save();
+            }
+            return;
+          }
+          if (m.type==='newChat') {state.history=[];state.reply='';save();post('newChat');return;}
           if (m.type==='cancel') {job?.cancel();return;}
           if (m.type==='openClaude') {await commands.executeCommand('lithocode.openClaude');return;}
           if (m.type==='openPath') {
@@ -168,7 +185,7 @@ function activate(context) {
           if (m.type==='settings') {commands.executeCommand('workbench.action.openSettings','lithocode.allowCloud');return;}
           if (locked || !['ask','login','terminal'].includes(m.type)) return;
           locked=true;
-          try {state.provider=m.provider;await launch(m.provider,m.type,m.prompt);}
+          try {state.provider=m.provider;save();await launch(m.provider,m.type,m.prompt);}
           catch(error){post('error',error.message);}
           finally {locked=false;post('idle',true);}
         });

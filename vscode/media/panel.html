@@ -73,12 +73,12 @@ footer{flex-wrap:wrap;gap:6px}
 <button id="openClaude" title="Sign in and chat in Anthropic’s official extension. No local server required.">Open Claude Code (Extension)</button>
 <small id="hint"></small>
 <div id="output" role="log" tabindex="0">Ask about this project or right-click selected code and choose Ask About Selection.</div>
-<div id="status" role="status">Ready<button id="copy" hidden title="Copy the latest reply to the clipboard.">Copy reply</button></div>
+<div id="status" role="status"><span id="statusText">Ready</span><button id="copy" hidden title="Copy the latest reply to the clipboard.">Copy reply</button></div>
 <textarea id="prompt" rows="6" placeholder="Ask Lithocode…  Ctrl+Enter to send" aria-label="Prompt"></textarea>
 <footer><button id="ask">Ask</button><button id="stop" disabled>Stop</button><button id="newChat" title="Clear the visible history and start a fresh question.">New Chat</button><button id="terminal">CLI Terminal</button><button id="login" hidden>Sign in</button></footer>
 <script nonce="__NONCE__">
 const api=acquireVsCodeApi(), get=id=>document.getElementById(id);
-const provider=get('provider'), promptBox=get('prompt'), output=get('output'), statusBox=get('status');
+const provider=get('provider'), promptBox=get('prompt'), output=get('output'), statusBox=get('status'), statusText=get('statusText');
 let reply='', billing='Claude sign-in', confirmEdits=true;
 let toolDetail=null, toolCard=null, genRow=null;
 const GLYPH={read:'📖',list:'🗂',search:'🔎',grep:'🔎',glob:'🗂',edit:'✏️',write:'✏️',apply:'✏️',bash:'⌨️',shell:'⌨️',run:'⌨️',fetch:'🌐',web:'🌐'};
@@ -314,7 +314,7 @@ for(const id of ['settings','terminal','login','ask','newChat'])get(id).onclick=
 get('stop').onclick=()=>send('cancel');
 get('copy').onclick=()=>{if(reply)api.postMessage({type:'copy',text:reply});};
 promptBox.oninput=()=>api.postMessage({type:'draft',value:promptBox.value});
-provider.onchange=()=>{clearStream();refresh();};
+provider.onchange=()=>{clearStream();refresh();api.postMessage({type:'provider',value:provider.value});};
 promptBox.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();get('ask').click();}};
 window.addEventListener('message',({data:{type,value}})=>{
  if(type==='billing'){billing=value;refresh();}
@@ -326,16 +326,21 @@ window.addEventListener('message',({data:{type,value}})=>{
   clearStream();
   if(value.reply)output.append(document.createTextNode(value.reply));
   for(const item of value.history||[]){
-   const q=document.createElement('p');q.className='qa';q.textContent='You ('+(item.provider||'local')+'): '+item.q;
-   const a=document.createElement('p');a.textContent='Lithocode: '+item.a;
-   output.append(q,a);
+   if(item.q!==undefined){
+    const q=document.createElement('p');q.className='qa';q.textContent='You ('+(item.provider||'local')+'): '+item.q;
+    output.append(q);
+   }
+   if(item.a!==undefined){
+    const a=document.createElement('p');a.textContent='Lithocode: '+item.a;
+    output.append(a);
+   }
   }
   linkifyPaths(output);
   refresh();return;
  }
- if(type==='newChat'){clearStream();get('copy').hidden=true;statusBox.textContent='Ready';statusBox.className='';return;}
+ if(type==='newChat'){clearStream();get('copy').hidden=true;statusText.textContent='Ready';statusBox.className='';return;}
  if(type==='draft'){promptBox.value=value;promptBox.focus();}
- if(type==='started'){clearStream();statusBox.textContent='Starting '+value+'…';statusBox.className='';}
+ if(type==='started'){clearStream();statusText.textContent='Starting '+value+'…';statusBox.className='';}
  if(type==='text'){settleTool();settleGen();reply+=value;output.append(document.createTextNode(value));follow();}
  if(type==='tool'||type==='toolDelta'){
   settleGen();
@@ -367,12 +372,12 @@ window.addEventListener('message',({data:{type,value}})=>{
   follow();
  }
  if(type==='status'){
-  statusBox.textContent=value;
+  statusText.textContent=value;
   if(/generat/i.test(value||''))ensureGen('Generating');
   else if(LABELS[value])ensureGen(value);
   else{settleTool();settleGen();}
  }
- if(type==='error'){settleTool();settleGen();statusBox.className='bad';statusBox.textContent=value;}
+ if(type==='error'){settleTool();settleGen();statusBox.className='bad';statusText.textContent=value;}
  if(type==='idle'){busy(false);settleTool();settleGen();if(reply){renderMarkdown(reply);get('copy').hidden=false;}api.postMessage({type:'answer',text:reply});}
 });
 send('ready');
