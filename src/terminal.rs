@@ -1497,6 +1497,14 @@ fn pick_with_custom(
 mod tests {
     use super::*;
     #[test]
+    fn details_toggle_flips_shared_flag() {
+        let details = AtomicBool::new(false);
+        assert!(toggle_details(&details));
+        assert!(details.load(std::sync::atomic::Ordering::Relaxed));
+        assert!(!toggle_details(&details));
+        assert!(!details.load(std::sync::atomic::Ordering::Relaxed));
+    }
+    #[test]
     fn panda_is_only_in_spacious_launch_banners() {
         // Sprite is 20x14 -> 20 cols x 7 art rows.
         assert!(panda_banner(21, 40).is_none());
