@@ -71,7 +71,7 @@ test('links URLs, pauses auto-scroll on scroll-up and copies replies', () => {
         this.childNodes = this.children;
         return old;
       },
-      set textContent(value) { this.children = [value]; this.nodeType = 3; this.childNodes = this.children; },
+      set textContent(value) { const t = {nodeType: 3, textContent: String(value), children: [String(value)], get childNodes() { return this.children; }}; this.children = [t]; this.childNodes = this.children; },
       get textContent() { return this.children.map(n => typeof n === 'string' ? n : n.textContent).join(''); }
     };
   }

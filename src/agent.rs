@@ -235,6 +235,7 @@ impl Agent {
         let mut attempted_summary = false;
         // YOLO (auto access) runs until the model stops calling tools.
         let unlimited = self.workspace.access == "auto";
+        let mut recent: Vec<(String, String)> = vec![];
         let mut step = 0;
         loop {
             ensure!(!cancel.load(Ordering::Relaxed), "Cancelled");
@@ -389,18 +390,15 @@ impl Agent {
                 event("text", json!({"text":"\n"}));
             }
             let mut results = vec![];
-            let mut recent: Vec<(String, String)> = vec![];
             for (id, name, args) in actions {
                 ensure!(!cancel.load(Ordering::Relaxed), "Cancelled");
                 calls += 1;
                 let key = (name.clone(), args.to_string());
                 if duplicate_blocked(&recent, &key) {
-                    let nudge = "Duplicate tool call blocked: you already ran this exact call with identical arguments and got the same result. Stop repeating it and try a different approach or conclude.";
-                    recent.push(key);
-                    event("toolResult", json!({"name":name,"error":nudge}));
-                    event("status", json!({"status":nudge}));
-                    results.push(json!({"type":"tool_result","tool_use_id":id,"is_error":true,"content":nudge}));
-                    continue;
+                    bail!(
+                        "Duplicate tool call blocked: repeated `{}` calls detected. Stopping turn.",
+                        name
+                    );
                 }
                 recent.push(key);
                 event("tool", json!({"name":name,"input":args}));

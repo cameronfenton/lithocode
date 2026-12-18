@@ -279,15 +279,16 @@ function linkifyPaths(root){
      const start=m.index+m[0].indexOf(path);
      if(start>at)frag.append(document.createTextNode(child.textContent.slice(at,start)));
      const a=document.createElement('a');
-     a.href='litho-path:'+path+m[2]+(m[3]?'-'+m[3]:'');
-     a.textContent=path+m[2]+(m[3]?'-'+m[3]:'');
+     const suffix=m[2]?':'+m[2]+(m[3]?'-'+m[3]:''):'';
+     a.href='litho-path:'+path+suffix;
+     a.textContent=path+suffix;
      a.title='Open '+path+' in the editor';
      frag.append(a);
-     at=start+(path+m[2]+(m[3]?'-'+m[3]:'')).length;
+     at=start+(path+suffix).length;
     }
     if(at<child.textContent.length)frag.append(document.createTextNode(child.textContent.slice(at)));
     node.replaceChild(frag,child);
-   }else if(child.nodeType===1)walk(child);
+   }else if(child.nodeType===1&&child.tagName!=='A'&&child.tag!=='a')walk(child);
   }
  };
  walk(root);

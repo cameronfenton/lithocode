@@ -17,6 +17,28 @@
 - Run the narrowest relevant test once; if it fails, show the full error output without truncation.
 - Stop immediately after a failed command or edit instead of repeating it; report the failure rather than retrying the same action.
 
+## Pre-Push CI Verification
+
+Before every `git push`, run the full `.github/workflows/ci.yml` check suite locally so CI failures are caught before they reach GitHub Actions:
+
+- `python3 tools/github_smoke.py` — verify main and dev rendered docs, tags and release checksums (skipped for pull_request events in CI).
+- `python tools/check_docs.py` — check guide links, image descriptions and social preview.
+- `npm test` in `vscode/` — VS Code extension tests.
+- `rustup update stable --no-self-update` and `rustup component add --toolchain stable rustfmt clippy` — ensure the stable toolchain with rustfmt and clippy.
+- `cargo +stable fmt --all --check` — Rust formatting.
+- `cargo +stable clippy --locked --all-targets -- -D warnings` — lint with warnings as errors.
+- `cargo +stable test --locked` — Rust test suite.
+- Linux only: `rustup target add aarch64-apple-ios aarch64-apple-ios-sim` then `cargo check --locked --manifest-path mobile/Cargo.toml --target aarch64-apple-ios --target aarch64-apple-ios-sim` — shared client types for iPhone and simulator.
+- `cargo +stable install --locked --path . --root <fresh-dir>` then run the installed CLI outside the checkout: `litho --version` and `litho --help`.
+- `python tests/mcp_stdio.py <installed-litho-binary>` — verify explicit MCP grants with an offline stdio fixture.
+- Linux only: `bash -n android/build.sh`, `bash -n vscode/test/installed.sh`, and `bash tests/linux_pairing.sh` — pairing and shell script checks.
+- Linux only: `python3 tests/mobile_ssh.py <installed-litho-binary>` — mobile SSH window changes in a Linux PTY.
+- Linux only: `python3 tests/restart_pty.py <installed-litho-binary>` — restart after an interrupted file edit in a Linux PTY.
+- Android shared client: `rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android`, `cargo fmt --manifest-path mobile/Cargo.toml --check`, `cargo test --manifest-path mobile/Cargo.toml --locked`.
+- Java to Rust interface: `cargo build --locked --manifest-path mobile/Cargo.toml`, then `javac --release 8 -d mobile/target android/src/dev/lithocode/MobileCore.java android/test/MobileCoreTest.java` and `java "-Djava.library.path=mobile/target/debug" -cp mobile/target dev.lithocode.MobileCoreTest`.
+- Android build (Linux): install SDK components (`platforms;android-35`, `build-tools;35.0.0`, `ndk;27.2.12479018`) then `bash android/build.sh --unsigned`.
+- Android build (Windows): `./android/build.ps1 -Unsigned` — build and verify alignment without signing credentials.
+
 ## Delivery
 
 - Check status and fetch first. Reproduce each issue, make one focused change and add tests. Use fake Claude for automation. Keep inference local and cloud off by default. Require explicit approval for paid requests. Require real editor checks for UI verification.
