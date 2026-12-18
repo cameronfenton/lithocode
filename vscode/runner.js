@@ -34,14 +34,32 @@ function childEnv(argv, env = process.env) {
   return Object.fromEntries(Object.entries(env).filter(([key]) => key.toUpperCase() !== 'ANTHROPIC_API_KEY'));
 }
 
+// The local CLI and Claude's cloud ask action both emit allowed JSONL events.
+// Codex and other cloud output is plain text.
+function structured(argv) {
+  const cloud = argv.indexOf('cloud');
+  return argv.includes('--jsonl') || (cloud >= 0 && argv[cloud + 1] === 'claude' && argv.includes('--ask'));
+}
+
+function toolEvent(data) {
+  if (typeof data?.input !== 'string') return data;
+  try {
+    const input = JSON.parse(data.input);
+    return {...data, input: input && typeof input === 'object' ? input : {}};
+  } catch {
+    return {...data, input: data.input ? {input: data.input} : {}};
+  }
+}
+
 function start(binary, argv, cwd, prompt, emit) {
   const local = argv.includes('--jsonl');
+  const jsonl = structured(argv);
   const child = spawn(binary, argv, {cwd, env:childEnv(argv), shell:false, windowsHide:true, detached:process.platform !== 'win32', stdio:['pipe','pipe','pipe']});
   let stopped = false, failure = '', errors = '', complete = false;
   child.stdin.on('error', e => { if (e.code !== 'EPIPE') failure = e.message; });
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', data => {errors = (errors + data).slice(-2048);});
-  if (local) {
+  if (jsonl) {
     const lines = readline.createInterface({input:child.stdout, crlfDelay:Infinity});
     lines.on('line', line => {
       if (stopped) return;
@@ -49,7 +67,7 @@ function start(binary, argv, cwd, prompt, emit) {
         const {type, data, error} = JSON.parse(line);
         if (type === 'text') emit('text', data.text);
         if (type === 'status') emit('status', data.status);
-        if (type === 'tool') emit('tool', data);
+        if (type === 'tool') emit('tool', toolEvent(data));
         if (type === 'toolDelta') emit('toolDelta', data);
         if (type === 'toolResult') emit('toolResult', data);
         if (type === 'error') failure = error;
@@ -67,7 +85,7 @@ function start(binary, argv, cwd, prompt, emit) {
     child.once('error',reject);
     child.once('close', code => {
       if (stopped) resolve('Cancelled');
-      else if (code || code === null || failure || (local && !complete)) reject(Error(failure || errors.trim() || 'CLI stopped without a result.'));
+      else if (code || code === null || failure || (jsonl && !complete)) reject(Error(failure || errors.trim() || 'CLI stopped without a result.'));
       else resolve('Ready');
     });
   });

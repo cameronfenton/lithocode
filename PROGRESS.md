@@ -1,5 +1,13 @@
 # Lithocode progress
 
+## 2026-12-18 · VS Code cloud, diff, keyboard, theme and scroll acceptance
+
+Ran the remaining VS Code live checks in a real VS Code 1.150 window with an isolated profile, fresh source VSIX, a fake local model server and native fake Codex/Claude CLIs. Switching providers local → Codex → Claude mid-draft kept the draft and updated the hints, and a full window reload restored provider `claude` and the draft. Fake Codex and Claude requests showed the expected confirmation dialogs; Codex received `exec --ephemeral --sandbox read-only -` and Claude received `-p --output-format stream-json --verbose --permission-mode plan --tools Read,Grep,Glob --no-session-persistence`, both with only the new prompt on stdin. The live check found a real bug: Claude cloud JSONL events were rendered as raw text and its tool input arrived as a string. `vscode/runner.js` now parses Claude cloud JSONL, normalizes tool input to an object and keeps Codex plain text; a new runner test covers both paths, and 30 extension tests pass.
+
+**Review Active File Changes** offered Unstaged and Staged and opened the correct diff editors: Unstaged showed index γ=3 → working γ=30, Staged showed HEAD α=1 → index α=10. An edit request in the local sidebar returned a read-only refusal and left the working tree unchanged, with “Read-only · One question at a time” and both launch labels visible. Keyboard-only use reached every control in the Tab order with a 2px focus ring, arrow keys changed provider, Ctrl+Enter sent and Enter on New Chat cleared output. Light Modern, Dark Modern and built-in Dark High Contrast applied with readable text, inputs, focus borders and links; High Contrast used button colors for Ask. A live 60-line stream paused following on Home (`autoScroll` false, scrollTop 0) while 6 more lines arrived, then resumed following on End to the bottom. The 297px narrow sidebar hid the panda with no horizontal overflow.
+
+Version numbers are now synced at 0.5.5 in `Cargo.toml`, `vscode/package.json` and `mobile/Cargo.toml`. `release.yml` now packages the VSIX with a `.sha256` and verifies tag, Cargo and package versions; signed APK packaging still needs approval for signing steps. Not checked live: the external browser link and the workspace confirmation reset path. The owner-created empty `v0.5.5` release still blocks `github-smoke`. Next: merge the tested changes to `main`, resolve the release blocker with owner approval, and finish the last VS Code controls checks.
+
 ## 2026-12-18 · VS Code live acceptance and sidebar fixes
 
 Ran a real VS Code 1.150 window with an isolated profile, fresh source VSIX and a slow fake model stream on 2026-12-18. Confirmed the “Read-only · One question at a time” label and both launch labels; streamed Markdown, list, code and link rendering; clicking `src/main.rs:1-2` opened the file at line 1; **Copy reply** copied the raw reply to the clipboard; the confirmation setting change showed “Confirmation off” live and reverted when removed; each request sent only the current prompt; a full window reload restored the draft and visible history; New Chat cleared history.
@@ -8,7 +16,7 @@ Fixed two bugs the live check exposed. Status updates wrote `statusBox.textConte
 
 ### Release prep findings · v0.5.5
 
-`release.yml` adds four CLI binary artifacts with checksums, but no VSIX or APK, and `tools/github_smoke.py` requires the latest release to carry both with matching `.sha256` files; the README download links must also point at the same tag. `vscode/package.json` is still `0.5.0` against CLI `0.5.5`. The owner-published `v0.5.5` release (tag on `c9b03ca`, before `release.yml`) has no assets, so the smoke job fails on every push until assets are attached or the release is removed. Both need owner approval; no release or tag was changed.
+At the time of this check `release.yml` added four CLI binary artifacts with checksums, but no VSIX or APK, and `tools/github_smoke.py` requires the latest release to carry both with matching `.sha256` files; the README download links must also point at the same tag. `vscode/package.json` was still `0.5.0` against CLI `0.5.5` (later synced; see the entry above). The owner-published `v0.5.5` release (tag on `c9b03ca`, before `release.yml`) has no assets, so the smoke job fails on every push until assets are attached or the release is removed. Both need owner approval; no release or tag was changed.
 
 ## 2026-12-18 · Hands-off persistence live acceptance
 

@@ -123,7 +123,7 @@ The unsigned build checks packaging and alignment without accessing signing cred
 
 ## Optional Claude Code and Codex access
 
-The 0.4.1 extension source adds [Open Claude Code](vscode/README.md#claude-subscription-without-a-local-server). This opens Anthropic's official extension for sign-in and chat without Basalt or the Rust CLI. The published 0.4.0 VSIX only offers CLI handoff.
+Source builds add [Open Claude Code](vscode/README.md#claude-subscription-without-a-local-server). This opens Anthropic's official extension for sign-in and chat without Basalt or the Rust CLI. The published 0.4.0 VSIX only offers CLI handoff.
 
 ### Use the official CLIs
 

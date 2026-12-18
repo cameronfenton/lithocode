@@ -55,6 +55,31 @@ test('sends prompt literally on stdin and parses fragmented events',async()=>{
   assert.equal(await job.done,'Ready');
   assert.deepEqual(events,[['text',text]]);
 });
+test('parses Claude cloud JSONL events and tool input, while Codex stays plain text',async()=>{
+  const lines=[
+    {type:'tool',data:{name:'Read',input:''}},
+    {type:'tool',data:{name:'Read',input:'{"file_path":"src/main.rs"}'}},
+    {type:'toolResult',data:{name:'',ok:true}},
+    {type:'text',data:{text:'Claude streamed reply'}},
+    {type:'result',data:{truncated:false}}
+  ];
+  const script=lines.map(line=>'console.log('+JSON.stringify(JSON.stringify(line))+')').join(';');
+  const claude=[];
+  const cjob=start(process.execPath,['-e',script,'--','cloud','claude','--ask'],process.cwd(),'hello',(k,v)=>claude.push([k,v]));
+  assert.equal(await cjob.done,'Ready');
+  assert.deepEqual(claude,[
+    ['tool',{name:'Read',input:{}}],
+    ['tool',{name:'Read',input:{file_path:'src/main.rs'}}],
+    ['toolResult',{name:'',ok:true}],
+    ['text','Claude streamed reply']
+  ]);
+  const codex=[];
+  const xscript='process.stdin.resume();process.stdin.on("end",()=>process.stdout.write("plain codex reply"))';
+  const xjob=start(process.execPath,['-e',xscript,'--','cloud','codex','--ask'],process.cwd(),'hello',(k,v)=>codex.push([k,v]));
+  assert.equal(await xjob.done,'Ready');
+  assert.equal(codex.map(e=>e[0]).every(k=>k==='text'),true);
+  assert.equal(codex.map(e=>e[1]).join(''),'plain codex reply');
+});
 test('propagates structured errors instead of silently returning an empty answer',async()=>{
   const job=start(process.execPath,['-e','console.log(JSON.stringify({type:"error",error:"offline"}));process.exitCode=1','--','--jsonl'],process.cwd(),'hello',()=>{});
   await assert.rejects(job.done,/offline/);

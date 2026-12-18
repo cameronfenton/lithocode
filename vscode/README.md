@@ -12,7 +12,7 @@ Open the Lithocode activity bar icon or run **Lithocode: Open Assistant**. Ask a
 
 ## Reading replies from source
 
-After v0.4.0, the sidebar streams plain text and formats headings, ordered and unordered lists, emphasis, inline code, fenced blocks and simple pipe tables when the request ends. Use a language label such as `rust`, `js`, `ts` or `python` for basic keyword and string highlighting. HTML stays literal. Replies over 64,000 UTF-16 code units stay plain to limit rendering work. The sidebar keeps the provider choice, draft and visible question history for the workspace across VS Code window reloads. New Chat clears the visible history.
+After v0.4.0, the sidebar streams plain text and formats headings, ordered and unordered lists, emphasis, inline code, fenced blocks and simple pipe tables when the request ends. Use a language label such as `rust`, `js`, `ts` or `python` for basic keyword and string highlighting. HTML stays literal. Replies over 64,000 UTF-16 code units stay plain to limit rendering work. The sidebar keeps the provider choice, draft and visible question history for the workspace across VS Code window reloads. New Chat clears the visible history. Claude cloud replies are parsed from streamed JSONL events so text and read-tool cards render like local replies; Codex output stays plain text.
 
 ## Review changes from source
 
@@ -20,7 +20,7 @@ Run **Lithocode: Review Active File Changes** for a tracked file in a trusted Gi
 
 ## Claude subscription without a local server
 
-The 0.4.1 source build adds **Open Claude Code**. The published 0.4.0 VSIX lacks this button. Install the new VSIX and [Claude Code by Anthropic](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) in VS Code. Open a trusted folder and enable `lithocode.allowCloud` in user settings if permitted. Choose **Open Claude Code** in Lithocode and confirm. Sign in with your Claude subscription and enter prompts in Anthropic's panel. If the Marketplace opens, install or enable the extension and repeat the action.
+Source builds add **Open Claude Code**. The published 0.4.0 VSIX lacks this button. Install the new VSIX and [Claude Code by Anthropic](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) in VS Code. Open a trusted folder and enable `lithocode.allowCloud` in user settings if permitted. Choose **Open Claude Code** in Lithocode and confirm. Sign in with your Claude subscription and enter prompts in Anthropic's panel. If the Marketplace opens, install or enable the extension and repeat the action.
 
 This command needs no Basalt server, Rust binary or separate CLI. It passes no draft or credentials. Check the account and provider in Claude Code before sending project data. A configured API key or gateway can change billing. See [Anthropic authentication](https://code.claude.com/docs/en/authentication). The provider dropdown and **Sign in** button are separate CLI workflows.
 

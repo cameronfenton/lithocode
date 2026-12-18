@@ -4,7 +4,7 @@
   "displayName": "Lithocode - Local AI Coding Agent",
   "description": "Ask a local AI coding agent about selected code, review Git changes and open the Rust CLI in VS Code.",
   "publisher": "cameronfenton",
-  "version": "0.5.0",
+  "version": "0.5.5",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
