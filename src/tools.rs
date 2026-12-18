@@ -700,10 +700,14 @@ mod shell_tests {
         };
         std::thread::scope(|scope| {
             let task = scope.spawn(|| shell(root, cmd, &cancel));
-            let deadline = Instant::now() + Duration::from_secs(8);
+            let deadline = Instant::now() + Duration::from_secs(30);
             while !root.join("started").exists() && Instant::now() < deadline {
                 std::thread::sleep(Duration::from_millis(10));
             }
+            assert!(
+                root.join("started").exists(),
+                "command did not start before timeout"
+            );
             cancel.store(true, Ordering::Relaxed);
             assert!(
                 task.join()
