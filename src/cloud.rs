@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, bail};
 use std::{
-    env,
+    env, io,
     path::PathBuf,
     process::{Command, Stdio},
 };
@@ -59,9 +59,14 @@ pub fn claude_billing(use_api_key: bool) -> &'static str {
     }
 }
 
-fn provider_command(vendor: Vendor, action: Action, use_api_key: bool) -> Result<Command> {
+fn provider_command(
+    vendor: Vendor,
+    action: Action,
+    use_api_key: bool,
+    stream: bool,
+) -> Result<Command> {
     let mut command = Command::new(resolve(vendor)?);
-    command.args(command_args(vendor, action));
+    command.args(command_args(vendor, action, stream));
     if vendor == Vendor::Claude && !use_api_key {
         command.env_remove("ANTHROPIC_API_KEY");
     }
@@ -131,7 +136,7 @@ fn resolve(v: Vendor) -> Result<PathBuf> {
         }
     )
 }
-fn command_args(v: Vendor, a: Action) -> Vec<&'static str> {
+fn command_args(v: Vendor, a: Action, stream: bool) -> Vec<&'static str> {
     match (v, a) {
         (Vendor::Codex, Action::Interactive) => vec![],
         (Vendor::Codex, Action::Login) => vec!["login"],
@@ -140,6 +145,17 @@ fn command_args(v: Vendor, a: Action) -> Vec<&'static str> {
         (Vendor::Claude, Action::Interactive) => vec![],
         (Vendor::Claude, Action::Login) => vec!["auth", "login"],
         (Vendor::Claude, Action::Status | Action::Doctor) => vec!["auth", "status"],
+        (Vendor::Claude, Action::Ask) if stream => vec![
+            "-p",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--permission-mode",
+            "plan",
+            "--tools",
+            "Read,Grep,Glob",
+            "--no-session-persistence",
+        ],
         (Vendor::Claude, Action::Ask) => vec![
             "-p",
             "--permission-mode",
@@ -149,6 +165,144 @@ fn command_args(v: Vendor, a: Action) -> Vec<&'static str> {
             "--no-session-persistence",
         ],
     }
+}
+
+/// Translate one Claude stream-json event into a bounded allowlisted line.
+/// Only fixed labels, tool names and assistant text pass through; paths, ids,
+/// usage and account data never leave. Returns None for events with nothing to show.
+fn stream_event(line: &str) -> Option<String> {
+    let event: serde_json::Value = serde_json::from_str(line).ok()?;
+    let text = |s: &str| serde_json::json!({"type":"text","data":{"text":s}}).to_string();
+    match event.get("type")?.as_str()? {
+        "assistant" => {
+            let mut out = Vec::new();
+            for block in event
+                .pointer("/message/content")
+                .and_then(|c| c.as_array())?
+            {
+                match block.get("type")?.as_str()? {
+                    "text" => {
+                        let t = block
+                            .get("text")?
+                            .as_str()?
+                            .chars()
+                            .take(4000)
+                            .collect::<String>();
+                        if !t.is_empty() {
+                            out.push(text(&t));
+                        }
+                    }
+                    "tool_use" => {
+                        let name = block.get("name")?.as_str()?;
+                        let input = block
+                            .get("input")
+                            .map(|v| v.to_string().chars().take(600).collect::<String>())
+                            .unwrap_or_default();
+                        out.push(
+                            serde_json::json!({"type":"tool","data":{"name":name,"input":input}})
+                                .to_string(),
+                        );
+                    }
+                    _ => (),
+                }
+            }
+            (!out.is_empty()).then(|| out.join("\n"))
+        }
+        "content_block_delta" => {
+            let delta = event.pointer("/delta/text")?.as_str()?;
+            (!delta.is_empty()).then(|| text(delta))
+        }
+        "content_block_start" => {
+            let block = event.pointer("/content_block")?;
+            if block.get("type")?.as_str()? == "tool_use" {
+                let name = block.get("name")?.as_str()?;
+                Some(serde_json::json!({"type":"tool","data":{"name":name,"input":""}}).to_string())
+            } else {
+                None
+            }
+        }
+        "content_block_stop" => {
+            Some(serde_json::json!({"type":"toolResult","data":{"name":"","ok":true}}).to_string())
+        }
+        "result" => {
+            let truncated = event
+                .get("is_error")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            Some(serde_json::json!({"type":"result","data":{"truncated":truncated}}).to_string())
+        }
+        _ => None,
+    }
+}
+
+/// Stream Claude's stream-json output to stdout as bounded lines, keeping only
+/// a small tail of stderr so diagnostics survive without buffering the session.
+fn stream_ask(mut command: Command) -> Result<()> {
+    use std::io::{BufRead, Read, Write};
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("Could not start cloud CLI")?;
+    let mut stdin = child.stdin.take().context("Cloud CLI stdin")?;
+    let mut prompt = String::new();
+    std::io::stdin().lock().read_to_string(&mut prompt)?;
+    stdin
+        .write_all(prompt.as_bytes())
+        .context("Could not pass the prompt to the cloud CLI")?;
+    drop(stdin);
+    let stdout = child.stdout.take().context("Cloud CLI stdout")?;
+    let stderr = child.stderr.take().context("Cloud CLI stderr")?;
+    let tail = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let sink = std::sync::Arc::clone(&tail);
+    let err_reader = std::thread::spawn(move || {
+        let mut kept = String::new();
+        for line in std::io::BufReader::new(stderr)
+            .lines()
+            .map_while(|l| l.ok())
+        {
+            kept.push_str(&line);
+            kept.push('\n');
+            let cut = kept.len().saturating_sub(2048);
+            kept.drain(..cut);
+            if let Ok(mut guard) = sink.lock() {
+                *guard = kept.clone();
+            }
+        }
+    });
+    let mut completed = false;
+    for line in std::io::BufReader::new(stdout).lines() {
+        let Ok(line) = line else { break };
+        if let Some(out) = stream_event(&line) {
+            for part in out.lines() {
+                println!("{part}");
+            }
+            let _ = io::stdout().flush();
+            if serde_json::from_str::<serde_json::Value>(&out)
+                .ok()
+                .and_then(|v| v.get("type").and_then(|t| t.as_str().map(str::to_owned)))
+                .as_deref()
+                == Some("result")
+            {
+                completed = true;
+            }
+        }
+    }
+    let status = child.wait()?;
+    let _ = err_reader.join();
+    let errors = tail.lock().map(|t| t.clone()).unwrap_or_default();
+    if !status.success() || !completed {
+        bail!(
+            "{}",
+            if errors.trim().is_empty() {
+                "Cloud CLI stopped without a result.".into()
+            } else {
+                errors.trim().to_string()
+            }
+        );
+    }
+    Ok(())
 }
 
 // Output is allowlisted. Never copy a CLI response, path, or account name.
@@ -194,7 +348,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
         let check = if missing_key {
             "missing_api_key"
         } else {
-            match provider_command(vendor, action, use_api_key) {
+            match provider_command(vendor, action, use_api_key, false) {
                 Ok(mut command) => diagnose(&mut command, std::time::Duration::from_secs(10)),
                 Err(_) => "unavailable",
             }
@@ -212,7 +366,10 @@ pub fn run(args: Vec<String>) -> Result<()> {
     if missing_key {
         bail!("API key billing requires ANTHROPIC_API_KEY. Omit --use-api-key for Claude sign-in.");
     }
-    let mut child = provider_command(vendor, action, use_api_key)?
+    if vendor == Vendor::Claude && action == Action::Ask {
+        return stream_ask(provider_command(vendor, action, use_api_key, true)?);
+    }
+    let mut child = provider_command(vendor, action, use_api_key, false)?
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
@@ -238,11 +395,11 @@ mod tests {
             (Vendor::Codex, Action::Ask, false)
         );
         assert_eq!(
-            command_args(Vendor::Codex, Action::Ask),
+            command_args(Vendor::Codex, Action::Ask, false),
             ["exec", "--ephemeral", "--sandbox", "read-only", "-"]
         );
         assert_eq!(
-            command_args(Vendor::Claude, Action::Ask),
+            command_args(Vendor::Claude, Action::Ask, false),
             [
                 "-p",
                 "--permission-mode",
@@ -252,11 +409,61 @@ mod tests {
                 "--no-session-persistence"
             ]
         );
-        assert_eq!(command_args(Vendor::Codex, Action::Login), ["login"]);
         assert_eq!(
-            command_args(Vendor::Claude, Action::Status),
+            command_args(Vendor::Claude, Action::Ask, true),
+            [
+                "-p",
+                "--output-format",
+                "stream-json",
+                "--verbose",
+                "--permission-mode",
+                "plan",
+                "--tools",
+                "Read,Grep,Glob",
+                "--no-session-persistence"
+            ]
+        );
+        assert_eq!(command_args(Vendor::Codex, Action::Login, false), ["login"]);
+        assert_eq!(
+            command_args(Vendor::Claude, Action::Status, false),
             ["auth", "status"]
         );
+    }
+    #[test]
+    fn stream_events_stay_allowlisted_and_bounded() {
+        let text = stream_event(
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"hello"}]}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&text).unwrap(),
+            serde_json::json!({"type":"text","data":{"text":"hello"}})
+        );
+        let tool = stream_event(
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/secret/private.rs"}}]}}"#,
+        )
+        .unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&tool).unwrap();
+        assert_eq!(parsed["type"], "tool");
+        assert_eq!(parsed["data"]["name"], "Read");
+        assert!(parsed["data"]["input"].is_string());
+        assert!(parsed["data"]["input"].as_str().unwrap().len() <= 600);
+        let delta = stream_event(
+            r#"{"type":"content_block_delta","delta":{"type":"text_delta","text":"more"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&delta).unwrap(),
+            serde_json::json!({"type":"text","data":{"text":"more"}})
+        );
+        let result = stream_event(r#"{"type":"result","is_error":true,"session_id":"x"}"#).unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&result).unwrap(),
+            serde_json::json!({"type":"result","data":{"truncated":true}})
+        );
+        assert!(stream_event(r#"{"type":"system","session_id":"secret"}"#).is_none());
+        assert!(stream_event("not json").is_none());
+        assert!(stream_event(r#"{"type":"assistant","message":{"content":[]}}"#).is_none());
     }
     #[test]
     fn rejects_unsupported_arguments() {

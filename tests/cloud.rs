@@ -11,7 +11,7 @@ fn claude_billing_is_explicit_for_every_launch_path() {
     let source = tmp.path().join("fixture.rs");
     fs::write(
         &source,
-        r#"
+        r##"
         fn main() {
             assert!(!std::env::args().any(|arg| arg == "--use-api-key"));
             let present = std::env::var_os("ANTHROPIC_API_KEY").is_some();
@@ -20,8 +20,15 @@ fn claude_billing_is_explicit_for_every_launch_path() {
                 eprintln!("private fixture status");
                 println!("private fixture status");
             }
+            if std::env::args().any(|arg| arg == "-p") {
+                // Ask mode: emit stream-json events so the streaming path completes.
+                let event = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"ok"}]}}"#;
+                let result = r#"{"type":"result","is_error":false,"session_id":"private-session"}"#;
+                println!("{event}");
+                println!("{result}");
+            }
         }
-    "#,
+    "##,
     )
     .unwrap();
     assert!(
@@ -50,6 +57,7 @@ fn claude_billing_is_explicit_for_every_launch_path() {
         let out = cmd.output().unwrap();
         assert!(!String::from_utf8_lossy(&out.stdout).contains("synthetic-marker"));
         assert!(!String::from_utf8_lossy(&out.stderr).contains("synthetic-marker"));
+        assert!(!String::from_utf8_lossy(&out.stdout).contains("private-session"));
         out
     };
     for action in ["", "--ask", "--login", "--status", "--doctor"] {
