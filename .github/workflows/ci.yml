@@ -76,6 +76,12 @@ jobs:
         if: runner.os == 'Linux'
         run: python3 tests/restart_pty.py "${{ runner.temp }}/litho-install/bin/litho"
 
+      - name: Exercise the /persist loop and Ctrl+O details toggle in a Linux PTY
+        if: runner.os == 'Linux'
+        run: |
+          python3 tests/persist_pty.py "${{ runner.temp }}/litho-install/bin/litho"
+          python3 tests/details_pty.py "${{ runner.temp }}/litho-install/bin/litho"
+
   android:
     if: github.event_name != 'schedule'
     strategy:

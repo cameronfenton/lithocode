@@ -1,5 +1,9 @@
 # Lithocode progress
 
+## 2026-12-18 · Hands-off persistence live acceptance
+
+Added two fake-model PTY tests and ran them on Windows against the debug CLI. `tests/persist_pty.py` checks `/persist` end to end: dependency order, context reset between tasks and attempts (one user message per request), handoff of completed titles, a verification script that fails twice and then passes with both failures fed back, `/health` not-loaded retries delayed about 200ms then 400ms, and a failing task that stops after three attempts without blocking the earlier tasks. `tests/details_pty.py` checks `Ctrl+O`: tool arguments are hidden by default, show after the toggle, persist across later turns and hide again after a second toggle. Both tests are added to the Linux CI desktop job; Windows runs need `python -m pip install pywinpty`. Roadmap milestones 1–3 and the TUI detail toggle are updated. Not yet checked: the new Linux CI steps. Next is merging tested `dev` work to `main`, then release prep for v0.5.5.
+
 ## 2026-12-18 · v0.5.0 · Search call limit and RAM floor in auto-reclaim
 
 `DuplicateGuard::check` now counts distinct `search` calls per turn and soft-blocks past `SEARCH_CALLS_PER_TURN` (8) with a limit message matching the shell and read_file ones, mirroring the existing verdict handling in the turn loop. The auto-reclaim tight-RAM check uses `available_memory()` so the `RAM_FLOOR_BYTES` floor applies instead of raw `free_ram_bytes()`. A new unit test covers the search limit; the full Rust suite passes on Windows. Next is C · Controls acceptance in isolated workspaces.
