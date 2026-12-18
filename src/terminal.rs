@@ -314,6 +314,13 @@ fn restore_session(agent: &mut crate::agent::Agent) -> Result<usize> {
     crate::sessions::restore(agent, &session_path(agent)?)
 }
 
+/// Decide whether a `/persist` task should start its retry loop. A task that
+/// never ran must not be reported as "failed after 0 attempts"; when cancel is
+/// already set we skip the task instead of entering the loop.
+fn persist_task_should_run(cancel: &AtomicBool) -> bool {
+    !cancel.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Run a verification command; on non-zero exit return a truncated combined
 /// stderr/stdout report so it can be fed into the next retry prompt.
 fn run_verification(cmd: &str) -> Result<()> {
@@ -691,6 +698,10 @@ pub fn chat_with_persistence(
                                     let mut attempt = 0;
                                     let mut outcome = Err(anyhow::anyhow!("not started"));
                                     let mut feedback = String::new();
+                                    if !persist_task_should_run(&cancel) {
+                                        writeln!(out, "\r\nTask {id} skipped: cancelled.")?;
+                                        break;
+                                    }
                                     while attempt < 3
                                         && !cancel.load(std::sync::atomic::Ordering::Relaxed)
                                     {
@@ -1503,6 +1514,15 @@ mod tests {
         assert!(details.load(std::sync::atomic::Ordering::Relaxed));
         assert!(!toggle_details(&details));
         assert!(!details.load(std::sync::atomic::Ordering::Relaxed));
+    }
+    #[test]
+    fn persist_task_runs_unless_cancelled_before_start() {
+        // A task must never report "failed after 0 attempts: not started";
+        // when cancel is already set the task is skipped instead.
+        let cancel = AtomicBool::new(false);
+        assert!(persist_task_should_run(&cancel));
+        cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(!persist_task_should_run(&cancel));
     }
     #[test]
     fn panda_is_only_in_spacious_launch_banners() {
