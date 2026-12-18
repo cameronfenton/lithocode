@@ -12,7 +12,7 @@ use std::{
 
 /// Truncate oversized tool_result contents in `messages`, keeping the newest
 /// turn intact. Returns the number of outputs trimmed.
-pub fn trim_tool_outputs(messages: &mut Vec<Value>) -> usize {
+pub fn trim_tool_outputs(messages: &mut [Value]) -> usize {
     const KEEP: usize = 4096;
     let mut trimmed = 0;
     for m in messages.iter_mut() {
@@ -23,12 +23,12 @@ pub fn trim_tool_outputs(messages: &mut Vec<Value>) -> usize {
             if b["type"] != "tool_result" {
                 continue;
             }
-            if let Some(text) = b["content"].as_str() {
-                if text.len() > KEEP {
-                    let head: String = text.chars().take(KEEP).collect();
-                    b["content"] = json!(format!("{head}\n[trimmed to reclaim memory]"));
-                    trimmed += 1;
-                }
+            if let Some(text) = b["content"].as_str()
+                && text.len() > KEEP
+            {
+                let head: String = text.chars().take(KEEP).collect();
+                b["content"] = json!(format!("{head}\n[trimmed to reclaim memory]"));
+                trimmed += 1;
             }
         }
     }
@@ -48,12 +48,7 @@ pub fn trim_working_set() {
     #[cfg(windows)]
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn SetProcessWorkingSetSizeEx(
-            process: isize,
-            min: usize,
-            max: usize,
-            flags: u32,
-        ) -> i32;
+        fn SetProcessWorkingSetSizeEx(process: isize, min: usize, max: usize, flags: u32) -> i32;
     }
     #[cfg(windows)]
     unsafe {
@@ -328,17 +323,17 @@ impl Agent {
                                 );
                             }
                             let current = req["messages"].as_array().unwrap().clone();
-                            if self.history.len() >= 4 {
-                                if let Ok((candidate, _)) =
+                            if self.history.len() >= 4
+                                && let Ok((candidate, _)) =
                                     crate::summary::candidate(self, &current, 2, cancel)
-                                {
-                                    req["messages"] = Value::Array(candidate);
-                                }
+                            {
+                                req["messages"] = Value::Array(candidate);
                             }
                             // Keep at least the newest turn pair.
                             while req["messages"].as_array().unwrap().len() > 2
-                                && trim_oldest(&mut req["messages"].as_array_mut().unwrap())
-                            {}
+                                && trim_oldest(req["messages"].as_array_mut().unwrap())
+                            {
+                            }
                             messages = std::mem::take(req["messages"].as_array_mut().unwrap());
                             trim_working_set();
                             std::thread::sleep(Duration::from_millis(500));

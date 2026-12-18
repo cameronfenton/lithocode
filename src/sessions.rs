@@ -342,9 +342,7 @@ pub fn command(agent: &mut crate::agent::Agent, query: &str) -> Result<Option<St
                 agent.instructions = None;
                 Some("Instructions cleared.".into())
             } else if arg == "auto" {
-                agent.instructions = crate::prompts::default_instructions(
-                    agent.workspace.root(),
-                )?;
+                agent.instructions = crate::prompts::default_instructions(agent.workspace.root())?;
                 Some(match &agent.instructions {
                     Some(_) => "Reloaded default project instructions.".into(),
                     None => "No AGENTS.md or CLAUDE.md found in the workspace root.".into(),
