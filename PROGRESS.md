@@ -1,5 +1,17 @@
 # Lithocode progress
 
+## 2026-12-17 · YOLO step limit
+
+YOLO mode (`--yolo` or `/yolo on`) now ignores the step limit and the tool call ceiling and runs until the model stops calling tools. All other access modes keep the existing `--max-steps` behavior unchanged, including the single-question sidebar. The full Rust test suite, formatting and Clippy pass on Windows. Next is C · Controls.
+
+## 2026-12-17 · C · Conversation (partial)
+
+The sidebar now keeps the draft when switching providers, remembers the chosen provider and the visible reply across webview reloads, shows previous questions and answers with the provider label, and adds a New Chat button that clears the visible history. Each question still starts a fresh CLI conversation, so history is display-only and no context is carried between turns. Two new editor tests cover reload restoration and the panel behavior; all 19 editor tests and the docs check pass. Streaming Claude text and tools remains open. Next is C · Controls.
+
+## 2026-12-17 · B · Labels
+
+The sidebar hint now says “Read-only · One question at a time” for the local provider, the diff command is renamed **Review Active File Changes** in the manifest and both READMEs, and the official extension and CLI terminal launch paths keep distinct labels. Seventeen editor tests passed and the docs check passed. A packaged 0.5.0 VSIX installed in a clean Windows profile and passed activation, command registration, selection and cloud-default checks. The full B acceptance check in a real VS Code window — requesting an edit, identifying both launch paths and navigating staged and unstaged diffs — remains to be done interactively. Next is C · Conversation.
+
 ## 2026-12-17 · CLI rendering
 
 The interactive CLI keeps input, progress and context separate from the conversation. It wraps multiline drafts, pages through recent output, and renders tool outcomes, streamed Markdown and approval prompts. The local branch also includes background proposals with explicit review. Windows library tests and Linux pseudo-terminal checks covered draft reflow, three mobile resize runs and restarting after a write. A physical phone over SSH remains untested. Next is the VS Code conversation and review experience.

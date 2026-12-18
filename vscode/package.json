@@ -37,7 +37,7 @@
     "commands": [
       {
         "command": "lithocode.openClaude",
-        "title": "Open Claude Code for Subscription Sign-In and Chat",
+        "title": "Open Claude Code (Official Extension)",
         "category": "Lithocode"
       },
       {
@@ -57,7 +57,7 @@
       },
       {
         "command": "lithocode.terminal",
-        "title": "Open Agent Terminal",
+        "title": "Open CLI Terminal",
         "category": "Lithocode"
       },
       {

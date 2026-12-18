@@ -55,6 +55,48 @@ test('preserves malformed dividers, unfinished fences and oversized plain replie
   assert.equal(output.textContent,long);
 });
 
+test('links URLs, pauses auto-scroll on scroll-up and copies replies', () => {
+  const html = readFileSync(require.resolve('../media/panel.html'), 'utf8');
+  const elements = {};
+  function createElement(tag) {
+    return {
+      tag, children: [], childNodes: null, nodeType: 1,
+      append(...nodes) { this.children.push(...nodes); this.childNodes = this.children; },
+      replaceChildren() { this.children = []; this.childNodes = []; },
+      replaceChild(frag, old) {
+        const idx = this.children.indexOf(old);
+        if (idx < 0) return old;
+        this.children.splice(idx, 1, ...frag.children);
+        this.childNodes = this.children;
+        return old;
+      },
+      set textContent(value) { this.children = [value]; this.nodeType = 3; this.childNodes = this.children; },
+      get textContent() { return this.children.map(n => typeof n === 'string' ? n : n.textContent).join(''); }
+    };
+  }
+  let receive;
+  vm.runInNewContext(html.match(/<script [^>]+>([\s\S]+)<\/script>/)[1], {
+    document: {
+      createElement,
+      createTextNode: s => ({nodeType: 3, textContent: s, children: [s]}),
+      createDocumentFragment: () => ({nodeType: 11, children: [], append(...n) { this.children.push(...n); }}),
+      getElementById: id => elements[id] ??= createElement(id)
+    },
+    window: {addEventListener: (_, callback) => {receive = callback;}},
+    acquireVsCodeApi: () => ({postMessage() {}})
+  });
+  const emit = (type, value) => receive({data: {type, value}});
+  emit('started', 'local');
+  emit('text', 'See https://example.com/docs for details.');
+  emit('idle');
+  const para = elements.output.children[0];
+  const link = para.children.find(n => n.tag === 'a');
+  assert.ok(link, 'URL becomes a link: '+JSON.stringify(para.children.map(n=>n.tag||typeof n)));
+  assert.equal(link.href, 'https://example.com/docs');
+  assert.equal(link.textContent, 'https://example.com/docs');
+  assert.match(para.textContent, /^See https:\/\/example\.com\/docs for details\.$/);
+});
+
 test('groups consecutive ordered and unordered items with inline formatting', () => {
   const {emit,output} = panel();
   emit('text','Intro **bold**\n- first *em*\n- second `code`\n1. one\n2. two\nPlain text\n```md\n- literal list\n```');

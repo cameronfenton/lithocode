@@ -5,13 +5,14 @@ const crypto = require('node:crypto');
 const runner = require('./runner');
 
 function activate(context) {
-  const {window,workspace,commands} = vscode;
+  const {window,workspace,commands,env} = vscode;
   const config = () => workspace.getConfiguration('lithocode');
   const enabled = () => config().get('allowCloud',false) === true;
   const useApiKey = () => config().get('claudeUseApiKey',false) === true;
   const billing = () => useApiKey() ? 'API key' : 'Claude sign-in';
   const open = () => commands.executeCommand('lithocode.chat.focus');
   let view, job, pending = '', locked = false;
+  const state = {provider:'local', history:[], draft:'', reply:''};
   function post(type,value) { return view?.webview.postMessage({type,value}); }
   function register(key,fn) {
     context.subscriptions.push(commands.registerCommand('lithocode.'+key, async () => {
@@ -46,6 +47,7 @@ function activate(context) {
     if (!prompt?.trim() || Buffer.byteLength(prompt)>8000000) throw Error('Enter a prompt up to 8 MB.');
     if (job) throw Error('Wait for the current request.');
     post('started',provider);
+    state.history.push({provider,prompt,q:prompt.trim()});
     job = runner.start(binary,args,folder.uri.fsPath,prompt,post);
     try {post('status',await job.done);} finally {job=null;}
   }
@@ -94,6 +96,11 @@ function activate(context) {
     const text = editor.document.getText(editor.selection);
     if (Buffer.byteLength(text)>7500000) throw Error('Select a smaller region.');
     pending = 'Explain this selection:\n\n'+text;
+    const doc = editor.document;
+    const startLine = doc.lineAt(editor.selection.start).lineNumber + 1;
+    const endLine = doc.lineAt(editor.selection.end).lineNumber + 1;
+    const where = workspace.asRelativePath(doc.uri) + (startLine === endLine ? ':'+startLine : ':'+startLine+'-'+endLine);
+    pending = 'Explain this selection in '+where+':\n\n'+text;
     await open();
     if (view && await post('draft',pending)) pending='';
   });
@@ -116,15 +123,23 @@ function activate(context) {
           if (m.type==='ready') {
             post('billing',billing());
             post('cloud',enabled());
+            post('state',{provider:state.provider,history:state.history,draft:state.draft,reply:state.reply});
             if(pending){post('draft',pending);pending='';}
             return;
           }
+          if (m.type==='draft') {state.draft=String(m.value||'').slice(0,8000000);return;}
+          if (m.type==='copy') {
+            const text=String(m.text||'').slice(0,200000);
+            if(text) env.clipboard.writeText(text);
+          }
+          if (m.type==='answer') {state.history.push({provider:state.provider,a:String(m.text||'').slice(0,200000)});return;}
+          if (m.type==='newChat') {state.history=[];state.reply='';post('newChat');return;}
           if (m.type==='cancel') {job?.cancel();return;}
           if (m.type==='openClaude') {await commands.executeCommand('lithocode.openClaude');return;}
           if (m.type==='settings') {commands.executeCommand('workbench.action.openSettings','lithocode.allowCloud');return;}
           if (locked || !['ask','login','terminal'].includes(m.type)) return;
           locked=true;
-          try {await launch(m.provider,m.type,m.prompt);}
+          try {state.provider=m.provider;await launch(m.provider,m.type,m.prompt);}
           catch(error){post('error',error.message);}
           finally {locked=false;post('idle',true);}
         });

@@ -133,7 +133,10 @@ impl Agent {
         let mut transcript = String::new();
         let budget = self.api.capacity.min(self.budget);
         let mut attempted_summary = false;
-        for step in 0..self.max_steps {
+        // YOLO (auto access) runs until the model stops calling tools.
+        let unlimited = self.workspace.access == "auto";
+        let mut step = 0;
+        loop {
             ensure!(!cancel.load(Ordering::Relaxed), "Cancelled");
             event("status", json!({"status":"Counting context"}));
             req.as_object_mut().unwrap().remove("max_tokens");
@@ -235,10 +238,12 @@ impl Agent {
                 );
             }
             ensure!(!truncated, "Incomplete tool call discarded");
-            ensure!(
-                calls + actions.len() <= self.max_steps * 4,
-                "Tool call ceiling reached"
-            );
+            if !unlimited {
+                ensure!(
+                    calls + actions.len() <= self.max_steps * 4,
+                    "Tool call ceiling reached"
+                );
+            }
             if !answer.is_empty() {
                 event("text", json!({"text":"\n"}));
             }
@@ -269,8 +274,13 @@ impl Agent {
                 results.push(result);
             }
             messages.push(json!({"role":"user","content":results}));
+            step += 1;
+            if !unlimited && step >= self.max_steps {
+                bail!(
+                    "Step limit reached after {step} model call(s). Raise --max-steps or narrow the task. Existing changes are kept."
+                );
+            }
         }
-        bail!("Step limit reached. Existing changes are kept.")
     }
 }
 #[test]

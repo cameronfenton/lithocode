@@ -19,15 +19,46 @@ button:hover{background:var(--vscode-button-secondaryHoverBackground)}button:dis
 footer{flex-wrap:wrap;gap:6px}
 #ask{background:var(--mint);color:var(--ink);flex:1 0 65px;font-weight:600;border-color:transparent}
 #ask:hover{background:#84edc7}
-#output{white-space:pre-wrap;flex:1;min-height:48px;overflow:auto;overflow-wrap:anywhere;line-height:1.6;border-top:1px solid var(--edge);padding:14px 1px}
+#output{white-space:pre-wrap;flex:1;min-height:48px;overflow:auto;overflow-wrap:anywhere;line-height:1.6;border-top:1px solid var(--edge);padding:14px 1px;scroll-behavior:smooth}
+#output>*{animation:rise .28s cubic-bezier(.2,.7,.3,1) both}
+#copy{border:0;background:none;color:var(--vscode-textLink-foreground);font-size:12px;padding:4px}
+@keyframes rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#output>*{animation:none}.gen .dots i,.gen .label,.tool .glyph,.tool.running{animation:none}}
+/* Tool call cards */
+.tool{margin:8px 0;border:1px solid var(--edge);border-radius:9px;background:var(--vscode-textCodeBlock-background);overflow:hidden;transition:border-color .25s ease,box-shadow .25s ease}
+.tool.running{border-color:color-mix(in srgb,var(--mint) 45%,var(--edge));box-shadow:0 0 0 1px color-mix(in srgb,var(--mint) 18%,transparent)}
+.tool.done{border-left:3px solid var(--vscode-charts-green,#73c991)}
+.tool.failed{border-left:3px solid var(--vscode-errorForeground,#f14c4c)}
+.tool .head{display:flex;align-items:center;gap:9px;padding:8px 11px;cursor:default}
+.tool .glyph{flex:none;width:22px;height:22px;display:flex;align-items:center;justify-content:center;border-radius:6px;background:color-mix(in srgb,var(--mint) 14%,transparent);font-size:12px;color:var(--mint)}
+.tool.done .glyph{background:color-mix(in srgb,var(--vscode-charts-green,#73c991) 14%,transparent);color:var(--vscode-charts-green,#73c991)}
+.tool.failed .glyph{background:color-mix(in srgb,var(--vscode-errorForeground,#f14c4c) 14%,transparent);color:var(--vscode-errorForeground,#f14c4c)}
+.tool .name{font-family:var(--vscode-editor-font-family,monospace);font-weight:600;font-size:12.5px}
+.tool .detail{color:var(--vscode-descriptionForeground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:12px;flex:1}
+.tool .state{flex:none;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--vscode-descriptionForeground)}
+.tool .spinner{width:11px;height:11px;border-radius:50%;border:2px solid color-mix(in srgb,var(--mint) 30%,transparent);border-top-color:var(--mint);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.tool.done .state{color:var(--vscode-charts-green,#73c991)}
+.tool.failed .state{color:var(--vscode-errorForeground,#f14c4c)}
+.tool .args{padding:0 11px 9px 42px;font-family:var(--vscode-editor-font-family,monospace);font-size:11.5px;color:var(--vscode-descriptionForeground);white-space:pre-wrap;overflow-wrap:anywhere;max-height:96px;overflow:auto}
+/* Generating / status row */
+.gen{display:flex;align-items:center;gap:9px;margin:6px 0;color:var(--vscode-descriptionForeground);font-size:12px}
+.gen .dots{display:inline-flex;gap:3px}
+.gen .dots i{width:5px;height:5px;border-radius:50%;background:var(--mint);animation:bounce 1.2s infinite ease-in-out}
+.gen .dots i:nth-child(2){animation-delay:.15s}.gen .dots i:nth-child(3){animation-delay:.3s}
+.gen .label{animation:fade 1.6s ease-in-out infinite}
+@keyframes fade{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes bounce{0%,80%,100%{transform:scale(.6);opacity:.4}40%{transform:scale(1);opacity:1}}
 #output p{margin:0}
 #output pre{white-space:pre;overflow:auto;padding:10px;background:var(--vscode-textCodeBlock-background);border-radius:5px}
 #output code{font-family:var(--vscode-editor-font-family,monospace)}
+#output a{color:var(--vscode-textLink-foreground);cursor:pointer}
 #output table{border-collapse:collapse;display:block;overflow:auto}
 #output th,#output td{border:1px solid var(--edge);padding:4px 8px;text-align:left}
 #output .kw{color:var(--vscode-symbolIcon-keywordForeground,#c586c0)}
 #output .str{color:var(--vscode-debugTokenExpression-string,#ce9178)}
 #status,small{color:var(--vscode-descriptionForeground);font-size:12px}
+#output .qa{color:var(--vscode-descriptionForeground);font-weight:600;margin-top:10px}
 #settings{margin-left:auto;border:0;background:none;color:var(--vscode-textLink-foreground);font-size:12px;padding:4px}
 #status{overflow-wrap:anywhere}#status.bad{color:var(--vscode-errorForeground)}
 #status:before{content:"";display:inline-block;width:7px;height:7px;background:var(--mint);border-radius:50%;margin-right:7px}
@@ -38,16 +69,53 @@ footer{flex-wrap:wrap;gap:6px}
 </style></head><body>
 <div class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><path fill="#0C1016" d="M0,0H108V108H0Z"/><path fill="#5FE2B2" d="M26,26L54,54L26,82L18,74L38,54L18,34Z"/><path fill="#E2E9F1" d="M54,68H90V79H54Z"/></svg>LITHOCODE<img class="panda" alt="" src="data:image/png;base64,__PANDA__"><button id="settings">Settings</button></div>
 <header><select id="provider" aria-label="Provider"><option value="local">Local model</option><option value="codex">Codex CLI</option><option value="claude">Claude Code CLI</option></select></header>
-<button id="openClaude" title="Sign in and chat in Anthropic’s official extension. No local server required.">Open Claude Code</button>
+<button id="openClaude" title="Sign in and chat in Anthropic’s official extension. No local server required.">Open Claude Code (Extension)</button>
 <small id="hint"></small>
 <div id="output" role="log" tabindex="0">Ask about this project or right-click selected code and choose Ask About Selection.</div>
-<div id="status" role="status">Ready</div>
+<div id="status" role="status">Ready<button id="copy" hidden title="Copy the latest reply to the clipboard.">Copy reply</button></div>
 <textarea id="prompt" rows="6" placeholder="Ask Lithocode…  Ctrl+Enter to send" aria-label="Prompt"></textarea>
-<footer><button id="ask">Ask</button><button id="stop" disabled>Stop</button><button id="terminal">Terminal</button><button id="login" hidden>Sign in</button></footer>
+<footer><button id="ask">Ask</button><button id="stop" disabled>Stop</button><button id="newChat" title="Clear the visible history and start a fresh question.">New Chat</button><button id="terminal">CLI Terminal</button><button id="login" hidden>Sign in</button></footer>
 <script nonce="__NONCE__">
 const api=acquireVsCodeApi(), get=id=>document.getElementById(id);
 const provider=get('provider'), promptBox=get('prompt'), output=get('output'), statusBox=get('status');
 let reply='', billing='Claude sign-in';
+let toolDetail=null, toolCard=null, genRow=null;
+const GLYPH={read:'📖',list:'🗂',search:'🔎',grep:'🔎',glob:'🗂',edit:'✏️',write:'✏️',apply:'✏️',bash:'⌨️',shell:'⌨️',run:'⌨️',fetch:'🌐',web:'🌐'};
+const LABELS={'Counting context':'Counting context…','Summarizing older context':'Summarizing older context…','Summarized older context':'Summarized older context','Generating':'Generating…'};
+function scrollEnd(){output.scrollTop=output.scrollHeight;}
+let autoScroll=true;
+if(typeof output.addEventListener==='function')output.addEventListener('scroll',()=>{autoScroll=output.scrollTop+output.clientHeight>=output.scrollHeight-24;});
+function follow(){if(autoScroll)scrollEnd();}
+function clearStream(){output.replaceChildren();reply='';toolCard=null;toolDetail=null;genRow=null;get('copy').hidden=true;}
+function settleTool(failed){
+ if(!toolCard)return;
+ toolCard.classList.remove('running');
+ toolCard.classList.add(failed?'failed':'done');
+ const state=toolCard.querySelector('.state');
+ if(state)state.textContent=failed?'✕':'✓';
+ const spinner=toolCard.querySelector('.spinner');
+ if(spinner)spinner.remove();
+ toolCard=null;toolDetail=null;
+}
+function settleGen(){if(genRow){genRow.remove();genRow=null;}}
+function ensureGen(label){
+ if(genRow){if(label)genRow.querySelector('.label').textContent=label;return genRow;}
+ settleGen();
+ const row=document.createElement('div');row.className='gen';
+ const dots=document.createElement('span');dots.className='dots';
+ for(let i=0;i<3;i++)dots.append(document.createElement('i'));
+ const text=document.createElement('span');text.className='label';text.textContent=LABELS[label]||label||'Generating…';
+ row.append(dots,text);output.append(row);genRow=row;scrollEnd();
+ return row;
+}
+function toolArgs(input){
+ const parts=[];
+ for(const [k,v] of Object.entries(input||{})){
+  if(typeof v==='string')parts.push(k+': '+v);
+  else parts.push(k+': '+JSON.stringify(v));
+ }
+ return parts.join('\n');
+}
 function isDivider(line, header) {
   const cells = (s) =>
     s
@@ -169,29 +237,102 @@ function renderMarkdown(src) {
     output.append(el);
     i++;
   }
+  linkify(output);
+}
+// Turn plain http(s) URLs in rendered text into safe links.
+function linkify(root) {
+  const walk = node => {
+    const children = node.childNodes ? [...node.childNodes] : [];
+    for (const child of children) {
+      if (child.nodeType === 3 && /https?:\/\//.test(child.textContent)) {
+        const frag = document.createDocumentFragment();
+        let at = 0;
+        for (const m of child.textContent.matchAll(/https?:\/\/[^\s<>"')\]]+/g)) {
+          frag.append(document.createTextNode(child.textContent.slice(at, m.index)));
+          const a = document.createElement('a');
+          a.href = m[0];
+          a.textContent = m[0];
+          frag.append(a);
+          at = m.index + m[0].length;
+        }
+        frag.append(document.createTextNode(child.textContent.slice(at)));
+        node.replaceChild(frag, child);
+      } else if (child.nodeType === 1) walk(child);
+    }
+  };
+  walk(root);
 }
 function refresh(){
  const local=provider.value==='local';
  get('login').hidden=local;
- get('hint').textContent=local?'Read-only tools · One question at a time':
+ get('hint').textContent=local?'Read-only · One question at a time':
    (provider.value==='claude'?billing+' · ':'')+'Official CLI · may send project context to the provider';
 }
-function busy(on){for(const id of ['ask','terminal','login','provider','openClaude'])get(id).disabled=on;get('stop').disabled=!on;}
+function busy(on){for(const id of ['ask','terminal','login','provider','openClaude','newChat'])get(id).disabled=on;get('stop').disabled=!on;}
 get('openClaude').onclick=()=>api.postMessage({type:'openClaude'});
 function send(type){api.postMessage({type,provider:provider.value,prompt:type==='ask'?promptBox.value:undefined});}
-for(const id of ['settings','terminal','login','ask'])get(id).onclick=()=>{if(id==='ask')busy(true);send(id);};
+for(const id of ['settings','terminal','login','ask','newChat'])get(id).onclick=()=>{if(id==='ask')busy(true);if(id==='newChat')clearStream();send(id);};
 get('stop').onclick=()=>send('cancel');
-provider.onchange=()=>{output.textContent='';reply='';promptBox.value='';refresh();};
+get('copy').onclick=()=>{if(reply)api.postMessage({type:'copy',text:reply});};
+promptBox.oninput=()=>api.postMessage({type:'draft',value:promptBox.value});
+provider.onchange=()=>{clearStream();refresh();};
 promptBox.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();get('ask').click();}};
 window.addEventListener('message',({data:{type,value}})=>{
  if(type==='billing'){billing=value;refresh();}
  if(type==='cloud'){for(const option of provider.options)if(option.value!=='local')option.disabled=!value;if(!value)provider.value='local';refresh();}
+ if(type==='state'){
+  if(['local','codex','claude'].includes(value.provider))provider.value=value.provider;
+  promptBox.value=value.draft||'';
+  clearStream();
+  if(value.reply)output.append(document.createTextNode(value.reply));
+  for(const item of value.history||[]){
+   const q=document.createElement('p');q.className='qa';q.textContent='You ('+(item.provider||'local')+'): '+item.q;
+   const a=document.createElement('p');a.textContent='Lithocode: '+item.a;
+   output.append(q,a);
+  }
+  refresh();return;
+ }
+ if(type==='newChat'){clearStream();get('copy').hidden=true;statusBox.textContent='Ready';statusBox.className='';return;}
  if(type==='draft'){promptBox.value=value;promptBox.focus();}
- if(type==='started'){output.textContent='';reply='';statusBox.textContent='Starting '+value+'…';statusBox.className='';}
- if(type==='text'){reply+=value;output.append(document.createTextNode(value));output.scrollTop=output.scrollHeight;}
- if(type==='status')statusBox.textContent=value;
- if(type==='error'){statusBox.className='bad';statusBox.textContent=value;}
- if(type==='idle'){busy(false);if(reply)renderMarkdown(reply);}
+ if(type==='started'){clearStream();statusBox.textContent='Starting '+value+'…';statusBox.className='';}
+ if(type==='text'){settleTool();settleGen();reply+=value;output.append(document.createTextNode(value));follow();}
+ if(type==='tool'||type==='toolDelta'){
+  settleGen();
+  if(!toolCard||type==='tool'||toolCard.dataset.name!==value.name){
+   settleTool();
+   const el=document.createElement('div');el.className='tool running';el.dataset.name=value.name;
+   const head=document.createElement('div');head.className='head';
+   const glyph=document.createElement('span');glyph.className='glyph';glyph.textContent=GLYPH[value.name]||'⚙';
+   const name=document.createElement('span');name.className='name';name.textContent=value.name;
+   toolDetail=document.createElement('span');toolDetail.className='detail';
+   const state=document.createElement('span');state.className='state';
+   const spinner=document.createElement('span');spinner.className='spinner';
+   state.append(spinner);
+   head.append(glyph,name,toolDetail,state);
+   el.append(head);output.append(el);toolCard=el;
+  }
+  if(type==='tool'){
+   const args=toolArgs(value.input);
+   if(args){
+    const pre=document.createElement('div');pre.className='args';pre.textContent=args.slice(0,600);
+    toolCard.append(pre);
+   }
+   toolDetail.textContent=args.split('\n')[0].slice(0,120);
+  }
+  scrollEnd();
+ }
+ if(type==='toolResult'){
+  settleTool(Boolean(value.error));
+  follow();
+ }
+ if(type==='status'){
+  statusBox.textContent=value;
+  if(/generat/i.test(value||''))ensureGen('Generating');
+  else if(LABELS[value])ensureGen(value);
+  else{settleTool();settleGen();}
+ }
+ if(type==='error'){settleTool();settleGen();statusBox.className='bad';statusBox.textContent=value;}
+ if(type==='idle'){busy(false);settleTool();settleGen();if(reply){renderMarkdown(reply);get('copy').hidden=false;}api.postMessage({type:'answer',text:reply});}
 });
 send('ready');
 </script></body></html>

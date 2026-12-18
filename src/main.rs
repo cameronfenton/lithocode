@@ -81,6 +81,9 @@ struct Options {
     /// Bound model calls per turn
     #[arg(long, default_value_t = 64)]
     max_steps: usize,
+    /// Stop after the first model response instead of looping on tool calls
+    #[arg(long)]
+    single_step: bool,
     prompt: Vec<String>,
 }
 
@@ -273,6 +276,9 @@ fn run(opt: Options) -> Result<()> {
     let mut agent = Agent::new(api, Workspace::new(cwd, access)?, k * 1024, mode);
     ensure!((1..=512).contains(&opt.max_steps), "Choose 1 to 512 steps");
     agent.max_steps = opt.max_steps;
+    if opt.single_step {
+        agent.max_steps = 1;
+    }
     agent.planning = opt.plan;
     agent.instructions = opt
         .instructions

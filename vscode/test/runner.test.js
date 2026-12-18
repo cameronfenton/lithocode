@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 test('local defaults to read tools, no persistent conversation',()=>{
-  assert.deepEqual(args('local','ask',false),['--jsonl','--tools','read','--ephemeral']);
+  assert.deepEqual(args('local','ask',false),['--jsonl','--tools','read','--ephemeral','--single-step']);
   assert.deepEqual(args('local','terminal',false),[]);
   assert.throws(()=>args('local','login',false));
 });
@@ -64,4 +64,39 @@ test('panel has a restrictive CSP and treats model output as text',()=>{
   assert.match(html,/default-src 'none'/);
   assert.doesNotMatch(html,/innerHTML|eval\(/);
   new vm.Script(html.match(/<script [^>]+>([\s\S]+)<\/script>/)[1]);
+});
+test('tool events render as animated cards and settle when status changes',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'../media/panel.html'),'utf8');
+  const elements={};
+  function createElement(tag){
+    const el={tag,children:[],dataset:{},className:'',
+      append(...nodes){for(const n of nodes){this.children.push(n);if(typeof n==='object')n.parent=this;}},
+      replaceChildren(){this.children=[];},
+      querySelector(sel){const cls=sel.replace('.','');const walk=n=>{for(const c of n.children||[]){if(c.tag&&c.classList&&c.classList.has(cls))return c;const hit=walk(c);if(hit)return hit;}return null;};return walk(this);},
+      remove(){if(this.parent)this.parent.children=this.parent.children.filter(n=>n!==this);},
+      set textContent(value){this.children=[value];},
+      get textContent(){return this.children.map(n=>typeof n==='string'?n:n.textContent).join('');}};
+    el.classList={set:new Set(),add(c){this.set.add(c);},remove(c){this.set.delete(c);},has(c){return this.set.has(c);},contains(c){return this.set.has(c);},
+      sync(){el.className=[...this.set].join(' ');}};
+    Object.defineProperty(el,'className',{get(){return [...el.classList.set].join(' ');},set(v){el.classList.set=new Set(v.split(/\s+/).filter(Boolean));}});
+    return el;
+  }
+  let receive;
+  vm.runInNewContext(html.match(/<script [^>]+>([\s\S]+)<\/script>/)[1],{
+    document:{createElement,createTextNode:s=>s,getElementById:id=>elements[id]??=createElement(id)},
+    window:{addEventListener:(_,cb)=>{receive=cb;}},
+    acquireVsCodeApi:()=>({postMessage(){}})
+  });
+  const emit=(type,value)=>receive({data:{type,value}});
+  emit('started','local');
+  emit('tool',{name:'read',input:{path:'src/main.rs'}});
+  const card=elements.output.children.at(-1);
+  assert.ok(card.classList.has('running'));
+  assert.equal(card.textContent,'📖readpath: src/main.rspath: src/main.rs');
+  emit('status','Generating');
+  assert.ok(card.classList.has('running'));
+  emit('toolResult',{name:'read'});
+  assert.ok(card.classList.has('done'));
+  emit('idle');
+  assert.ok(card.classList.has('done'));
 });

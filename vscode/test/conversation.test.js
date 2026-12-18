@@ -1,0 +1,63 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+
+// Loads extension.js with a fake vscode and captures webview message traffic.
+function harness({enabled=true}={}) {
+  const calls=[], handlers={}, messages=[];
+  let receive;
+  const vscode = {
+    workspace:{isTrusted:true,workspaceFolders:[{name:'w',uri:{fsPath:'/tmp'}}],
+      getConfiguration:()=>({get:key=>key==='allowCloud'?enabled:undefined}),
+      onDidChangeConfiguration(){}},
+    window:{registerWebviewViewProvider(id,provider){provider.resolveWebviewView({
+      webview:{options:{},onDidDispose(){},onDidReceiveMessage(cb){receive=cb;},
+        postMessage:m=>messages.push(m),html:''},onDidDispose(){}});},
+      showWarningMessage:async()=>undefined,showErrorMessage:m=>calls.push(['error',m]),
+      showInformationMessage:async()=>undefined,createTerminal:()=>({show(){}})},
+    extensions:{getExtension:()=>undefined},
+    commands:{registerCommand(id,fn){handlers[id]=fn;},executeCommand:(...a)=>calls.push(a)}
+  };
+  const mod={};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../extension'),'utf8'),{
+    module:mod,process:{env:{}},require:id=>id==='vscode'?vscode:id==='./runner'?{}:require(id)
+  });
+  mod.exports.activate({subscriptions:[],asAbsolutePath:p=>require.resolve('../'+p)});
+  return {calls,messages,receive};
+}
+
+test('provider, draft, history and reply survive a reload and New Chat resets',async()=>{
+  const {calls,messages,receive}=harness();
+  await receive({type:'ready'});
+  const state=messages.find(m=>m.type==='state').value;
+  assert.equal(state.provider,'local');
+  assert.equal(state.history.length,0);
+  // Simulate a finished local question.
+  await receive({type:'ask',provider:'local',prompt:'hello'});
+  await new Promise(r=>setTimeout(r,20));
+  assert.deepEqual(calls,[],'launch must not error with a stub runner');
+  await receive({type:'answer',text:'hi there'});
+  await new Promise(r=>setTimeout(r,20));
+  await receive({type:'draft',value:'a follow-up'});
+  messages.length=0;
+  await receive({type:'ready'});
+  const restored=messages.find(m=>m.type==='state').value;
+  assert.equal(restored.provider,'local');
+  assert.equal(restored.draft,'a follow-up');
+  assert.equal(restored.history.length,1);
+  assert.equal(restored.history[0].a,'hi there');
+  // New Chat clears visible history and reply.
+  await receive({type:'newChat'});
+  assert.ok(messages.some(m=>m.type==='newChat'));
+});
+
+test('panel keeps the draft on provider switch and renders history',()=>{
+  const html=fs.readFileSync(require.resolve('../media/panel.html'),'utf8');
+  assert.match(html,/promptBox\.oninput=.*type:'draft'/);
+  assert.match(html,/provider\.onchange=\(\)=>\{clearStream\(\);refresh\(\);\}/);
+  assert.doesNotMatch(html,/provider\.onchange[\s\S]{0,40}promptBox\.value=''/);
+  assert.match(html,/id="newChat"/);
+  assert.match(html,/type==='state'/);
+});

@@ -18,7 +18,7 @@ function args(provider, action, allowCloud, useApiKey = false) {
   if (provider !== 'local' && !allowCloud) throw Error('Cloud providers are disabled. Enable lithocode.allowCloud in user settings if your organization permits it.');
   if (provider === 'local') {
     if (action === 'terminal') return [];
-    if (action === 'ask') return ['--jsonl', '--tools', 'read', '--ephemeral'];
+    if (action === 'ask') return ['--jsonl', '--tools', 'read', '--ephemeral', '--single-step'];
     throw Error('Unknown action.');
   }
   if (!['ask','login','terminal'].includes(action)) throw Error('Unknown action.');
@@ -49,7 +49,9 @@ function start(binary, argv, cwd, prompt, emit) {
         const {type, data, error} = JSON.parse(line);
         if (type === 'text') emit('text', data.text);
         if (type === 'status') emit('status', data.status);
-        if (type === 'tool') emit('status', 'Using ' + data.name);
+        if (type === 'tool') emit('tool', data);
+        if (type === 'toolDelta') emit('toolDelta', data);
+        if (type === 'toolResult') emit('toolResult', data);
         if (type === 'error') failure = error;
         if (type === 'result') {
           complete = true;
