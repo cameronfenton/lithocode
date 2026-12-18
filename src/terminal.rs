@@ -1587,6 +1587,28 @@ mod tests {
     }
 
     #[test]
+    fn bracketed_multiline_paste_is_one_prompt() {
+        let mut line = Draft::default();
+        let cancel = AtomicBool::new(false);
+        // Terminals with bracketed paste deliver the whole block in one
+        // event; it must land as a single draft, never as per-line submits.
+        buffer_input(
+            &mut line,
+            &cancel,
+            Event::Paste("first line\nsecond line\nthird line".into()),
+        )
+        .unwrap();
+        assert_eq!(line.text(), "first line\nsecond line\nthird line");
+        assert!(!line.is_command());
+        // One paste is one undo step, confirming a single prompt unit.
+        line.undo();
+        assert!(line.empty());
+        line.redo();
+        assert_eq!(line.text(), "first line\nsecond line\nthird line");
+        assert!(!cancel.load(std::sync::atomic::Ordering::Acquire));
+    }
+
+    #[test]
     fn recovered_slash_text_is_pasted_as_data() {
         let mut line = Draft::default();
         let dir = tempfile::tempdir().unwrap();
