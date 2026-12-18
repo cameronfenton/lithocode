@@ -4,9 +4,11 @@
 
 The top roadmap goal is **Hands-Off Persistence Mode** (`--persist` / `/persist`). Milestones 1 and 2 and the live `Ctrl+O` toggle passed on Windows on 2026-12-18 with fake-model PTY fixtures (`tests/persist_pty.py`, `tests/details_pty.py`). Remaining in milestone 3 is the release: tag and publish need approval, and `Cargo.toml` sets `publish = false`, so crates.io needs a decision.
 
+**Blocker:** the owner-published `v0.5.5` release has no assets. Its tag `v0.5.5` points to `c9b03ca` (before `release.yml`), so the release workflow did not run. `tools/github_smoke.py` fails with `v0.5.5: missing apk`. CI desktop and Android jobs pass. Fixing this needs owner approval to upload `lithocode-0.5.5.apk`/`.vsix` (and matching README links) or to unpublish the release; the check must not be weakened.
+
 Next steps, in order:
 1. Merge tested `dev` commits into `main` and check both branch runs.
-2. Release prep for v0.5.5: check the new `release.yml`, asset checksums and clean installs. Tag only with owner approval.
+2. Release prep for v0.5.5: resolve the missing assets blocker with owner approval, then check asset checksums and clean installs. Tag only with owner approval.
 3. **C · Controls** acceptance check in isolated workspaces, then **B · Labels / C · Conversation** in a real VS Code window.
 4. Remaining v0.5.0 rows: Remote SSH, compatibility, recovery P0, installed VSIX.
 5. Visibility 2 (visuals, Pages, listings) needs repository admin or owner accounts.
