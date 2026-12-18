@@ -321,6 +321,12 @@ fn persist_task_should_run(cancel: &AtomicBool) -> bool {
     !cancel.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Concise completion status for a `/persist` task that succeeded, so
+/// unattended runs show clear progress.
+fn persist_done_status(id: u64) -> String {
+    format!("✓ Task {id} done")
+}
+
 /// Run a verification command; on non-zero exit return a truncated combined
 /// stderr/stdout report so it can be fed into the next retry prompt.
 fn run_verification(cmd: &str) -> Result<()> {
@@ -764,6 +770,7 @@ pub fn chat_with_persistence(
                                     }
                                     match outcome {
                                         Ok(_) => {
+                                            writeln!(out, "\r\n{}", persist_done_status(id))?;
                                             crate::tasks::command(&format!("/done {id}"))?;
                                             done_titles.push(text);
                                         }
@@ -1523,6 +1530,10 @@ mod tests {
         assert!(persist_task_should_run(&cancel));
         cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         assert!(!persist_task_should_run(&cancel));
+    }
+    #[test]
+    fn persist_done_status_reports_task_completion() {
+        assert_eq!(persist_done_status(42), "✓ Task 42 done");
     }
     #[test]
     fn panda_is_only_in_spacious_launch_banners() {
