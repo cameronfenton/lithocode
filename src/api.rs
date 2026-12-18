@@ -375,3 +375,92 @@ impl Basalt {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::Ordering;
+
+    /// Serve `responses` (one JSON body per request) on a loopback port and
+    /// return the bound address.
+    fn serve(responses: Vec<String>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for body in responses {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    break;
+                };
+                let mut buf = [0u8; 4096];
+                let _ = stream.read(&mut buf);
+                let len = body.len();
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {len}\r\nconnection: close\r\n\r\n{body}"
+                );
+                let _ = stream.flush();
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    #[test]
+    fn wait_ready_returns_immediately_when_loaded() {
+        let addr = serve(vec![
+            r#"{"loaded":true,"model":"m","max_context":4096}"#.to_string(),
+        ]);
+        let mut api = Basalt::at(&addr).unwrap();
+        let cancel = AtomicBool::new(false);
+        let start = Instant::now();
+        api.wait_ready(&cancel).unwrap();
+        assert_eq!(api.model, "m");
+        assert_eq!(api.capacity, 4096);
+        // One successful poll must not sleep through any backoff delay.
+        assert!(start.elapsed() < Duration::from_millis(200));
+    }
+
+    #[test]
+    fn wait_ready_backs_off_then_succeeds() {
+        let addr = serve(vec![
+            r#"{"loaded":false,"model":"","max_context":0}"#.to_string(),
+            r#"{"loaded":true,"model":"m","max_context":2048}"#.to_string(),
+        ]);
+        let mut api = Basalt::at(&addr).unwrap();
+        let cancel = AtomicBool::new(false);
+        let start = Instant::now();
+        api.wait_ready(&cancel).unwrap();
+        assert_eq!(api.model, "m");
+        // The first attempt fails, so the 200ms backoff must be observed.
+        assert!(start.elapsed() >= Duration::from_millis(200));
+    }
+
+    #[test]
+    fn wait_ready_bails_after_five_attempts() {
+        let addr = serve(vec![
+            r#"{"loaded":false,"model":"","max_context":0}"#
+                .to_string();
+            5
+        ]);
+        let mut api = Basalt::at(&addr).unwrap();
+        let cancel = AtomicBool::new(false);
+        let start = Instant::now();
+        let err = api.wait_ready(&cancel).unwrap_err().to_string();
+        assert!(err.contains("still loading"));
+        // Backoff 200+400+800+1600ms between the five attempts.
+        assert!(start.elapsed() >= Duration::from_millis(3000));
+    }
+
+    #[test]
+    fn wait_ready_stops_when_cancelled() {
+        let addr = serve(vec![
+            r#"{"loaded":false,"model":"","max_context":0}"#.to_string(),
+        ]);
+        let mut api = Basalt::at(&addr).unwrap();
+        let cancel = AtomicBool::new(false);
+        cancel.store(true, Ordering::Release);
+        let err = api.wait_ready(&cancel).unwrap_err().to_string();
+        assert!(err.contains("Cancelled"));
+    }
+}
