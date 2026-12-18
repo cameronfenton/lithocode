@@ -253,14 +253,54 @@ pub fn available_memory() -> Option<u64> {
     free_ram_bytes().map(|free| free.max(RAM_FLOOR_BYTES))
 }
 pub fn free_ram_bytes() -> Option<u64> {
-    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
-    for line in text.lines() {
-        if let Some(rest) = line.strip_prefix("MemAvailable:") {
-            let kb: u64 = rest.trim().trim_end_matches(" kB").trim().parse().ok()?;
-            return Some(kb * 1024);
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GlobalMemoryStatusEx(buffer: *mut MEMORYSTATUSEX) -> i32;
+        }
+        #[repr(C)]
+        #[allow(clippy::upper_case_acronyms)]
+        struct MEMORYSTATUSEX {
+            dw_length: u32,
+            _memory_load: u32,
+            ull_total_phys: u64,
+            ull_avail_phys: u64,
+            ull_total_page_file: u64,
+            ull_avail_page_file: u64,
+            ull_total_virtual: u64,
+            ull_avail_virtual: u64,
+            ull_avail_extended_virtual: u64,
+        }
+        unsafe {
+            let mut status = MEMORYSTATUSEX {
+                dw_length: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+                _memory_load: 0,
+                ull_total_phys: 0,
+                ull_avail_phys: 0,
+                ull_total_page_file: 0,
+                ull_avail_page_file: 0,
+                ull_total_virtual: 0,
+                ull_avail_virtual: 0,
+                ull_avail_extended_virtual: 0,
+            };
+            if GlobalMemoryStatusEx(&mut status) == 0 {
+                return None;
+            }
+            Some(status.ull_avail_phys)
         }
     }
-    None
+    #[cfg(not(windows))]
+    {
+        let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+        for line in text.lines() {
+            if let Some(rest) = line.strip_prefix("MemAvailable:") {
+                let kb: u64 = rest.trim().trim_end_matches(" kB").trim().parse().ok()?;
+                return Some(kb * 1024);
+            }
+        }
+        None
+    }
 }
 
 /// Below this much free system RAM, reclaim memory proactively.
@@ -308,8 +348,10 @@ fn canonical_json(value: &Value) -> String {
 
 /// Tools that mutate the workspace; after any of them runs, the seen-call
 /// fingerprints are cleared so a repeated call is no longer a duplicate.
+/// Shell is excluded: repeated identical shell commands are caught as
+/// duplicates instead of being allowed after every shell call.
 pub fn is_mutating_tool(name: &str) -> bool {
-    matches!(name, "edit_file" | "create_file" | "shell")
+    matches!(name, "edit_file" | "create_file")
 }
 
 /// Distinct shell calls allowed per turn before the guard soft-blocks.
@@ -342,7 +384,13 @@ pub struct DuplicateGuard {
     shell_calls: usize,
     read_file_calls: usize,
     search_calls: usize,
+    /// Consecutive blocked calls (soft block or per-turn limit). Reset to 0
+    /// on any allowed call; at `CONSECUTIVE_BLOCK_LIMIT` the turn hard-stops.
+    consecutive_blocked: usize,
 }
+
+/// Consecutive blocked calls allowed before the turn hard-stops.
+pub const CONSECUTIVE_BLOCK_LIMIT: usize = 4;
 
 impl DuplicateGuard {
     pub fn new() -> Self {
@@ -355,6 +403,14 @@ impl DuplicateGuard {
     /// Check `entry` (fingerprint from `canonical_fingerprint`) against the
     /// fingerprints seen so far this turn.
     pub fn check(&mut self, entry: &(String, String)) -> DuplicateVerdict {
+        let verdict = self.check_inner(entry);
+        match verdict {
+            DuplicateVerdict::Allow => self.consecutive_blocked = 0,
+            _ => self.consecutive_blocked += 1,
+        }
+        verdict
+    }
+    fn check_inner(&mut self, entry: &(String, String)) -> DuplicateVerdict {
         if entry.0 == "shell" {
             self.shell_calls += 1;
             if self.shell_calls > SHELL_CALLS_PER_TURN {
@@ -664,6 +720,12 @@ impl Agent {
                 calls += 1;
                 let key = canonical_fingerprint(name, args);
                 let verdict = guard.check(&key);
+                if guard.consecutive_blocked >= CONSECUTIVE_BLOCK_LIMIT {
+                    bail!(
+                        "Turn stopped: {} consecutive blocked tool calls. The model is repeating blocked calls; narrow the task or vary the approach.",
+                        guard.consecutive_blocked
+                    );
+                }
                 let mut result = json!({"type":"tool_result","tool_use_id":id});
                 match verdict {
                     DuplicateVerdict::SoftBlock(message) => {
@@ -848,7 +910,7 @@ fn guard_clears_after_mutating_tool() {
     assert!(matches!(guard.check(&key), DuplicateVerdict::SoftBlock(_)));
     assert!(is_mutating_tool("edit_file"));
     assert!(is_mutating_tool("create_file"));
-    assert!(is_mutating_tool("shell"));
+    assert!(!is_mutating_tool("shell"));
     assert!(!is_mutating_tool("read_file"));
     guard.clear();
     assert_eq!(guard.check(&key), DuplicateVerdict::Allow);
@@ -885,6 +947,36 @@ fn guard_limits_search_calls_per_turn() {
     }
     let key = canonical_fingerprint("search", &json!({"query":"extra"}));
     assert_eq!(guard.check(&key), DuplicateVerdict::SearchLimit);
+}
+
+#[test]
+fn guard_escalates_after_four_consecutive_blocks() {
+    let mut guard = DuplicateGuard::new();
+    let key = canonical_fingerprint("read_file", &json!({"path":"a.txt"}));
+    assert_eq!(guard.check(&key), DuplicateVerdict::Allow);
+    assert_eq!(guard.consecutive_blocked, 0);
+    for i in 1..CONSECUTIVE_BLOCK_LIMIT {
+        assert!(matches!(guard.check(&key), DuplicateVerdict::SoftBlock(_)));
+        assert_eq!(guard.consecutive_blocked, i);
+    }
+    assert!(matches!(guard.check(&key), DuplicateVerdict::SoftBlock(_)));
+    assert_eq!(guard.consecutive_blocked, CONSECUTIVE_BLOCK_LIMIT);
+    // An allowed call resets the streak.
+    let other = canonical_fingerprint("read_file", &json!({"path":"b.txt"}));
+    assert_eq!(guard.check(&other), DuplicateVerdict::Allow);
+    assert_eq!(guard.consecutive_blocked, 0);
+}
+
+#[test]
+fn guard_does_not_clear_seen_on_shell() {
+    assert!(!is_mutating_tool("shell"));
+    assert!(is_mutating_tool("edit_file"));
+    assert!(is_mutating_tool("create_file"));
+    let mut guard = DuplicateGuard::new();
+    let key = canonical_fingerprint("shell", &json!({"command":"ls"}));
+    assert_eq!(guard.check(&key), DuplicateVerdict::Allow);
+    // A repeated identical shell command is caught immediately.
+    assert!(matches!(guard.check(&key), DuplicateVerdict::SoftBlock(_)));
 }
 
 #[test]
