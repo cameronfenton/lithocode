@@ -360,6 +360,29 @@ mod tests {
         assert_eq!(frame[5], "ask · 42/8192 ctx");
     }
     #[test]
+    fn scroll_reaches_the_first_line_of_a_long_output() {
+        // 40 logical lines in a 6-row viewport: scrolling far past the top
+        // must clamp so the first line is reachable, and PgUp from the top
+        // must not go negative.
+        let history: String = (1..=40)
+            .map(|i| format!("line {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut v = View {
+            history: history.clone(),
+            ..Default::default()
+        };
+        let draft = Draft::default();
+        // Scroll well past the top; the offset must clamp to the wrapped rows.
+        v.offset = 10_000;
+        let (frame, _, _) = v.frame((32, 6), &draft, None, false);
+        assert_eq!(frame[0], "line 1", "top of history must be reachable");
+        // Scrolling back down returns toward the newest lines.
+        v.offset = 0;
+        let (frame, _, _) = v.frame((32, 6), &draft, None, false);
+        assert!(frame.iter().any(|r| r == "line 40"));
+    }
+    #[test]
     fn scroll_and_modal_keep_transcript_intact() {
         let mut v = View {
             history: "a\nb\nc\nd".into(),
