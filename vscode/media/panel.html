@@ -53,6 +53,7 @@ footer{flex-wrap:wrap;gap:6px}
 #output pre{white-space:pre;overflow:auto;padding:10px;background:var(--vscode-textCodeBlock-background);border-radius:5px}
 #output code{font-family:var(--vscode-editor-font-family,monospace)}
 #output a{color:var(--vscode-textLink-foreground);cursor:pointer}
+#output a:focus-visible{outline:2px solid var(--vscode-focusBorder);outline-offset:1px}
 #output table{border-collapse:collapse;display:block;overflow:auto}
 #output th,#output td{border:1px solid var(--edge);padding:4px 8px;text-align:left}
 #output .kw{color:var(--vscode-symbolIcon-keywordForeground,#c586c0)}
@@ -262,6 +263,11 @@ function linkify(root) {
   };
   walk(root);
 }
+// Links open in the browser; the webview itself never navigates.
+if(typeof output.addEventListener==='function')output.addEventListener('click',e=>{
+ const link=e.target&&e.target.closest?e.target.closest('a'):null;
+ if(link&&typeof api.openExternal==='function')api.openExternal(link.href);
+});
 function refresh(){
  const local=provider.value==='local';
  get('login').hidden=local;
