@@ -627,6 +627,7 @@ fn shell(root: &Path, cmd: &str, cancel: &AtomicBool) -> Result<String> {
     anyhow::ensure!(!cancel.load(Ordering::Relaxed), "Command cancelled");
     let mut child = command
         .current_dir(root)
+        .env("CARGO_BUILD_JOBS", "2")
         .stdin(Stdio::null())
         .stdout(output.try_clone()?)
         .stderr(output.try_clone()?)

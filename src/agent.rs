@@ -246,6 +246,12 @@ pub const PRE_REQUEST_RAM_TIGHT_BYTES: u64 = 0;
 
 /// Available system RAM in bytes when the platform exposes it
 /// (MemAvailable from /proc/meminfo on Linux), otherwise None.
+/// Never reports less than a 64 MiB floor.
+pub const RAM_FLOOR_BYTES: u64 = 64 * 1024 * 1024;
+
+pub fn available_memory() -> Option<u64> {
+    free_ram_bytes().map(|free| free.max(RAM_FLOOR_BYTES))
+}
 pub fn free_ram_bytes() -> Option<u64> {
     let text = std::fs::read_to_string("/proc/meminfo").ok()?;
     for line in text.lines() {
@@ -307,7 +313,10 @@ pub fn is_mutating_tool(name: &str) -> bool {
 }
 
 /// Distinct shell calls allowed per turn before the guard soft-blocks.
-pub const SHELL_CALLS_PER_TURN: usize = 15;
+pub const SHELL_CALLS_PER_TURN: usize = 25;
+
+/// Distinct search calls allowed per turn before the guard soft-blocks.
+pub const SEARCH_CALLS_PER_TURN: usize = 8;
 
 /// Outcome of checking a tool call against the seen-call fingerprints.
 #[derive(Debug, PartialEq, Eq)]
