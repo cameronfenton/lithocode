@@ -1421,6 +1421,29 @@ fn filter_matches<'a>(candidates: impl Iterator<Item = &'a str>, prefix: &str) -
         .take(5)
         .collect()
 }
+/// Build the 8-cell context usage bar shown in the bottom status bar.
+/// `used` and `budget` are token counts; the filled cells scale to 8 cells.
+fn context_bar(used: usize, budget: usize) -> String {
+    const CELLS: usize = 8;
+    let filled = if budget == 0 {
+        0
+    } else {
+        (used.min(budget) * CELLS).div_ceil(budget)
+    };
+    format!("{}{}", "█".repeat(filled), "░".repeat(CELLS - filled))
+}
+/// Build the git branch badge for the bottom status bar. Returns None when
+/// the branch cannot be determined (not a repo, or detached HEAD).
+fn branch_badge(root: &std::path::Path) -> Option<String> {
+    let head = std::fs::read_to_string(root.join(".git/HEAD")).ok()?;
+    let head = head.trim();
+    let branch = head.strip_prefix("ref: refs/heads/")?;
+    if branch.is_empty() {
+        None
+    } else {
+        Some(branch.to_owned())
+    }
+}
 /// Completion popup state for the prompt: candidates plus the selected index.
 #[derive(Clone, Default)]
 struct Popup {
@@ -1764,6 +1787,28 @@ mod tests {
     fn filter_matches_returns_empty_when_nothing_matches() {
         let files = ["README.md"];
         assert!(filter_matches(files.iter().copied(), "@docs").is_empty());
+    }
+    #[test]
+    fn context_bar_fills_eight_cells_proportionally() {
+        assert_eq!(context_bar(0, 100), "░░░░░░░░");
+        assert_eq!(context_bar(100, 100), "████████");
+        assert_eq!(context_bar(50, 100), "████░░░░");
+        // Over budget saturates at full; zero budget never divides by zero.
+        assert_eq!(context_bar(150, 100), "████████");
+        assert_eq!(context_bar(10, 0), "░░░░░░░░");
+    }
+    #[test]
+    fn branch_badge_reads_head_ref() {
+        let root = std::env::temp_dir().join("litho_branch_badge_test");
+        let git = root.join(".git");
+        std::fs::create_dir_all(&git).unwrap();
+        std::fs::write(git.join("HEAD"), "ref: refs/heads/dev\n").unwrap();
+        assert_eq!(branch_badge(&root).as_deref(), Some("dev"));
+        // Detached HEAD and missing repo yield no badge.
+        std::fs::write(git.join("HEAD"), "0123456789abcdef\n").unwrap();
+        assert_eq!(branch_badge(&root), None);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(branch_badge(&root), None);
     }
     #[test]
     fn details_toggle_flips_shared_flag() {

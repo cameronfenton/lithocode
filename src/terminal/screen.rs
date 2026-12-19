@@ -227,8 +227,12 @@ impl Screen {
         let mut v = self.0.lock().unwrap();
         v.auto = agent.workspace.access == "auto";
         v.plan = agent.planning;
+        let bar = super::context_bar(agent.used, agent.budget);
+        let branch = super::branch_badge(agent.workspace.root())
+            .map(|b| format!(" · {b}"))
+            .unwrap_or_default();
         v.context = format!(
-            "{} · {}/{} ctx · /help · Tab context · PgUp scroll · {}",
+            "{} · {}/{} ctx {bar} · /help · Tab context · PgUp scroll · {}{branch}",
             if v.plan {
                 "plan"
             } else {
