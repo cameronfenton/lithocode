@@ -84,6 +84,12 @@ fn read(p: &Path) -> Result<String> {
 fn prop(v: &Value, k: &str) -> String {
     v.get(k).and_then(Value::as_str).unwrap_or("").to_owned()
 }
+fn reject_unsafe_text(field: &str, text: &str) -> Result<()> {
+    if clean(text) != text {
+        bail!("Control or bidi characters are not allowed in {field}")
+    }
+    Ok(())
+}
 pub fn schemas(access: &str) -> Vec<Value> {
     if !matches!(access, "read" | "ask" | "auto") {
         return vec![];
@@ -463,6 +469,10 @@ impl Workspace {
         }
         let before = prop(input, "before");
         let after = prop(input, if create { "content" } else { "after" });
+        reject_unsafe_text(if create { "content" } else { "after" }, &after)?;
+        if !create {
+            reject_unsafe_text("before", &before)?;
+        }
         let mut value = if create {
             after.clone()
         } else {
@@ -667,6 +677,47 @@ fn shell(root: &Path, cmd: &str, cancel: &AtomicBool) -> Result<String> {
         status.code().unwrap_or(-1),
         clean(&String::from_utf8_lossy(&bytes))
     ))
+}
+
+#[cfg(test)]
+mod guard_tests {
+    use super::*;
+
+    #[test]
+    fn edit_and_create_reject_bidi_and_control_characters() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut w = Workspace::new(dir.path().to_path_buf(), "auto".into())?;
+        let cancel = AtomicBool::new(false);
+        let bidi = "safe\u{202e}txt";
+        assert!(
+            w.run(
+                "create_file",
+                &json!({"path":"bad.txt","content":bidi}),
+                &mut |_| true,
+                &cancel,
+            )
+            .is_err()
+        );
+        assert!(!dir.path().join("bad.txt").exists());
+        fs::write(dir.path().join("ok.txt"), "hello\n")?;
+        w.run(
+            "read_file",
+            &json!({"path":"ok.txt"}),
+            &mut |_| true,
+            &cancel,
+        )?;
+        assert!(
+            w.run(
+                "edit_file",
+                &json!({"path":"ok.txt","before":"hello","after":"hi\u{202e}"}),
+                &mut |_| true,
+                &cancel,
+            )
+            .is_err()
+        );
+        assert_eq!(fs::read_to_string(dir.path().join("ok.txt"))?, "hello\n");
+        Ok(())
+    }
 }
 
 #[cfg(test)]
