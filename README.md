@@ -1,17 +1,33 @@
-# <img src="vscode/media/lithocode.png" width="38" alt="Mint terminal prompt logo"> Lithocode · Local AI coding agent
+# <img src="vscode/media/lithocode.png" width="38" alt="Lithocode red panda terminal prompt logo"> Lithocode · Local AI Coding Agent for VS Code, Terminal & Android
+
+<img src="docs/assets/red-panda-hero.png" width="1280" alt="Red Panda hero banner for Lithocode, a private local AI coding agent for VS Code, terminal and Android">
 
 [![Main branch build status](https://img.shields.io/github/actions/workflow/status/cameronfenton/lithocode/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=build)](https://github.com/cameronfenton/lithocode/actions/workflows/ci.yml?query=branch%3Amain)
 [![Latest stable release](https://img.shields.io/github/v/release/cameronfenton/lithocode?style=flat-square&color=158568&logo=github&label=release)](https://github.com/cameronfenton/lithocode/releases/latest)
 [![AGPL-3.0-only license](https://img.shields.io/badge/license-AGPL--3.0--only-475569?style=flat-square)](LICENSE)
 [![Rust stable toolchain](https://img.shields.io/badge/Rust-stable-B94724?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
 
-Ask about selected code in **VS Code**, review a Git diff in the **terminal** or check a project from **Android**. Lithocode is a Rust coding assistant that runs against your own local model. Explore a repository in read-only mode and approve edits when you’re ready. Cloud access is off by default.
+Ask about selected code in **VS Code**, review a Git diff in the **terminal** or check a project from **Android**. Lithocode is an open-source, private **local AI coding agent** written in **Rust**. It runs against your own local model, explores a repository in read-only mode and waits for your approval before edits or shell commands. Cloud access is off by default.
 
-[Quickstart](#quickstart) · [VS Code](#vs-code-extension) · [Android](#android-over-tailscale) · [Permissions](#select-permissions) · [Releases](https://github.com/cameronfenton/lithocode/releases)
+[Quickstart](#quickstart) · [Setup](#setup-checklist) · [Why Lithocode](#why-lithocode) · [VS Code](#vs-code-extension) · [Android](#android-over-tailscale) · [Permissions](#select-permissions) · [Releases](https://github.com/cameronfenton/lithocode/releases)
+
+## Why Lithocode
+
+| Capability | Lithocode | Cloud-only coding assistants | Generic local chat |
+|---|---|---|---|
+| Runs against your local model | Yes | No | Yes |
+| Works offline after setup | Yes | No | Varies |
+| Read-only plan mode and edit approvals | Yes | Varies | No |
+| Project guide and workspace tools | Yes | Varies | No |
+| VS Code sidebar, terminal and Android over Tailscale | Yes | Varies | Limited |
+| Cloud access off by default | Yes | No | Varies |
+| Open source, AGPL-3.0-only | Yes | No | Varies |
 
 ## Quickstart
 
 You need [Git](https://git-scm.com/downloads), [stable Rust](https://rustup.rs/), a native linker and a local model server with at least 16K context. We tested [Basalt 0.8.0 with Qwen4-35B-A3B](#local-model-setup) on Windows x64 with an NVIDIA Blackwell GPU. Other servers are untested.
+
+### 1. Install the CLI
 
 ```sh
 git clone https://github.com/cameronfenton/lithocode.git
@@ -19,6 +35,8 @@ cd lithocode
 cargo install --locked --path .
 litho --status
 ```
+
+### 2. Ask a read-only question
 
 Try a read-only question in the checkout. The CLI shows which tool it used.
 
@@ -29,7 +47,19 @@ Default binary: `litho`
 Edition: `2024`
 ```
 
+### 3. Start an interactive session
+
 Run `litho` inside your own repository for interactive chat. Use `/help` to see commands and `/plan` to keep the session read-only.
+
+## Setup checklist
+
+| Goal | First step | Detailed guide |
+|---|---|---|
+| Install the `litho` CLI | Install stable Rust and Git, then run `cargo install --locked --path .` | [Quickstart](#quickstart) |
+| Start a local model server | Configure Basalt with at least 16K context on port 8080 | [Local model setup](#local-model-setup) |
+| Use the VS Code sidebar | Install VS Code 1.95 or newer, the VSIX and the matching CLI | [VS Code extension](#vs-code-extension) |
+| Connect an Android device | Join the same tailnet and use an HTTPS route on port 8443 or 8446 | [Android over Tailscale](#android-over-tailscale) |
+| Use optional cloud CLIs | Install Codex or Claude Code separately and opt in in VS Code settings | [Optional cloud access](#optional-claude-code-and-codex-access) |
 
 ## VS Code extension
 
