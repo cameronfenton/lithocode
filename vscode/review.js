@@ -22,3 +22,11 @@ module.exports = async function reviewFile({workspace, window, extensions, comma
   const target = view === 'Staged' ? index : uri;
   await commands.executeCommand('vscode.diff', base, target, view + ' changes: ' + workspace.asRelativePath(uri));
 };
+
+/** Open a proposed before/after edit side by side with vscode.diff. */
+module.exports.openDiff = async function openDiff({workspace, commands}, path, before, after) {
+  if (typeof workspace.openTextDocument !== 'function') throw Error('VS Code cannot open a proposed diff.');
+  const left = await workspace.openTextDocument({content:String(before||'').slice(0,8000000), language:'plaintext'});
+  const right = await workspace.openTextDocument({content:String(after||'').slice(0,8000000), language:'plaintext'});
+  await commands.executeCommand('vscode.diff', left.uri, right.uri, 'Lithocode: '+String(path||'proposed edit'));
+};

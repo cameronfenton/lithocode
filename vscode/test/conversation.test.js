@@ -164,6 +164,17 @@ test('provider switches are sent to the extension so reload restores them',()=>{
   assert.match(fs.readFileSync(require.resolve('../extension'),'utf8'),/m\.type==='provider'/);
 });
 
+test('proposed edits render file pills, hunks and diff actions',()=>{
+  const html=fs.readFileSync(require.resolve('../media/panel.html'),'utf8');
+  assert.match(html,/className='file-pill'/);
+  assert.match(html,/Open Diff/);
+  assert.match(html,/Accept hunk/);
+  assert.match(html,/Reject hunk/);
+  assert.match(html,/type:'openDiff'/);
+  assert.match(fs.readFileSync(require.resolve('../extension'),'utf8'),/m\.type==='openDiff'/);
+  assert.match(fs.readFileSync(require.resolve('../review'),'utf8'),/vscode\.diff/);
+});
+
 test('sidebar suggests @ files and / slash commands in the chat input',()=>{
   const html=fs.readFileSync(require.resolve('../media/panel.html'),'utf8');
   assert.match(html,/id="suggest"/);

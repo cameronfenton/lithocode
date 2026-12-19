@@ -23,6 +23,17 @@ test('review compares index with working file or HEAD with staged rename',async(
     assert.deepEqual(calls[0].slice(0,3),['vscode.diff',from,to]);
   }
 });
+test('proposed edits open in vscode.diff with before and after content',async()=>{
+  const calls = [];
+  const opened = [];
+  const api = {
+    workspace:{openTextDocument:async options=>{opened.push(options.content);return {uri:'untitled:'+opened.length};}},
+    commands:{executeCommand:(...args)=>calls.push(args)}
+  };
+  await review.openDiff(api, 'src/main.rs', 'old line', 'new line');
+  assert.deepEqual(opened, ['old line', 'new line']);
+  assert.deepEqual(calls[0], ['vscode.diff', 'untitled:1', 'untitled:2', 'Lithocode: src/main.rs']);
+});
 test('review respects trust, cancellation and clean files',async()=>{
   const {api,state,calls}=fixture();
   await review(api);

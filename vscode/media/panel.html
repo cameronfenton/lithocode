@@ -46,6 +46,18 @@ footer{flex-wrap:wrap;gap:6px}
 .tool.done .state{color:var(--vscode-charts-green,#73c991)}
 .tool.failed .state{color:var(--vscode-errorForeground,#f14c4c)}
 .tool .args{padding:0 11px 9px 42px;font-family:var(--vscode-editor-font-family,monospace);font-size:11.5px;color:var(--vscode-descriptionForeground);white-space:pre-wrap;overflow-wrap:anywhere;max-height:96px;overflow:auto}
+.proposal{margin:0 10px 10px 42px;border:1px solid color-mix(in srgb,var(--rp-rust) 35%,var(--edge));border-radius:8px;overflow:hidden}
+.proposal-head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px 9px;background:color-mix(in srgb,var(--rp-rust) 9%,transparent)}
+.file-pill{border:0;border-radius:999px;padding:4px 10px;font-family:var(--vscode-editor-font-family,monospace);font-size:12px;background:var(--rp-rust);color:var(--rp-cream);cursor:pointer}
+.open-diff{border:0;background:none;color:var(--vscode-textLink-foreground);font-size:12px;padding:4px}
+.hunk{border-top:1px solid var(--edge);padding:7px 9px}
+.hunk[data-state='accepted']{background:color-mix(in srgb,var(--vscode-charts-green,#73c991) 12%,transparent)}
+.hunk[data-state='rejected']{opacity:.45;text-decoration:line-through}
+.hunk .lines{font-family:var(--vscode-editor-font-family,monospace);font-size:11.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.hunk .del{color:var(--vscode-errorForeground,#f14c4c)}
+.hunk .add{color:var(--vscode-charts-green,#73c991)}
+.hunk .actions{display:flex;gap:6px;margin-top:6px}
+.hunk .actions button{font-size:11px;padding:3px 8px}
 /* Generating / status row */
 .gen{display:flex;align-items:center;gap:9px;margin:6px 0;color:var(--vscode-descriptionForeground);font-size:12px}
 .gen .dots{display:inline-flex;gap:3px}
@@ -151,6 +163,36 @@ function ensureGen(label){
  const text=document.createElement('span');text.className='label';text.textContent=LABELS[label]||label||'Generating…';
  row.append(dots,text);output.append(row);genRow=row;scrollEnd();
  return row;
+}
+function proposalHunks(input){
+ if(Array.isArray(input.hunks))return input.hunks.map(h=>({before:String(h.before??h.old??''),after:String(h.after??h.new??'')}));
+ return [{before:String(input.before??input.old??input.beforeText??''),after:String(input.after??input.content??input.new??input.afterText??'')}];
+}
+function renderProposedEdit(input,card){
+ const path=String(input.path||input.file_path||input.file||'').replace(/[\u0000-\u001f]/g,'').slice(0,200);
+ if(!path||!card)return;
+ const hunks=proposalHunks(input);
+ const box=document.createElement('div');box.className='proposal';
+ const head=document.createElement('div');head.className='proposal-head';
+ const pill=document.createElement('button');pill.type='button';pill.className='file-pill';pill.textContent=path;pill.title='Open '+path;
+ pill.onclick=()=>api.postMessage({type:'openPath',path});
+ const diffBtn=document.createElement('button');diffBtn.type='button';diffBtn.className='open-diff';diffBtn.textContent='Open Diff';
+ diffBtn.onclick=()=>api.postMessage({type:'openDiff',path,before:hunks.map(h=>h.before).join('\n'),after:hunks.map(h=>h.after).join('\n')});
+ head.append(pill,diffBtn);box.append(head);
+ hunks.forEach((hunk,index)=>{
+  const h=document.createElement('div');h.className='hunk';h.dataset.hunk=String(index+1);
+  const lines=document.createElement('div');lines.className='lines';
+  const old=String(hunk.before),newText=String(hunk.after);
+  if(old){for(const line of old.split('\n')){const row=document.createElement('div');row.className='del';row.textContent='- '+line;lines.append(row);}}
+  if(newText){for(const line of newText.split('\n')){const row=document.createElement('div');row.className='add';row.textContent='+ '+line;lines.append(row);}}
+  const actions=document.createElement('div');actions.className='actions';
+  const accept=document.createElement('button');accept.type='button';accept.textContent='Accept hunk';
+  const reject=document.createElement('button');reject.type='button';reject.textContent='Reject hunk';
+  accept.onclick=()=>{h.dataset.state='accepted';accept.disabled=true;reject.disabled=false;};
+  reject.onclick=()=>{h.dataset.state='rejected';reject.disabled=true;accept.disabled=false;};
+  actions.append(accept,reject);h.append(lines,actions);box.append(h);
+ });
+ card.append(box);
 }
 function toolArgs(input){
  const parts=[];
@@ -416,6 +458,7 @@ window.addEventListener('message',({data:{type,value}})=>{
     toolCard.append(pre);
    }
    toolDetail.textContent=args.split('\n')[0].slice(0,120);
+   if(/^(edit_file|create_file|apply|edit|write)$/i.test(String(value.name||'')))renderProposedEdit(value.input||{},toolCard);
   }
   scrollEnd();
  }
