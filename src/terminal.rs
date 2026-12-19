@@ -1158,6 +1158,47 @@ pub fn chat_with_persistence(
                                 }
                                 continue;
                             }
+                            if query == "/init" {
+                                let root = agent.workspace.root();
+                                if let Some(name) = existing_guidance(root) {
+                                    writeln!(out, "\r\n{name} already exists.")?;
+                                    continue;
+                                }
+                                let preview = format!(
+                                    "Create AGENTS.md in {} with starter project guidance?\n\n{}",
+                                    root.display(),
+                                    crate::prompts::AGENTS_SCAFFOLD
+                                );
+                                if approve(&ui, &preview) {
+                                    match crate::prompts::scaffold(root) {
+                                        Ok(Some(path)) => {
+                                            writeln!(out, "\r\nCreated {}", path.display())?;
+                                        }
+                                        Ok(None) => {
+                                            writeln!(out, "\r\nProject guidance already exists.")?;
+                                        }
+                                        Err(e) => {
+                                            writeln!(
+                                                out,
+                                                "\r\n{}",
+                                                crate::tools::clean(&e.to_string())
+                                            )?;
+                                        }
+                                    }
+                                } else {
+                                    writeln!(out, "\r\nInit cancelled.")?;
+                                }
+                                continue;
+                            }
+                            if query == "/doctor" {
+                                let report = crate::doctor::report();
+                                writeln!(
+                                    out,
+                                    "\r\n{}",
+                                    doctor_card(&report).replace('\n', "\r\n")
+                                )?;
+                                continue;
+                            }
                             if query == "/model" || query.starts_with("/model ") {
                                 let current = crate::tools::clean(&agent.api.model);
                                 let options = model_options(&current);
@@ -2015,6 +2056,40 @@ fn buffer_input(draft: &mut Draft, cancel: &AtomicBool, input: Event) -> Result<
     Ok(())
 }
 
+fn existing_guidance(root: &std::path::Path) -> Option<String> {
+    crate::prompts::DEFAULT_INSTRUCTION_FILES
+        .iter()
+        .find(|name| root.join(name).is_file())
+        .map(|name| (*name).to_owned())
+}
+
+/// Format offline diagnostics for the `/doctor` TUI command.
+fn doctor_card(report: &Value) -> String {
+    let check = |key: &str| {
+        if report.get(key).and_then(Value::as_bool).unwrap_or(false) {
+            "ok"
+        } else {
+            "issue"
+        }
+    };
+    format!(
+        "Doctor\n  version    {}\n  platform   {} {}\n  model      {}\n  policy     {}\n  offline    {}\n  interactive {}",
+        report.get("version").and_then(Value::as_str).unwrap_or("?"),
+        report.get("os").and_then(Value::as_str).unwrap_or("?"),
+        report.get("arch").and_then(Value::as_str).unwrap_or("?"),
+        check("modelConfigValid"),
+        check("policyValid"),
+        report
+            .get("offline")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        report
+            .get("interactive")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    )
+}
+
 /// Move a picker selection with wrap-around; an empty list stays at zero.
 fn picker_next(index: usize, count: usize, delta: isize) -> usize {
     if count == 0 {
@@ -2312,6 +2387,28 @@ mod tests {
         // Frame index wraps around the spinner frames.
         assert_eq!(thinking_header(10, 1), "⠋ Thinking… (1s)");
         assert_eq!(thinking_header(19, 59), "⠏ Thinking… (59s)");
+    }
+    #[test]
+    fn init_detects_existing_guidance_and_doctor_formats_checks() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(existing_guidance(dir.path()), None);
+        std::fs::write(dir.path().join("CLAUDE.md"), "guidance").unwrap();
+        assert_eq!(existing_guidance(dir.path()).as_deref(), Some("CLAUDE.md"));
+        let report = serde_json::json!({
+            "version":"0.5.5",
+            "os":"linux",
+            "arch":"x86_64",
+            "modelConfigValid":true,
+            "policyValid":false,
+            "offline":true,
+            "interactive":true
+        });
+        let card = doctor_card(&report);
+        assert!(card.contains("Doctor"));
+        assert!(card.contains("version    0.5.5"));
+        assert!(card.contains("model      ok"));
+        assert!(card.contains("policy     issue"));
+        assert!(card.contains("offline    true"));
     }
     #[test]
     fn exact_slash_command_submits_but_partial_completion_inserts() {

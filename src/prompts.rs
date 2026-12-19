@@ -28,6 +28,23 @@ pub fn untrusted_framing(name: &str, content: &str) -> String {
     )
 }
 
+/// Starter project guidance written by `/init`.
+pub const AGENTS_SCAFFOLD: &str = "# Project guidance\n\n## Goals\n- Describe what this project does and who it is for.\n\n## Setup\n- List commands needed to install dependencies and run the project.\n\n## Tests\n- List the commands to verify changes before committing.\n\n## Conventions\n- Record code style, safety and review rules for contributors.\n";
+
+/// Create AGENTS.md at the workspace root when no default guidance file
+/// exists. Returns `Ok(None)` when AGENTS.md or CLAUDE.md is already present.
+pub fn scaffold(root: &Path) -> Result<Option<std::path::PathBuf>> {
+    for name in DEFAULT_INSTRUCTION_FILES {
+        if root.join(name).exists() {
+            return Ok(None);
+        }
+    }
+    let path = root.join("AGENTS.md");
+    fs::write(&path, AGENTS_SCAFFOLD)
+        .with_context(|| format!("Cannot write {}", path.display()))?;
+    Ok(Some(path))
+}
+
 /// Load the first existing default instruction file under `root`, preferring
 /// `AGENTS.md` over `CLAUDE.md`. Returns `Ok(None)` when neither is present.
 /// A file that exists but fails validation is an error, not a silent skip.
@@ -135,6 +152,24 @@ mod tests {
         );
         fs::write(root.join("AGENTS.md"), String::new()).unwrap();
         assert!(default_instructions(root).is_err());
+    }
+    #[test]
+    fn init_scaffolds_agents_md_once_with_confirmation_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let created = scaffold(root).unwrap().expect("scaffold created");
+        assert_eq!(created, root.join("AGENTS.md"));
+        let text = fs::read_to_string(&created).unwrap();
+        for section in ["# Project guidance", "## Setup", "## Tests"] {
+            assert!(text.contains(section), "missing {section}");
+        }
+        // Existing guidance is never overwritten.
+        fs::write(&created, "custom guidance").unwrap();
+        assert_eq!(scaffold(root).unwrap(), None);
+        assert_eq!(fs::read_to_string(&created).unwrap(), "custom guidance");
+        fs::remove_file(&created).unwrap();
+        fs::write(root.join("CLAUDE.md"), "claude").unwrap();
+        assert_eq!(scaffold(root).unwrap(), None);
     }
     #[test]
     fn auto_loaded_project_guidance_is_wrapped_as_untrusted() {
