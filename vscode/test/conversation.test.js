@@ -164,6 +164,26 @@ test('provider switches are sent to the extension so reload restores them',()=>{
   assert.match(fs.readFileSync(require.resolve('../extension'),'utf8'),/m\.type==='provider'/);
 });
 
+test('sidebar header exposes session switcher, context usage and mode toggle',async()=>{
+  const html=fs.readFileSync(require.resolve('../media/panel.html'),'utf8');
+  assert.match(html,/id="session"/);
+  assert.match(html,/New session…/);
+  assert.match(html,/id="context"/);
+  assert.match(html,/data-mode="read"/);
+  assert.match(html,/data-mode="ask"/);
+  assert.match(html,/data-mode="auto"/);
+  assert.match(html,/function updateContext\(\)/);
+  const {messages,receive}=harness();
+  await receive({type:'ready'});
+  assert.equal(messages.find(m=>m.type==='state').value.mode,'ask');
+  await receive({type:'mode',value:'auto'});
+  messages.length=0;
+  await receive({type:'ready'});
+  assert.equal(messages.find(m=>m.type==='state').value.mode,'auto');
+  const saved=fs.readFileSync(require.resolve('../extension'),'utf8');
+  assert.match(saved,/m\.type==='mode'/);
+});
+
 test('proposed edits render file pills, hunks and diff actions',()=>{
   const html=fs.readFileSync(require.resolve('../media/panel.html'),'utf8');
   assert.match(html,/className='file-pill'/);

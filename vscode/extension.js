@@ -18,7 +18,8 @@ function activate(context) {
     provider: ['local','codex','claude'].includes(saved.provider) ? saved.provider : 'local',
     history: Array.isArray(saved.history) ? saved.history : [],
     draft: typeof saved.draft === 'string' ? saved.draft : '',
-    reply: typeof saved.reply === 'string' ? saved.reply : ''
+    reply: typeof saved.reply === 'string' ? saved.reply : '',
+    mode: ['read','ask','auto'].includes(saved.mode) ? saved.mode : 'ask'
   };
   const save = () => { Promise.resolve(context.workspaceState?.update('lithocode.state', state)).catch(()=>{}); };
   function post(type,value) { return view?.webview.postMessage({type,value}); }
@@ -147,12 +148,13 @@ function activate(context) {
             post('billing',billing());
             post('cloud',enabled());
             post('confirm',confirmEdits());
-            post('state',{provider:state.provider,history:state.history,draft:state.draft,reply:state.reply});
+            post('state',{provider:state.provider,history:state.history,draft:state.draft,reply:state.reply,mode:state.mode});
             if(pending){post('draft',pending);pending='';}
             return;
           }
           if (m.type==='draft') {state.draft=String(m.value||'').slice(0,8000000);save();return;}
           if (m.type==='provider') {if(['local','codex','claude'].includes(m.value)){state.provider=m.value;save();}return;}
+          if (m.type==='mode') {if(['read','ask','auto'].includes(m.value)){state.mode=m.value;save();}return;}
           if (m.type==='copy') {
             const text=String(m.text||'').slice(0,200000);
             if(text) env.clipboard.writeText(text);
