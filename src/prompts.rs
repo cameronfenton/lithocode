@@ -1,6 +1,11 @@
 //! Prompt files are opt-in. Nothing in a newly opened checkout runs automatically.
 use anyhow::{Context, Result, ensure};
-use std::{fs, io::Read, path::Path};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+};
 
 pub fn instructions(path: &Path) -> Result<String> {
     let file = fs::File::open(path).with_context(|| format!("Cannot open {}", path.display()))?;
@@ -57,6 +62,84 @@ pub fn default_instructions(root: &Path) -> Result<Option<String>> {
         }
     }
     Ok(None)
+}
+
+fn valid_command_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn commands_from_dirs(dirs: &[PathBuf]) -> Vec<(String, String)> {
+    let mut found = BTreeMap::new();
+    for dir in dirs {
+        let Ok(entries) = fs::read_dir(dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().is_none_or(|ext| ext != "md") || !path.is_file() {
+                continue;
+            }
+            let Some(name) = path.file_stem().and_then(|stem| stem.to_str()) else {
+                continue;
+            };
+            if !valid_command_name(name) {
+                continue;
+            }
+            let Ok(text) = instructions(&path) else {
+                continue;
+            };
+            found.insert(name.to_owned(), text);
+        }
+    }
+    found.into_iter().collect()
+}
+
+/// Load custom Markdown slash commands from the user commands directory and
+/// the workspace `.lithocode/commands` directory. Workspace files override
+/// user files with the same name.
+pub fn custom_commands(root: &Path) -> Vec<(String, String)> {
+    let dirs = vec![
+        crate::calibrate::home().join("commands"),
+        root.join(".lithocode").join("commands"),
+    ];
+    commands_from_dirs(&dirs)
+}
+
+/// Return custom slash command names with their leading slash.
+pub fn custom_command_names(root: &Path) -> Vec<String> {
+    custom_commands(root)
+        .into_iter()
+        .map(|(name, _)| format!("/{name}"))
+        .collect()
+}
+
+fn expand_with(commands: &[(String, String)], query: &str) -> Option<String> {
+    let q = query.trim_start();
+    if !q.starts_with('/') {
+        return None;
+    }
+    let (token, args) = q
+        .split_once(char::is_whitespace)
+        .map_or((q, ""), |(token, rest)| (token, rest.trim()));
+    let name = token.trim_start_matches('/');
+    let (_, template) = commands.iter().find(|(candidate, _)| candidate == name)?;
+    Some(if template.contains("$ARGUMENTS") {
+        template.replace("$ARGUMENTS", args)
+    } else if args.is_empty() {
+        template.clone()
+    } else {
+        format!("{template}\n\n{args}")
+    })
+}
+
+/// Expand a custom slash command with `$ARGUMENTS`, returning None when the
+/// command is not a loaded Markdown command.
+pub fn expand_command(root: &Path, query: &str) -> Option<String> {
+    expand_with(&custom_commands(root), query)
 }
 
 fn valid(name: &str) -> bool {
@@ -152,6 +235,42 @@ mod tests {
         );
         fs::write(root.join("AGENTS.md"), String::new()).unwrap();
         assert!(default_instructions(root).is_err());
+    }
+    #[test]
+    fn custom_markdown_commands_expand_arguments_and_override() {
+        let dir = tempfile::tempdir().unwrap();
+        let user = dir.path().join("user");
+        let workspace = dir.path().join("workspace");
+        fs::create_dir_all(&user).unwrap();
+        fs::create_dir_all(&workspace).unwrap();
+        fs::write(user.join("review.md"), "User review: $ARGUMENTS").unwrap();
+        fs::write(user.join("fix.md"), "Fix: $ARGUMENTS").unwrap();
+        fs::write(
+            workspace.join("review.md"),
+            "Workspace review $ARGUMENTS twice $ARGUMENTS",
+        )
+        .unwrap();
+        fs::write(workspace.join("ignore.txt"), "not a command").unwrap();
+        fs::write(workspace.join("bad name.md"), "ignored").unwrap();
+        let commands = commands_from_dirs(&[user.to_path_buf(), workspace.to_path_buf()]);
+        assert_eq!(
+            commands
+                .iter()
+                .map(|(name, _)| name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["fix", "review"]
+        );
+        assert_eq!(
+            expand_with(&commands, "/review src/lib.rs").unwrap(),
+            "Workspace review src/lib.rs twice src/lib.rs"
+        );
+        assert_eq!(
+            expand_with(&commands, "/fix the parser").unwrap(),
+            "Fix: the parser"
+        );
+        assert_eq!(expand_with(&commands, "/fix").unwrap(), "Fix: ");
+        assert!(expand_with(&commands, "/missing x").is_none());
+        assert!(expand_with(&commands, "plain").is_none());
     }
     #[test]
     fn init_scaffolds_agents_md_once_with_confirmation_content() {

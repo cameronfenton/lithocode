@@ -1389,6 +1389,10 @@ pub fn chat_with_persistence(
 
                             if side {
                                 query = query[5..].trim().to_string();
+                            } else if let Some(expanded) =
+                                crate::prompts::expand_command(agent.workspace.root(), &query)
+                            {
+                                query = expanded;
                             } else if let Some(spec) = query.strip_prefix("/skill ") {
                                 let (name, task) = spec.split_once(' ').unwrap_or((spec, ""));
                                 match crate::prompts::apply(name, task) {
@@ -1566,7 +1570,7 @@ pub fn chat_with_persistence(
                         if popup.active() {
                             popup.insert(&mut line);
                         } else {
-                            let matches = crate::completion::complete(&line.text());
+                            let matches = complete_commands(agent.workspace.root(), &line.text());
                             if let [one] = matches.as_slice() {
                                 line.go(isize::MAX);
                                 for c in one[line.text().len()..].chars() {
@@ -1873,6 +1877,19 @@ fn branch_badge(root: &std::path::Path) -> Option<String> {
         Some(branch.to_owned())
     }
 }
+/// Combine built-in and custom Markdown slash commands.
+fn complete_commands(root: &std::path::Path, input: &str) -> Vec<String> {
+    let mut found = crate::completion::complete(input);
+    found.extend(
+        crate::prompts::custom_command_names(root)
+            .into_iter()
+            .filter(|name| name.starts_with(input)),
+    );
+    found.sort();
+    found.dedup();
+    found
+}
+
 /// Completion popup state for the prompt: candidates plus the selected index.
 #[derive(Clone, Default)]
 struct Popup {
@@ -1905,15 +1922,12 @@ impl Popup {
                     // popup only lists slash commands inline.
                     self.items = Vec::new();
                 } else if token.starts_with('/') && !token.contains(' ') {
-                    self.items = filter_matches(
-                        crate::completion::complete(token)
-                            .iter()
-                            .map(String::as_str),
-                        token,
-                    )
-                    .into_iter()
-                    .map(str::to_owned)
-                    .collect();
+                    let root = std::env::current_dir().unwrap_or_default();
+                    let matches = complete_commands(&root, token);
+                    self.items = filter_matches(matches.iter().map(String::as_str), token)
+                        .into_iter()
+                        .map(str::to_owned)
+                        .collect();
                 }
             }
         }
@@ -2252,6 +2266,24 @@ fn pick_with_custom(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn custom_markdown_commands_join_completion_and_expansion() {
+        let dir = tempfile::tempdir().unwrap();
+        let commands = dir.path().join(".lithocode/commands");
+        std::fs::create_dir_all(&commands).unwrap();
+        std::fs::write(
+            commands.join("deploy-check.md"),
+            "Run deployment checks for $ARGUMENTS",
+        )
+        .unwrap();
+        let matches = complete_commands(dir.path(), "/deploy");
+        assert!(matches.contains(&"/deploy-check".to_owned()), "{matches:?}");
+        assert_eq!(
+            crate::prompts::expand_command(dir.path(), "/deploy-check staging").as_deref(),
+            Some("Run deployment checks for staging")
+        );
+        assert_eq!(crate::prompts::expand_command(dir.path(), "/unknown"), None);
+    }
     #[test]
     fn popup_lists_commands_and_inserts_selection() {
         let mut popup = Popup::default();
