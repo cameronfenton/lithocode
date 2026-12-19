@@ -167,10 +167,42 @@ fn command_args(v: Vendor, a: Action, stream: bool) -> Vec<&'static str> {
     }
 }
 
+/// Replace tool arguments and paths with a bounded key-only summary so private
+/// paths and command arguments never leave the cloud stream.
+fn redact_tool_input(input: Option<&serde_json::Value>) -> String {
+    match input {
+        Some(serde_json::Value::Object(map)) => {
+            let mut keys = map.keys().take(8).cloned().collect::<Vec<_>>();
+            keys.sort();
+            let summary = keys
+                .into_iter()
+                .map(|key| format!("{key}: [redacted]"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("{{{summary}}}")
+        }
+        Some(serde_json::Value::Array(items)) => {
+            format!("[{} items redacted]", items.len().min(16))
+        }
+        Some(serde_json::Value::Null) | None => String::new(),
+        Some(_) => "[redacted]".into(),
+    }
+}
+
+#[derive(Default)]
+struct StreamState {
+    tool_block_open: bool,
+}
+
 /// Translate one Claude stream-json event into a bounded allowlisted line.
 /// Only fixed labels, tool names and assistant text pass through; paths, ids,
 /// usage and account data never leave. Returns None for events with nothing to show.
+#[cfg(test)]
 fn stream_event(line: &str) -> Option<String> {
+    stream_event_state(line, &mut StreamState::default())
+}
+
+fn stream_event_state(line: &str, state: &mut StreamState) -> Option<String> {
     let event: serde_json::Value = serde_json::from_str(line).ok()?;
     let text = |s: &str| serde_json::json!({"type":"text","data":{"text":s}}).to_string();
     match event.get("type")?.as_str()? {
@@ -194,10 +226,7 @@ fn stream_event(line: &str) -> Option<String> {
                     }
                     "tool_use" => {
                         let name = block.get("name")?.as_str()?;
-                        let input = block
-                            .get("input")
-                            .map(|v| v.to_string().chars().take(600).collect::<String>())
-                            .unwrap_or_default();
+                        let input = redact_tool_input(block.get("input"));
                         out.push(
                             serde_json::json!({"type":"tool","data":{"name":name,"input":input}})
                                 .to_string(),
@@ -215,21 +244,47 @@ fn stream_event(line: &str) -> Option<String> {
         "content_block_start" => {
             let block = event.pointer("/content_block")?;
             if block.get("type")?.as_str()? == "tool_use" {
+                state.tool_block_open = true;
                 let name = block.get("name")?.as_str()?;
-                Some(serde_json::json!({"type":"tool","data":{"name":name,"input":""}}).to_string())
+                let input = redact_tool_input(block.get("input"));
+                Some(
+                    serde_json::json!({"type":"tool","data":{"name":name,"input":input}})
+                        .to_string(),
+                )
             } else {
+                state.tool_block_open = false;
                 None
             }
         }
         "content_block_stop" => {
-            Some(serde_json::json!({"type":"toolResult","data":{"name":"","ok":true}}).to_string())
+            if state.tool_block_open {
+                state.tool_block_open = false;
+                Some(
+                    serde_json::json!({"type":"toolResult","data":{"name":"","ok":true}})
+                        .to_string(),
+                )
+            } else {
+                None
+            }
         }
         "result" => {
-            let truncated = event
+            let error = event
                 .get("is_error")
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
-            Some(serde_json::json!({"type":"result","data":{"truncated":truncated}}).to_string())
+            let truncated = event
+                .get("stop_reason")
+                .and_then(|v| v.as_str())
+                .is_some_and(|reason| reason == "max_tokens")
+                || event
+                    .get("subtype")
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|subtype| subtype == "error_max_tokens");
+            state.tool_block_open = false;
+            Some(
+                serde_json::json!({"type":"result","data":{"error":error,"truncated":truncated}})
+                    .to_string(),
+            )
         }
         _ => None,
     }
@@ -272,9 +327,10 @@ fn stream_ask(mut command: Command) -> Result<()> {
         }
     });
     let mut completed = false;
+    let mut state = StreamState::default();
     for line in std::io::BufReader::new(stdout).lines() {
         let Ok(line) = line else { break };
-        if let Some(out) = stream_event(&line) {
+        if let Some(out) = stream_event_state(&line, &mut state) {
             for part in out.lines() {
                 println!("{part}");
             }
@@ -447,7 +503,10 @@ mod tests {
         assert_eq!(parsed["type"], "tool");
         assert_eq!(parsed["data"]["name"], "Read");
         assert!(parsed["data"]["input"].is_string());
-        assert!(parsed["data"]["input"].as_str().unwrap().len() <= 600);
+        let redacted = parsed["data"]["input"].as_str().unwrap();
+        assert!(!redacted.contains("/secret/private.rs"), "{redacted}");
+        assert!(redacted.contains("file_path") && redacted.contains("[redacted]"));
+        assert!(redacted.len() <= 600);
         let delta = stream_event(
             r#"{"type":"content_block_delta","delta":{"type":"text_delta","text":"more"}}"#,
         )
@@ -459,11 +518,42 @@ mod tests {
         let result = stream_event(r#"{"type":"result","is_error":true,"session_id":"x"}"#).unwrap();
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&result).unwrap(),
-            serde_json::json!({"type":"result","data":{"truncated":true}})
+            serde_json::json!({"type":"result","data":{"error":true,"truncated":false}})
+        );
+        let truncated =
+            stream_event(r#"{"type":"result","is_error":false,"stop_reason":"max_tokens"}"#)
+                .unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&truncated).unwrap(),
+            serde_json::json!({"type":"result","data":{"error":false,"truncated":true}})
         );
         assert!(stream_event(r#"{"type":"system","session_id":"secret"}"#).is_none());
         assert!(stream_event("not json").is_none());
         assert!(stream_event(r#"{"type":"assistant","message":{"content":[]}}"#).is_none());
+
+        // toolResult is emitted only after a tool_use block, never for text.
+        let mut state = StreamState::default();
+        assert!(
+            stream_event_state(
+                r#"{"type":"content_block_start","content_block":{"type":"text","text":"hi"}}"#,
+                &mut state,
+            )
+            .is_none()
+        );
+        assert!(stream_event_state(r#"{"type":"content_block_stop"}"#, &mut state).is_none());
+        let tool_start = stream_event_state(
+            r#"{"type":"content_block_start","content_block":{"type":"tool_use","name":"Read","input":{"file_path":"/private/a"}}}"#,
+            &mut state,
+        )
+        .unwrap();
+        assert!(tool_start.contains("tool") && !tool_start.contains("/private/a"));
+        let tool_stop = stream_event_state(r#"{"type":"content_block_stop"}"#, &mut state)
+            .expect("tool result for tool block");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&tool_stop).unwrap()["type"],
+            "toolResult"
+        );
+        assert!(stream_event_state(r#"{"type":"content_block_stop"}"#, &mut state).is_none());
     }
     #[test]
     fn rejects_unsupported_arguments() {
