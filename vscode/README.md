@@ -1,4 +1,4 @@
-# <img src="media/lithocode.png" width="42" alt="Mint terminal prompt logo"> Lithocode for VS Code
+# <img src="media/lithocode.png" width="42" alt="Lithocode pixel red panda logo"> Lithocode for VS Code
 
 Use a local model to explain selected code or review Git changes from VS Code. The sidebar runs the Lithocode Rust CLI on the workspace host.
 
@@ -8,7 +8,7 @@ Open the Lithocode activity bar icon or run **Lithocode: Open Assistant**. Ask a
 
 ![Lithocode VS Code sidebar showing a local model reviewing the Android client](media/local-review.png)
 
-*Source build preview with a real local model response to a question about this repository.*
+*v0.4.0 sidebar preview with a real local model response. The current source build uses the Red Panda theme and header.*
 
 ## Reading replies from source
 
@@ -30,7 +30,7 @@ Check the CLI mode with `litho cloud claude --doctor` or `litho cloud claude --d
 
 ## Install or update
 
-Install the [published VSIX](https://github.com/cameronfenton/lithocode/releases) or build from source with Node.js 22 or later. From the repository root, run `cd vscode` then `npx @vscode/vsce package --no-dependencies`. The published v0.4.0 package predates the billing guard.
+Install the latest published [v0.4.0 VSIX](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix) and [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix.sha256), or build the current source tree (v0.5.5) with Node.js 22 or later. From the repository root, run `cd vscode` then `npx @vscode/vsce package --no-dependencies`. The published v0.4.0 package predates the billing guard and Red Panda UI refresh.
 
 Use **Extensions: Install from VSIX…** to install over an existing copy, then **Developer: Reload Window**. For a same-version replacement, run `code --install-extension path/to/lithocode.vsix --force`. In a Remote SSH, WSL or container window, install the extension and CLI on the remote host and check the extension is installed there. [VSIX updates are manual by default](https://code.visualstudio.com/docs/configure/extensions/extension-marketplace#_install-from-a-vsix).
 

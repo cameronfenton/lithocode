@@ -1,4 +1,4 @@
-# <img src="vscode/media/lithocode.png" width="34" alt="Lithocode red panda terminal prompt logo"> Contributing to Lithocode
+# <img src="vscode/media/lithocode.png" width="34" alt="Lithocode pixel red panda logo"> Contributing to Lithocode
 
 Search [existing issues](https://github.com/cameronfenton/lithocode/issues) first. Use the [bug report template](.github/ISSUE_TEMPLATE/bug_report.md) or [feature request template](.github/ISSUE_TEMPLATE/feature_request.md) when opening an issue. For a vulnerability, follow the [private reporting instructions](SECURITY.md).
 

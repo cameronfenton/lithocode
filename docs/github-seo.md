@@ -4,7 +4,7 @@ Use these recommendations in the GitHub **About** panel and repository settings 
 
 ## Recommended description
 
-> Open-source local AI coding agent for VS Code, terminal and Android. Private Red Panda UI, read-only code review, approval prompts and Rust + Tailscale.
+> Open-source local AI coding agent for VS Code, terminal and Android. Private pixel red panda theme, read-only code review, approval prompts and Rust + Tailscale.
 
 Keep the description under 350 characters and put the primary keywords first: local AI coding agent, VS Code, terminal and Android.
 
@@ -31,7 +31,7 @@ Choose topics that match the current release. Avoid unrelated trend tags.
 
 ## Discovery checklist
 
-- Keep the Red Panda hero banner near the top of [README.md](../README.md) and describe the product in the opening paragraph.
+- Keep the pixel red panda hero banner near the top of [README.md](../README.md) and describe the product in the opening paragraph.
 - Keep the feature comparison and structured setup checklist current.
 - Use descriptive image alt text and stable headings for shared links.
 - Link the [contributing guide](../CONTRIBUTING.md), [security policy](../SECURITY.md), roadmap and releases.

@@ -1,15 +1,15 @@
-# <img src="vscode/media/lithocode.png" width="38" alt="Lithocode red panda terminal prompt logo"> Lithocode · Local AI Coding Agent for VS Code, Terminal & Android
+# <img src="vscode/media/lithocode.png" width="40" alt="Lithocode pixel red panda logo"> Lithocode · Local AI Coding Agent for VS Code, Terminal & Android
 
-<img src="docs/assets/red-panda-hero.png" width="1280" alt="Red Panda hero banner for Lithocode, a private local AI coding agent for VS Code, terminal and Android">
+<img src="docs/assets/red-panda-hero.png" width="1280" alt="Lithocode pixel red panda hero banner: a private local AI coding agent for VS Code, terminal and Android">
 
 [![Main branch build status](https://img.shields.io/github/actions/workflow/status/cameronfenton/lithocode/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=build)](https://github.com/cameronfenton/lithocode/actions/workflows/ci.yml?query=branch%3Amain)
-[![Latest stable release](https://img.shields.io/github/v/release/cameronfenton/lithocode?style=flat-square&color=158568&logo=github&label=release)](https://github.com/cameronfenton/lithocode/releases/latest)
-[![AGPL-3.0-only license](https://img.shields.io/badge/license-AGPL--3.0--only-475569?style=flat-square)](LICENSE)
+[![Latest stable release](https://img.shields.io/github/v/release/cameronfenton/lithocode?style=flat-square&color=D96B2B&logo=github&label=release)](https://github.com/cameronfenton/lithocode/releases/latest)
+[![AGPL-3.0-only license](https://img.shields.io/badge/license-AGPL--3.0--only-E89A5B?style=flat-square)](LICENSE)
 [![Rust stable toolchain](https://img.shields.io/badge/Rust-stable-B94724?style=flat-square&logo=rust&logoColor=white)](rust-toolchain.toml)
 
-Ask about selected code in **VS Code**, review a Git diff in the **terminal** or check a project from **Android**. Lithocode is an open-source, private **local AI coding agent** written in **Rust**. It runs against your own local model, explores a repository in read-only mode and waits for your approval before edits or shell commands. Cloud access is off by default.
+Lithocode is an open-source, private **local AI coding agent** for **VS Code**, the **terminal** and **Android** over Tailscale. It is written in **Rust**, runs against your own local model, explores a repository in read-only mode and asks for approval before edits or shell commands. Cloud access is off by default. The CLI banner, VS Code sidebar and Android app share the same pixel red panda theme.
 
-[Quickstart](#quickstart) · [Setup](#setup-checklist) · [Why Lithocode](#why-lithocode) · [VS Code](#vs-code-extension) · [Android](#android-over-tailscale) · [Permissions](#select-permissions) · [Releases](https://github.com/cameronfenton/lithocode/releases)
+[Quickstart](#quickstart) · [Download](#download-and-install) · [Setup](#setup-checklist) · [Why Lithocode](#why-lithocode) · [VS Code](#vs-code-extension) · [Android](#android-over-tailscale) · [Permissions](#select-permissions) · [Releases](https://github.com/cameronfenton/lithocode/releases)
 
 ## Why Lithocode
 
@@ -22,6 +22,16 @@ Ask about selected code in **VS Code**, review a Git diff in the **terminal** or
 | VS Code sidebar, terminal and Android over Tailscale | Yes | Varies | Limited |
 | Cloud access off by default | Yes | No | Varies |
 | Open source, AGPL-3.0-only | Yes | No | Varies |
+
+## Download and install
+
+The latest published stable release is **v0.4.0**; check the [releases page](https://github.com/cameronfenton/lithocode/releases) for newer tags. The `dev` source tree is **v0.5.5** and has newer features marked as source builds below. Use the published links for the stable release, or build the current source locally.
+
+| Component | Latest published release (v0.4.0) | Build current source (v0.5.5) |
+|---|---|---|
+| VS Code extension | [VSIX](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix) · [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix.sha256) | [Build the VSIX](vscode/README.md#install-or-update) |
+| Android app | [Signed APK](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.apk) · [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.apk.sha256) | [Build the APK](#build-the-apk) |
+| CLI | [Release page](https://github.com/cameronfenton/lithocode/releases/latest) | [Quickstart](#quickstart) |
 
 ## Quickstart
 
@@ -63,14 +73,12 @@ Run `litho` inside your own repository for interactive chat. Use `/help` to see 
 
 ## VS Code extension
 
-1. Install the CLI on the machine that opens your project. Download the [v0.4.0 VSIX](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix) and [checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix.sha256).
+1. Install the CLI on the machine that opens your project. Download the latest published [v0.4.0 VSIX](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix) and [checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix.sha256). The current source tree is v0.5.5; build it with the [VS Code install and update guide](vscode/README.md#install-or-update).
 2. Run **Extensions: Install from VSIX…** in VS Code 1.95 or newer. Open a trusted folder and choose **Lithocode: Open Assistant**.
 3. Select code and choose **Ask About Selection**. Edit the draft and press **Ctrl+Enter** to send. Each question starts fresh. Choose **Terminal** for an interactive editing session.
 4. For Remote SSH, WSL or containers, install the extension and CLI on the workspace host and set `lithocode.executable` and cloud settings in Remote settings. An executable inside the workspace is refused.
 
-<img src="vscode/media/local-review.png" width="365" alt="Lithocode sidebar showing a read-only local model explaining how the Android client handles pairing tokens">
-
-**Source and release differences** · The [published v0.4.0 clients](https://github.com/cameronfenton/lithocode/releases/tag/v0.4.0) predate the Claude billing guard, sidebar formatting, active-file diff command and shared Rust mobile client. Follow the [VS Code install and update guide](vscode/README.md#install-or-update) to build a matching VSIX and CLI.
+**Latest release vs current source** · The [published v0.4.0 clients](https://github.com/cameronfenton/lithocode/releases/tag/v0.4.0) predate the Red Panda UI refresh, Claude billing guard, sidebar formatting, active-file diff command and shared Rust mobile client. The source tree (v0.5.5) adds the Red Panda sidebar header, session switcher, context usage, mode toggle, @ file and / command suggestions, and editable diff cards. Follow the [VS Code install and update guide](vscode/README.md#install-or-update) to build a matching VSIX and CLI.
 
 ## Local model setup
 
@@ -117,7 +125,7 @@ The authenticated bridge checks the policy between turns and drops saved context
 
 ## Android over Tailscale
 
-[Download the signed Android 0.4.0 APK](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.apk) and [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.apk.sha256). Android 8 or newer is required. The app supports multiline prompts, clipboard text and images, image selection and selectable replies. It connects by HTTPS to a Tailscale DNS name. It does not run the model on the phone.
+Download the latest published [signed Android v0.4.0 APK](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.apk) and [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.apk.sha256). Android 8 or newer is required. The app connects by HTTPS to a Tailscale DNS name and does not run the model on the phone. The published app supports multiline prompts, clipboard text and images, image selection and selectable replies. The current source build (v0.5.5) adds the Red Panda Material theme and pixel panda launcher icon, Markdown replies, horizontal copyable code blocks, collapsible tool cards, live latency/model status and a session switcher.
 
 1. Connect the computer and Android device to the same tailnet. Start the local model server.
 2. Choose one connection method below. Keep pairing information private.
@@ -322,6 +330,14 @@ Run `litho cloud codex --doctor` or `litho cloud claude --doctor` for a redacted
 
 </details>
 
+## Documentation
+
+- [VS Code extension guide](vscode/README.md)
+- [Shared mobile client](mobile/README.md)
+- [Roadmap](ROADMAP.md) and [progress](PROGRESS.md)
+- [Contributing guide](CONTRIBUTING.md) and [security policy](SECURITY.md)
+- [GitHub SEO and discovery guide](docs/github-seo.md)
+
 ## Development
 
 The [project toolchain](rust-toolchain.toml) uses stable Rust with rustfmt and Clippy. Run `rustup update stable` to update an existing installation. The CLI and mobile crate use the [Rust 2024 language edition](https://doc.rust-lang.org/edition-guide/editions/index.html).
@@ -330,7 +346,7 @@ Contributions target `dev`. See the [roadmap](ROADMAP.md), [progress](PROGRESS.m
 
 For repeatable local timings, run `cargo build --release --locked`, then `python bench/timing.py target/release/litho.exe` on Windows. The [benchmark driver](bench/timing.py) reports samples for help, status and a short reply. Compare runs only with the same model and cache conditions.
 
-The small red panda in the CLI, Android and VS Code headers stays out of prompts and transcripts. Narrow views hide it. Set `NO_COLOR=1` to hide terminal artwork.
+The pixel red panda from the CLI banner is the shared theme for the Android launcher icon, VS Code icon and README banner. It stays out of prompts and transcripts. Narrow views hide it. Set `NO_COLOR=1` to hide terminal artwork.
 
 ## License
 

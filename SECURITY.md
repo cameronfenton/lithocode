@@ -1,4 +1,4 @@
-# <img src="vscode/media/lithocode.png" width="32" alt="Lithocode red panda terminal prompt logo"> Reporting a security concern
+# <img src="vscode/media/lithocode.png" width="32" alt="Lithocode pixel red panda logo"> Reporting a security concern
 
 Please keep vulnerability details out of public issues, pull requests and screenshots. Lithocode uses the Red Panda palette (rust `#D96B2B`, copper `#E89A5B`, cream `#F4E7D3`, charcoal `#14100E`) and keeps cloud access off by default; treat pairing tokens, local model endpoints and project transcripts as private.
 
