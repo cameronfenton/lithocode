@@ -25,12 +25,12 @@ Lithocode is an open-source, private **local AI coding agent** for **VS Code**, 
 
 ## Download and install
 
-The latest published stable release is **v0.4.0**; check the [releases page](https://github.com/cameronfenton/lithocode/releases) for newer tags. The `dev` source tree is **v0.5.5** and has newer features marked as source builds below. Use the published links for the stable release, or build the current source locally.
+The latest published stable release is **v0.5.5**, matching the current source version. Use the published links below, or build from source for unreleased changes on `dev`.
 
-| Component | Latest published release (v0.4.0) | Build current source (v0.5.5) |
+| Component | Latest published release (v0.5.5) | Build from source |
 |---|---|---|
-| VS Code extension | [VSIX](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix) · [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix.sha256) | [Build the VSIX](vscode/README.md#install-or-update) |
-| Android app | [Signed APK](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.apk) · [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.apk.sha256) | [Build the APK](#build-the-apk) |
+| VS Code extension | [VSIX](https://github.com/cameronfenton/lithocode/releases/download/v0.5.5/lithocode-0.5.5.vsix) · [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.5.5/lithocode-0.5.5.vsix.sha256) | [Build the VSIX](vscode/README.md#install-or-update) |
+| Android app | [Signed APK](https://github.com/cameronfenton/lithocode/releases/download/v0.5.5/lithocode-0.5.5.apk) · [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.5.5/lithocode-0.5.5.apk.sha256) | [Build the APK](#build-the-apk) |
 | CLI | [Release page](https://github.com/cameronfenton/lithocode/releases/latest) | [Quickstart](#quickstart) |
 
 ## Quickstart
@@ -73,12 +73,12 @@ Run `litho` inside your own repository for interactive chat. Use `/help` to see 
 
 ## VS Code extension
 
-1. Install the CLI on the machine that opens your project. Download the latest published [v0.4.0 VSIX](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix) and [checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.vsix.sha256). The current source tree is v0.5.5; build it with the [VS Code install and update guide](vscode/README.md#install-or-update).
+1. Install the CLI on the machine that opens your project. Download the latest published [v0.5.5 VSIX](https://github.com/cameronfenton/lithocode/releases/download/v0.5.5/lithocode-0.5.5.vsix) and [checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.5.5/lithocode-0.5.5.vsix.sha256). For unreleased changes on `dev`, build from source with the [VS Code install and update guide](vscode/README.md#install-or-update).
 2. Run **Extensions: Install from VSIX…** in VS Code 1.95 or newer. Open a trusted folder and choose **Lithocode: Open Assistant**.
 3. Select code and choose **Ask About Selection**. Edit the draft and press **Ctrl+Enter** to send. Each question starts fresh. Choose **Terminal** for an interactive editing session.
 4. For Remote SSH, WSL or containers, install the extension and CLI on the workspace host and set `lithocode.executable` and cloud settings in Remote settings. An executable inside the workspace is refused.
 
-**Latest release vs current source** · The [published v0.4.0 clients](https://github.com/cameronfenton/lithocode/releases/tag/v0.4.0) predate the Red Panda UI refresh, Claude billing guard, sidebar formatting, active-file diff command and shared Rust mobile client. The source tree (v0.5.5) adds the Red Panda sidebar header, session switcher, context usage, mode toggle, @ file and / command suggestions, and editable diff cards. Follow the [VS Code install and update guide](vscode/README.md#install-or-update) to build a matching VSIX and CLI.
+**What is in v0.5.5** · The [v0.5.5 release](https://github.com/cameronfenton/lithocode/releases/tag/v0.5.5) includes the Red Panda UI refresh, Claude billing guard, sidebar Markdown formatting, active-file diff command, shared Rust mobile client, VS Code header with session switcher, context usage and mode toggle, @ file and / command suggestions, and editable diff cards. The older [v0.4.0 release](https://github.com/cameronfenton/lithocode/releases/tag/v0.4.0) predates these features.
 
 ## Local model setup
 
@@ -95,7 +95,7 @@ Run `litho` inside your own repository for interactive chat. Use `/help` to see 
 | Inspect work before committing | `/changes`, `/staged` or `/review` |
 | Ask a side question without changing the conversation | `/btw How is this tested?` |
 | Save a conversation before experimenting | `/branch before-refactor`, then `/load before-refactor` to return |
-| Investigate a second question in parallel | `/spawn Find the session loader`, then `/jobs` and `/result 1` in source builds |
+| Investigate a second question in parallel | `/spawn Find the session loader`, then `/jobs` and `/result 1` |
 
 ## Select permissions
 
@@ -109,7 +109,7 @@ Interactive sessions ask before edits and shell commands by default. A single qu
 
 **YOLO mode** automatically approves edits and unsandboxed commands under your OS account and runs until the model stops calling tools, ignoring the step limit. Use it only in an isolated environment you trust. Run `litho --yolo`, or explicitly opt in for one task with `litho --yolo --max-steps 8 -p "Run the tests and fix the failure"`. In chat, `/yolo` toggles the mode and `/yolo off` returns to ask. The prompt shows the active mode. Auto-approved actions are recorded in the project-specific `*.actions.log` beneath the settings directory. A failed log write blocks the action. The flag never modifies the defaults. Editor requests cannot select YOLO.
 
-### Local policy and diagnostics (source builds after 0.4.0)
+### Local policy and diagnostics
 
 Run `litho --doctor` for offline JSON diagnostics. To narrow workspace tools, put a `policy.json` in `LITHO_HOME` (default `~/.lithocode`). For example, this disables search and excludes two project-relative subtrees.
 
@@ -119,13 +119,13 @@ Run `litho --doctor` for offline JSON diagnostics. To narrow workspace tools, pu
 
 Optional `projects` entries map existing absolute project directories to additional denials with the same keys. Invalid configuration blocks workspace initialization. Any path denial also disables the unsandboxed shell tool. Restart desktop sessions after edits. These controls apply to workspace tools. They do not sandbox the OS, external CLIs, manual attachments or editor selections.
 
-The authenticated bridge checks the policy between turns and drops saved context when permissions change. Only enable `--read` if you trust the paired client and model with the project. When read tools are available, the model receives the host directory and project name. The response keeps `answer` and adds `tools` with up to eight read results of 4 KiB each. The shared mobile client displays these beneath the answer. Existing APKs display just the answer.
+The authenticated bridge checks the policy between turns and drops saved context when permissions change. Only enable `--read` if you trust the paired client and model with the project. When read tools are available, the model receives the host directory and project name. The response keeps `answer` and adds `tools` with up to eight read results of 4 KiB each. The shared mobile client displays these beneath the answer. Older APKs display just the answer.
 
 </details>
 
 ## Android over Tailscale
 
-Download the latest published [signed Android v0.4.0 APK](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.apk) and [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.4.0/lithocode-0.4.0.apk.sha256). Android 8 or newer is required. The app connects by HTTPS to a Tailscale DNS name and does not run the model on the phone. The published app supports multiline prompts, clipboard text and images, image selection and selectable replies. The current source build (v0.5.5) adds the Red Panda Material theme and pixel panda launcher icon, Markdown replies, horizontal copyable code blocks, collapsible tool cards, live latency/model status and a session switcher.
+Download the latest published [signed Android v0.5.5 APK](https://github.com/cameronfenton/lithocode/releases/download/v0.5.5/lithocode-0.5.5.apk) and [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.5.5/lithocode-0.5.5.apk.sha256). Android 8 or newer is required. The app connects by HTTPS to a Tailscale DNS name and does not run the model on the phone. It supports multiline prompts, clipboard text and images, image selection and selectable replies. It also includes the Red Panda Material theme and pixel panda launcher icon, Markdown replies, horizontal copyable code blocks, collapsible tool cards, live latency/model status and a session switcher.
 
 1. Connect the computer and Android device to the same tailnet. Start the local model server.
 2. Choose one connection method below. Keep pairing information private.
@@ -138,7 +138,7 @@ Download the latest published [signed Android v0.4.0 APK](https://github.com/cam
 
 **Optional authenticated bridge** uses port 8446. Install the Rust binaries, then run `./android/connect.ps1` in PowerShell. Run `./android/connect.ps1 -Pair` locally to display the HTTPS address and token. Windows may require an administrator to configure Serve. If so, run `tailscale serve --bg --https=8446 http://127.0.0.1:8787` in an elevated terminal once and rerun the script as your regular user. Use `-Read` only to share the current project's read tools. The bridge defaults to no tools and never enables shell or writes. It serializes turns, checks a bearer token and expires idle conversations on the next request after 30 minutes. Restart the bridge after reboot. To disconnect, stop `litho-bridge` and disable that route with `tailscale serve --https=8446 off`.
 
-The development app keeps the address in private preferences and encrypts the token with Android Keystore. Previously saved plaintext tokens migrate on first load. The Windows pairing script stores an encrypted token under the current user's local application data. Never publish pairing output. Cancel closes the client request and server generation may continue.
+The app keeps the address in private preferences and encrypts the token with Android Keystore. Previously saved plaintext tokens migrate on first load. The Windows pairing script stores an encrypted token under the current user's local application data. Never publish pairing output. Cancel closes the client request and server generation may continue.
 
 ### Linux hosts
 
@@ -162,13 +162,13 @@ The unsigned build checks packaging and alignment without accessing signing cred
 
 ## Optional Claude Code and Codex access
 
-Source builds add [Open Claude Code](vscode/README.md#claude-subscription-without-a-local-server). This opens Anthropic's official extension for sign-in and chat without Basalt or the Rust CLI. The published 0.4.0 VSIX only offers CLI handoff.
+Lithocode v0.5.5 adds [Open Claude Code](vscode/README.md#claude-subscription-without-a-local-server). This opens Anthropic's official extension for sign-in and chat without Basalt or the Rust CLI. The older v0.4.0 VSIX only offers CLI handoff.
 
 ### Use the official CLIs
 
 Install the official Codex CLI or Claude Code separately. Select an approved account in that CLI. No local inference server is needed for these commands.
 
-**Claude billing in source after v0.4.0** defaults to **Claude sign-in**. Lithocode removes `ANTHROPIC_API_KEY` from the Claude CLI environment, including Terminal, login and status checks. It leaves other providers alone. Older builds can pass the key through. Rebuild the CLI and extension to get both protections.
+**Claude billing in v0.5.5** defaults to **Claude sign-in**. Lithocode removes `ANTHROPIC_API_KEY` from the Claude CLI environment, including Terminal, login and status checks. It leaves other providers alone. Older builds can pass the key through. Rebuild the CLI and extension to get both protections.
 
 For deliberate **API key** billing, add `--use-api-key` to one Claude invocation or enable the machine setting `lithocode.claudeUseApiKey` in VS Code. The key must already be present on the workspace host. Never paste it into a prompt, command or project file. Compare `litho cloud claude --doctor` with `litho cloud claude --doctor --use-api-key` for redacted status. Offline `litho --doctor` shows the default. These labels describe the launch mode. Check account, gateway and billing settings with your provider.
 
@@ -196,7 +196,7 @@ For VS Code, enable `lithocode.allowCloud` on the workspace host only where perm
 | New command or setting is missing | Compare the installed VSIX with the [latest release](https://github.com/cameronfenton/lithocode/releases). Update both components and reload VS Code. |
 | Unexpected provider billing | Stop sending prompts. Check [Claude billing mode](#use-the-official-clis) and the official client’s active account. |
 
-Source builds offer `litho --doctor` for offline checks. Remove secrets and private paths before [reporting a bug](https://github.com/cameronfenton/lithocode/issues/new/choose). Use the [security policy](SECURITY.md) for vulnerabilities.
+`litho --doctor` offers offline checks. Remove secrets and private paths before [reporting a bug](https://github.com/cameronfenton/lithocode/issues/new/choose). Use the [security policy](SECURITY.md) for vulnerabilities.
 
 ## CLI reference
 
@@ -229,7 +229,7 @@ Run `litho-editor --help` for the newline-delimited JSON-RPC bridge. Start with 
 <details>
 <summary>Read-only workers, surveys, task dependencies and MCP</summary>
 
-## Local workflows in source builds after v0.4.0
+## Local workflows in v0.5.5
 
 - Use `/survey TASK` for up to four clarification questions from the local model. Only the task goes to the question generator. Choose with arrows and Enter, type `=` followed by a custom answer, or cancel with Esc. Review the assembled draft, add corrections and press Enter to send. No tools run during the survey.
 - Set per-worker limits with `/spawn --steps 3 --tokens 512 Inspect startup`. Each read-only worker has at most eight steps and 2,048 output tokens per generation. The parent's context budget still applies. See active limits in `/jobs`.
@@ -255,7 +255,7 @@ Use the [stdio transport](https://modelcontextprotocol.io/specification/2025-11-
 <details>
 <summary>Screenshots, long prompts, keyboard shortcuts and Markdown</summary>
 
-## Reading replies in source builds after v0.4.0
+## Reading replies in v0.5.5
 
 The interactive terminal keeps a multiline draft above the permission and context line. Replies stream with styled headings, lists, quotes, pipe rows and fenced code. Press PgUp and PgDn to browse recent output or use `/history` for retained turns. Set `NO_COLOR=1` for plain Markdown. One-shot text keeps tool progress on stderr. JSONL adds a `toolResult` event with a name and optional error. The [VS Code sidebar](vscode/README.md) formats completed replies.
 
@@ -318,7 +318,7 @@ Set `LITHO_RECOVER_DRAFT=1` to save unsent text locally after 300 ms of inactivi
 
 When context fills up, Lithocode tries one local summary of older turns before eviction. It retains the latest completed turn and current request when the summary fits. An unusable summary falls back to whole-turn eviction.
 
-In the development VS Code extension, run **Lithocode: Review Active File Changes** to compare staged or unstaged changes in a trusted workspace.
+In the VS Code extension, run **Lithocode: Review Active File Changes** to compare staged or unstaged changes in a trusted workspace.
 
 Use `/history` to browse retained messages. Scroll with arrows, j/k, Page Up or Page Down. Home and End jump to either end. Press t to show or hide tool results and q to return to the prompt. Ctrl+R first finds the latest matching prompt, then tries fuzzy matching.
 

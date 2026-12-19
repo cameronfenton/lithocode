@@ -1,13 +1,17 @@
 ﻿# Lithocode Progress
 
-## Current Status (v0.5.5 dev)
-- **CI & Builds:** `github-smoke`, desktop (Linux/Windows), and Android build/test suites pass on `dev` and `main` (empty `v0.5.5` release removed so `/releases/latest` validates `v0.4.0`).
+## Current Status (v0.5.5 released, 2026-12-19)
+- **CI & Builds:** `github-smoke`, desktop (Linux/Windows) and Android suites pass on `dev` and `main`. `v0.5.5` is published with CLI binaries, VSIX and a signed Android APK with SHA-256 checksums; the release workflow signs the APK and supports manual runs.
 - **Completed Features:**
+  - Red Panda theme and pixel panda branding across the CLI, VS Code extension, README and Android app.
+  - Red Panda VS Code sidebar header with session switcher, context usage, mode toggle, @ file and / command suggestions, and editable diff cards.
+  - Android Markdown replies, copyable code blocks, collapsible tool cards, latency/model status and session switcher.
   - `/persist` autonomous task runner with context resets, retry backoff, and end-to-end PTY tests (`tests/persist_pty.py`).
   - `Ctrl+O` collapsible tool-argument toggle (`tests/details_pty.py`).
-  - Claude cloud stream event parsing and sign-in/billing mode guards across CLI and VS Code extension (`0.5.5`).
+  - Claude cloud stream event parsing and sign-in/billing mode guards across CLI and VS Code extension.
   - Workspace executable guards and Remote SSH settings guidance.
   - Windows `cancellation_interrupts_running_command` startup timeout increased to 30s.
+- **Verification:** `python tools/check_docs.py`, `python tools/github_smoke.py`, `npm --prefix vscode test` (35 tests), signed and unsigned Android builds, and `cargo +stable fmt --manifest-path mobile/Cargo.toml --check` passed during the v0.5.5 release.
 - **Open Items:**
   - Run live verification on a Remote SSH host, then move to **D · Compatibility**.
-  - Wire up signed APK packaging in `.github/workflows/release.yml` before cutting `v0.5.5`.
+  - Limitations: macOS builds cross-compile to x86_64 on the arm64 runner; Linux PTY tests need a Linux host.
