@@ -1503,6 +1503,7 @@ pub fn chat_with_persistence(
                                 }
                             }
                             Ok(_) => {
+                                write!(out, "{}", terminal_bell())?;
                                 if persist && let Err(e) = save_session(&agent) {
                                     writeln!(
                                         out,
@@ -1726,6 +1727,11 @@ fn filter_matches<'a>(candidates: impl Iterator<Item = &'a str>, prefix: &str) -
 }
 /// Build the 8-cell context usage bar shown in the bottom status bar.
 /// `used` and `budget` are token counts; the filled cells scale to 8 cells.
+/// Terminal BEL character, emitted when an assistant turn finishes.
+fn terminal_bell() -> char {
+    '\x07'
+}
+
 /// Format an elapsed session duration for the status card.
 fn format_duration(secs: u64) -> String {
     if secs >= 3600 {
@@ -2291,6 +2297,10 @@ mod tests {
         // Frame index wraps around the spinner frames.
         assert_eq!(thinking_header(10, 1), "⠋ Thinking… (1s)");
         assert_eq!(thinking_header(19, 59), "⠏ Thinking… (59s)");
+    }
+    #[test]
+    fn terminal_bell_emits_alert_character() {
+        assert_eq!(terminal_bell(), '\x07');
     }
     #[test]
     fn picker_navigation_wraps_and_task_actions_map_to_commands() {
