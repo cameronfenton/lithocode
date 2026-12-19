@@ -1437,7 +1437,9 @@ pub fn chat_with_persistence(
                             }
                             match kind {
                                 "text" => {
-                                    for line in markdown.push(&get("text")) {
+                                    let text = get("text");
+                                    out.stream(screen::estimate_stream_tokens(&text));
+                                    for line in markdown.push(&text) {
                                         let _ = write!(out, "{line}");
                                     }
                                     out.partial(&markdown.pending);

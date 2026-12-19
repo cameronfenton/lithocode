@@ -12,6 +12,8 @@ struct View {
     partial: String,
     status: String,
     busy_since: Option<std::time::Instant>,
+    stream_started: Option<std::time::Instant>,
+    stream_tokens: usize,
     context: String,
     previous: Vec<String>,
     cursor: Option<(u16, u16)>,
@@ -288,7 +290,7 @@ impl View {
         }
         body.extend(input_rows);
         if rows > 1 {
-            let hint = if self.offset > 0 {
+            let mut hint = if self.offset > 0 {
                 format!("↑ {} rows · PgDn to return", self.offset)
             } else if overlay.is_some_and(|s| s.starts_with("Approve?")) {
                 "y approve · N decline · PgUp review".into()
@@ -297,6 +299,14 @@ impl View {
             } else {
                 self.context.clone()
             };
+            if let Some(started) = self.stream_started
+                && self.stream_tokens > 0
+            {
+                hint.push_str(&format!(
+                    " · {}",
+                    format_tok_s(self.stream_tokens, started.elapsed().as_secs_f64())
+                ));
+            }
             let hint = clip(&hint, width);
             body.push(if styled {
                 format!("\x1b[90m{hint}\x1b[0m")
@@ -308,7 +318,28 @@ impl View {
     }
 }
 
+/// Estimate streaming output tokens from newly arrived text. Four characters
+/// approximate one token; empty chunks add nothing.
+pub(super) fn estimate_stream_tokens(text: &str) -> usize {
+    let chars = text.chars().count();
+    chars.div_ceil(4)
+}
+
+/// Format a live streaming rate, rounding to one decimal place.
+fn format_tok_s(tokens: usize, elapsed_secs: f64) -> String {
+    format!("{:.1} tok/s", tokens as f64 / elapsed_secs.max(0.1))
+}
+
 impl Screen {
+    /// Add newly streamed text tokens to the live tok/s status bar.
+    pub(super) fn stream(&self, tokens: usize) {
+        if tokens == 0 {
+            return;
+        }
+        let mut v = self.0.lock().unwrap();
+        v.stream_started.get_or_insert_with(std::time::Instant::now);
+        v.stream_tokens += tokens;
+    }
     pub(super) fn configure(&self, agent: &crate::agent::Agent) {
         let mut v = self.0.lock().unwrap();
         v.auto = agent.workspace.access == "auto";
@@ -348,6 +379,8 @@ impl Screen {
         let mut v = self.0.lock().unwrap();
         if s.is_empty() {
             v.busy_since = None;
+            v.stream_started = None;
+            v.stream_tokens = 0;
         } else {
             v.busy_since.get_or_insert_with(std::time::Instant::now);
         }
@@ -443,6 +476,30 @@ mod tests {
                 assert!(frame.iter().any(|r| r == "界 reply"));
             }
         }
+    }
+    #[test]
+    fn streaming_rate_appears_in_bottom_status_bar() {
+        assert_eq!(estimate_stream_tokens(""), 0);
+        assert_eq!(estimate_stream_tokens("abcd"), 1);
+        assert_eq!(estimate_stream_tokens("abcde"), 2);
+        assert_eq!(format_tok_s(100, 2.0), "50.0 tok/s");
+        assert_eq!(format_tok_s(5, 0.0), "50.0 tok/s");
+        let mut v = View {
+            history: "hello".into(),
+            context: "ask · 42/8192 ctx".into(),
+            stream_tokens: 120,
+            stream_started: Some(
+                std::time::Instant::now()
+                    .checked_sub(std::time::Duration::from_secs(2))
+                    .unwrap(),
+            ),
+            ..Default::default()
+        };
+        let draft = Draft::default();
+        let (frame, _, _) = v.frame((80, 6), &draft, None, false);
+        let bottom = frame.last().unwrap();
+        assert!(bottom.contains("ask · 42/8192 ctx"), "{bottom:?}");
+        assert!(bottom.contains("tok/s"), "{bottom:?}");
     }
     #[test]
     fn busy_status_shows_above_the_composer_without_hiding_context() {
