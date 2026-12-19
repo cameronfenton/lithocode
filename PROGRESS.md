@@ -7,6 +7,7 @@
   - Red Panda VS Code sidebar header with session switcher, context usage, mode toggle, @ file and / command suggestions, and editable diff cards.
   - Android Markdown replies, copyable code blocks, collapsible tool cards, latency/model status and session switcher.
   - `/persist` autonomous task runner with context resets, retry backoff, and end-to-end PTY tests (`tests/persist_pty.py`).
+  - Autopilot refactor: extracted shared prompt and task execution helpers, removing duplicated retry logic.
   - `Ctrl+O` collapsible tool-argument toggle (`tests/details_pty.py`).
   - Claude cloud stream event parsing and sign-in/billing mode guards across CLI and VS Code extension.
   - Workspace executable guards and Remote SSH settings guidance.

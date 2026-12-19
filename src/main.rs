@@ -433,6 +433,81 @@ fn atomic_write(path: &std::path::Path, contents: &[u8]) -> Result<()> {
     Ok(())
 }
 
+fn autopilot_prompt(text: &str, done_titles: &[String]) -> String {
+    if done_titles.is_empty() {
+        return text.to_owned();
+    }
+    let handoff = done_titles
+        .iter()
+        .rev()
+        .take(8)
+        .map(|t| format!("- {t}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!("Completed tasks so far:\n{handoff}\n\nNow do this task: {text}")
+}
+
+fn run_autopilot_task(
+    agent: &mut lithocode::agent::Agent,
+    max: usize,
+    verify: &str,
+    prompt: &str,
+    cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> anyhow::Result<()> {
+    let mut attempt = 0;
+    let mut outcome: anyhow::Result<()> = Err(anyhow::anyhow!("not started"));
+    let mut feedback = String::new();
+    while attempt < 3 && !cancel.load(std::sync::atomic::Ordering::Relaxed) {
+        attempt += 1;
+        agent.clear();
+        let turn_prompt = if feedback.is_empty() {
+            prompt.to_owned()
+        } else {
+            format!(
+                "{prompt}\n\nPrevious attempt failed verification:\n{feedback}\nFix the failure and retry."
+            )
+        };
+        feedback.clear();
+        if let Err(e) = agent.api.wait_ready(cancel) {
+            println!("{}", lithocode::tools::clean(&e.to_string()));
+            break;
+        }
+        outcome = agent
+            .turn_with(
+                (&turn_prompt, &[]),
+                max,
+                cancel,
+                &mut |kind, v| {
+                    if kind == "text" {
+                        print!(
+                            "{}",
+                            lithocode::tools::clean(v["text"].as_str().unwrap_or_default())
+                        );
+                        let _ = std::io::stdout().flush();
+                    }
+                },
+                &mut |_| false,
+            )
+            .map(|_| ());
+        if outcome.is_ok()
+            && !verify.is_empty()
+            && let Err(e) = lithocode::terminal::run_verification(verify)
+        {
+            outcome = Err(e);
+        }
+        if outcome.is_ok() {
+            break;
+        }
+        let message = outcome.as_ref().unwrap_err().to_string();
+        println!(
+            "Attempt {attempt} failed: {}",
+            lithocode::tools::clean(&message)
+        );
+        feedback = message.chars().take(4000).collect();
+    }
+    outcome
+}
+
 fn run_autopilot(
     agent: &mut lithocode::agent::Agent,
     max: usize,
@@ -447,69 +522,9 @@ fn run_autopilot(
             break;
         };
         println!("Autopilot: task {id}: {text}");
-        let prompt = if done_titles.is_empty() {
-            text.clone()
-        } else {
-            let handoff = done_titles
-                .iter()
-                .rev()
-                .take(8)
-                .map(|t| format!("- {t}"))
-                .collect::<Vec<_>>()
-                .join("\n");
-            format!("Completed tasks so far:\n{handoff}\n\nNow do this task: {text}")
-        };
-        let mut attempt = 0;
-        let mut outcome: anyhow::Result<()> = Err(anyhow::anyhow!("not started"));
-        let mut feedback = String::new();
-        while attempt < 3 && !cancel.load(std::sync::atomic::Ordering::Relaxed) {
-            attempt += 1;
-            agent.clear();
-            let turn_prompt = if feedback.is_empty() {
-                prompt.clone()
-            } else {
-                format!(
-                    "{prompt}\n\nPrevious attempt failed verification:\n{feedback}\nFix the failure and retry."
-                )
-            };
-            feedback.clear();
-            if let Err(e) = agent.api.wait_ready(cancel) {
-                println!("{}", lithocode::tools::clean(&e.to_string()));
-                break;
-            }
-            outcome = agent
-                .turn_with(
-                    (&turn_prompt, &[]),
-                    max,
-                    cancel,
-                    &mut |kind, v| {
-                        if kind == "text" {
-                            print!(
-                                "{}",
-                                lithocode::tools::clean(v["text"].as_str().unwrap_or_default())
-                            );
-                            let _ = std::io::stdout().flush();
-                        }
-                    },
-                    &mut |_| false,
-                )
-                .map(|_| ());
-            if outcome.is_ok()
-                && !verify.is_empty()
-                && let Err(e) = lithocode::terminal::run_verification(verify)
-            {
-                outcome = Err(e);
-            }
-            if outcome.is_ok() {
-                break;
-            }
-            let message = outcome.as_ref().unwrap_err().to_string();
-            println!(
-                "Attempt {attempt} failed: {}",
-                lithocode::tools::clean(&message)
-            );
-            feedback = message.chars().take(4000).collect();
-        }
+        let prompt = autopilot_prompt(&text, &done_titles);
+        let outcome = run_autopilot_task(agent, max, verify, &prompt, cancel);
+
         match outcome {
             Ok(_) => {
                 println!("✓ Task {id} done");
@@ -561,69 +576,9 @@ fn run_autopilot_file(
     let mut done_titles: Vec<String> = Vec::new();
     for text in lines {
         println!("Autopilot: task: {text}");
-        let prompt = if done_titles.is_empty() {
-            text.clone()
-        } else {
-            let handoff = done_titles
-                .iter()
-                .rev()
-                .take(8)
-                .map(|t| format!("- {t}"))
-                .collect::<Vec<_>>()
-                .join("\n");
-            format!("Completed tasks so far:\n{handoff}\n\nNow do this task: {text}")
-        };
-        let mut attempt = 0;
-        let mut outcome: anyhow::Result<()> = Err(anyhow::anyhow!("not started"));
-        let mut feedback = String::new();
-        while attempt < 3 && !cancel.load(std::sync::atomic::Ordering::Relaxed) {
-            attempt += 1;
-            agent.clear();
-            let turn_prompt = if feedback.is_empty() {
-                prompt.clone()
-            } else {
-                format!(
-                    "{prompt}\n\nPrevious attempt failed verification:\n{feedback}\nFix the failure and retry."
-                )
-            };
-            feedback.clear();
-            if let Err(e) = agent.api.wait_ready(cancel) {
-                println!("{}", lithocode::tools::clean(&e.to_string()));
-                break;
-            }
-            outcome = agent
-                .turn_with(
-                    (&turn_prompt, &[]),
-                    max,
-                    cancel,
-                    &mut |kind, v| {
-                        if kind == "text" {
-                            print!(
-                                "{}",
-                                lithocode::tools::clean(v["text"].as_str().unwrap_or_default())
-                            );
-                            let _ = std::io::stdout().flush();
-                        }
-                    },
-                    &mut |_| false,
-                )
-                .map(|_| ());
-            if outcome.is_ok()
-                && !verify.is_empty()
-                && let Err(e) = lithocode::terminal::run_verification(verify)
-            {
-                outcome = Err(e);
-            }
-            if outcome.is_ok() {
-                break;
-            }
-            let message = outcome.as_ref().unwrap_err().to_string();
-            println!(
-                "Attempt {attempt} failed: {}",
-                lithocode::tools::clean(&message)
-            );
-            feedback = message.chars().take(4000).collect();
-        }
+        let prompt = autopilot_prompt(&text, &done_titles);
+        let outcome = run_autopilot_task(agent, max, verify, &prompt, cancel);
+
         match outcome {
             Ok(_) => {
                 println!("✓ Task done");
