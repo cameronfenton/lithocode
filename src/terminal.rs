@@ -766,9 +766,12 @@ pub fn chat_with_persistence(
                     }
                     KeyCode::Enter => {
                         if popup.active() {
-                            popup.insert(&mut line);
-                            popup.refresh(&line);
-                            continue;
+                            if !popup.exact_match(&line) {
+                                popup.insert(&mut line);
+                                popup.refresh(&line);
+                                continue;
+                            }
+                            popup.refresh(&Draft::default());
                         }
                         let draft = std::mem::take(&mut line);
                         if let Some(path) = &draft_file
@@ -1838,6 +1841,15 @@ impl Popup {
     fn active(&self) -> bool {
         !self.items.is_empty()
     }
+    /// True when the typed command already exactly matches the highlighted
+    /// completion, so Enter should submit instead of inserting it again.
+    fn exact_match(&self, draft: &Draft) -> bool {
+        self.active()
+            && self
+                .items
+                .get(self.selected)
+                .is_some_and(|item| *item == draft.text())
+    }
     /// Rebuild candidates from the current draft token; returns false when the
     /// token has no matches, which also clears any prior popup.
     fn refresh(&mut self, draft: &Draft) -> bool {
@@ -2299,6 +2311,24 @@ mod tests {
         // Frame index wraps around the spinner frames.
         assert_eq!(thinking_header(10, 1), "⠋ Thinking… (1s)");
         assert_eq!(thinking_header(19, 59), "⠏ Thinking… (59s)");
+    }
+    #[test]
+    fn exact_slash_command_submits_but_partial_completion_inserts() {
+        let mut popup = Popup::default();
+        let mut line = Draft::default();
+        for c in "/status".chars() {
+            line.push(c);
+            popup.refresh(&line);
+        }
+        assert!(popup.active());
+        assert!(popup.exact_match(&line));
+        line.clear();
+        for c in "/sta".chars() {
+            line.push(c);
+            popup.refresh(&line);
+        }
+        assert!(popup.active());
+        assert!(!popup.exact_match(&line));
     }
     #[test]
     fn terminal_bell_emits_alert_character() {

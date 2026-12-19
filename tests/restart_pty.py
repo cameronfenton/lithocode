@@ -62,7 +62,9 @@ def terminal(binary, root, port):
     os.close(slave)
     try:
         banner = until(master, b"/help")
-        assert b"\x1b[38;2;" in banner
+        # Red Panda text palette uses 256-color SGR; the logo fallback uses
+        # truecolor SGR. Accept either banner layout.
+        assert b"\x1b[38;5;" in banner or b"\x1b[38;2;" in banner
         yield master
     finally:
         proc.kill()
