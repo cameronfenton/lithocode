@@ -321,6 +321,12 @@ fn persist_task_should_run(cancel: &AtomicBool) -> bool {
     !cancel.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Clear a stale cancel flag when `/persist` starts so a prior Ctrl+C never
+/// skips the first task.
+fn persist_reset_cancel(cancel: &AtomicBool) {
+    cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Concise completion status for a `/persist` task that succeeded, so
 /// unattended runs show clear progress.
 fn persist_done_status(id: u64) -> String {
@@ -675,6 +681,7 @@ pub fn chat_with_persistence(
                                 }
                             }
                             if query == "/persist" || query.starts_with("/persist ") {
+                                persist_reset_cancel(&cancel);
                                 let verify = query.strip_prefix("/persist").unwrap_or("").trim();
                                 let verify = if verify.is_empty() {
                                     "cargo +stable test --lib".to_owned()
@@ -1530,6 +1537,14 @@ mod tests {
         assert!(persist_task_should_run(&cancel));
         cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         assert!(!persist_task_should_run(&cancel));
+    }
+    #[test]
+    fn persist_reset_clears_prior_cancel() {
+        // A prior Ctrl+C must not skip the first task of a fresh /persist run.
+        let cancel = AtomicBool::new(true);
+        persist_reset_cancel(&cancel);
+        assert!(!cancel.load(std::sync::atomic::Ordering::Relaxed));
+        assert!(persist_task_should_run(&cancel));
     }
     #[test]
     fn persist_done_status_reports_task_completion() {
