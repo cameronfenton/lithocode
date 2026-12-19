@@ -645,6 +645,7 @@ pub fn chat_with_persistence(
         cursor::Hide
     )?;
     let cancel = AtomicBool::new(false);
+    let session_started = std::time::Instant::now();
     let mut line = Draft::default();
     let draft_file = if persist && std::env::var("LITHO_RECOVER_DRAFT").as_deref() == Ok("1") {
         Some(session_path(&agent)?.with_extension("draft.txt"))
@@ -1154,16 +1155,21 @@ pub fn chat_with_persistence(
                                 continue;
                             }
                             if query == "/status" {
-                                writeln!(
-                                    out,
-                                    "\r\n{} | {} context | {} used / {} budget | {} messages | tools {}",
-                                    crate::tools::clean(&agent.api.model),
-                                    agent.api.capacity,
+                                let model = crate::tools::clean(&agent.api.model);
+                                let (adds, dels) = diff_stats(&agent.workspace.diff());
+                                let tasks = crate::tasks::summary_counts().unwrap_or((0, 0, 0));
+                                let card = status_card(
+                                    &model,
                                     agent.used,
                                     agent.budget,
+                                    session_started.elapsed().as_secs(),
+                                    adds,
+                                    dels,
+                                    tasks,
                                     agent.history.len(),
-                                    agent.workspace.access
-                                )?;
+                                    &agent.workspace.access,
+                                );
+                                writeln!(out, "\r\n{}", card.replace('\n', "\r\n"))?;
                                 continue;
                             }
                             if matches!(
@@ -1654,6 +1660,79 @@ fn filter_matches<'a>(candidates: impl Iterator<Item = &'a str>, prefix: &str) -
 }
 /// Build the 8-cell context usage bar shown in the bottom status bar.
 /// `used` and `budget` are token counts; the filled cells scale to 8 cells.
+/// Format an elapsed session duration for the status card.
+fn format_duration(secs: u64) -> String {
+    if secs >= 3600 {
+        format!("{}h {:02}m", secs / 3600, (secs % 3600) / 60)
+    } else if secs >= 60 {
+        format!("{}m {:02}s", secs / 60, secs % 60)
+    } else {
+        format!("{secs}s")
+    }
+}
+
+/// Count added and removed lines in a unified diff, ignoring file headers.
+fn diff_stats(diff: &str) -> (usize, usize) {
+    let mut adds = 0;
+    let mut dels = 0;
+    for line in diff.lines() {
+        if line.starts_with('+') && !line.starts_with("+++") {
+            adds += 1;
+        } else if line.starts_with('-') && !line.starts_with("---") {
+            dels += 1;
+        }
+    }
+    (adds, dels)
+}
+
+/// Render `/status` as a bordered five-row card inside the terminal.
+#[allow(clippy::too_many_arguments)]
+fn status_card(
+    model: &str,
+    used: usize,
+    budget: usize,
+    elapsed_secs: u64,
+    additions: usize,
+    deletions: usize,
+    tasks: (usize, usize, usize),
+    messages: usize,
+    access: &str,
+) -> String {
+    let lines = [
+        format!("model    {model}"),
+        format!("tokens   {used}/{budget} · {messages} messages"),
+        format!("duration {}", format_duration(elapsed_secs)),
+        format!("diff     +{additions} -{deletions}"),
+        format!(
+            "tasks    {} open · {} done · {} blocked",
+            tasks.0, tasks.1, tasks.2
+        ),
+        format!("access   {access}"),
+    ];
+    let width = lines
+        .iter()
+        .map(|line| unicode_width::UnicodeWidthStr::width(line.as_str()))
+        .max()
+        .unwrap_or(0)
+        .max(8);
+    let accent = current_theme().accent;
+    let reset = COMPOSER_RESET;
+    let mut out = String::new();
+    out.push_str(&format!(
+        "{accent}╭─ status {}╮{reset}\n",
+        "─".repeat(width - 7)
+    ));
+    for line in &lines {
+        let pad = width.saturating_sub(unicode_width::UnicodeWidthStr::width(line.as_str()));
+        out.push_str(&format!(
+            "{accent}│{reset} {line}{} {accent}│{reset}\n",
+            " ".repeat(pad)
+        ));
+    }
+    out.push_str(&format!("{accent}╰{}╯{reset}", "─".repeat(width + 2)));
+    out
+}
+
 fn context_bar(used: usize, budget: usize) -> String {
     const CELLS: usize = 8;
     let filled = if budget == 0 {
@@ -2090,6 +2169,20 @@ mod tests {
         // Frame index wraps around the spinner frames.
         assert_eq!(thinking_header(10, 1), "⠋ Thinking… (1s)");
         assert_eq!(thinking_header(19, 59), "⠏ Thinking… (59s)");
+    }
+    #[test]
+    fn status_card_shows_tokens_duration_diff_and_tasks() {
+        let card = status_card("gpt-test", 1200, 32000, 125, 7, 3, (2, 5, 1), 9, "ask");
+        assert!(card.contains('╭') && card.contains('╯'));
+        assert!(card.contains("tokens   1200/32000 · 9 messages"));
+        assert!(card.contains("duration 2m 05s"));
+        assert!(card.contains("diff     +7 -3"));
+        assert!(card.contains("tasks    2 open · 5 done · 1 blocked"));
+        assert!(card.contains("model    gpt-test"));
+        let diff = "--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n-old\n+new\n+more\n context";
+        assert_eq!(diff_stats(diff), (2, 1));
+        assert_eq!(format_duration(59), "59s");
+        assert_eq!(format_duration(3601), "1h 00m");
     }
     #[test]
     fn context_bar_fills_eight_cells_proportionally() {
