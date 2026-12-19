@@ -272,6 +272,27 @@ fn project_root() -> Result<String> {
         .to_owned())
 }
 
+/// Double-Esc rewind: pressing Esc twice within 500 ms restores the previous
+/// user prompt into the input buffer. Returns the prompt to restore when the
+/// second press lands inside the window, otherwise records the press time.
+fn double_esc_rewind(
+    last_esc: &mut Option<std::time::Instant>,
+    recall: &[Draft],
+    recall_at: usize,
+) -> Option<String> {
+    let now = std::time::Instant::now();
+    let within_window = last_esc
+        .map(|t| now.duration_since(t).as_millis() < 500)
+        .unwrap_or(false);
+    *last_esc = Some(now);
+    if !within_window {
+        return None;
+    }
+    recall
+        .get(recall_at.checked_sub(1)?.checked_sub(1)?)
+        .map(Draft::text)
+}
+
 fn ranked_recall(recall: &[Draft], query: &str) -> Option<usize> {
     if query.is_empty() {
         return None;
@@ -467,6 +488,7 @@ pub fn chat_with_persistence(
     let mut stash = Draft::default();
     let mut recall: Vec<Draft> = Vec::new();
     let mut recall_at = 0usize;
+    let mut last_esc: Option<std::time::Instant> = None;
     let mut popup = Popup::default();
     let mut workers = crate::workers::Workers::default();
     // Collapsed by default like the Claude Code CLI; Ctrl+O expands tool and
@@ -498,6 +520,16 @@ pub fn chat_with_persistence(
             }
             match event::read()? {
                 Event::Key(key) if key.kind == KeyEventKind::Press => match key.code {
+                    KeyCode::Esc => {
+                        if let Some(previous) = double_esc_rewind(&mut last_esc, &recall, recall_at)
+                        {
+                            line = Draft::default();
+                            for c in previous.chars() {
+                                line.push(c);
+                            }
+                            popup.refresh(&line);
+                        }
+                    }
                     KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                         if !line.empty() {
                             line.clear();
@@ -1959,6 +1991,32 @@ mod tests {
         )
         .unwrap_err();
         assert!(long.to_string().chars().count() < 4200);
+    }
+
+    #[test]
+    fn double_esc_rewind_restores_previous_prompt_within_500ms() {
+        let make = |s: &str| {
+            let mut d = Draft::default();
+            for c in s.chars() {
+                d.push(c);
+            }
+            d
+        };
+        let recall = vec![make("first prompt"), make("second prompt")];
+        let mut last_esc: Option<std::time::Instant> = None;
+        // First press only records the timestamp.
+        assert_eq!(double_esc_rewind(&mut last_esc, &recall, 2), None);
+        // Second press inside the window rewinds to the previous prompt.
+        assert_eq!(
+            double_esc_rewind(&mut last_esc, &recall, 2).as_deref(),
+            Some("first prompt")
+        );
+        // A press after the window elapsed starts a new pair instead.
+        std::thread::sleep(std::time::Duration::from_millis(510));
+        assert_eq!(double_esc_rewind(&mut last_esc, &recall, 2), None);
+        // No previous prompt to restore.
+        assert_eq!(double_esc_rewind(&mut last_esc, &recall, 0), None);
+        assert_eq!(double_esc_rewind(&mut last_esc, &[], 0), None);
     }
 
     #[test]
