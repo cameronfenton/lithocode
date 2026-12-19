@@ -10,7 +10,7 @@ const MAX_TASKS: usize = 500;
 const MAX_TEXT: usize = 1000;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct Task {
+pub(crate) struct Task {
     id: u64,
     text: String,
     done: bool,
@@ -238,6 +238,14 @@ fn operate(query: &str, project: &Path, home: &Path) -> Result<Option<String>> {
     Ok(None)
 }
 
+/// Removes all done tasks from `tasks`, returning how many were removed.
+#[allow(dead_code)] // helper for upcoming /clear-done command wiring
+pub(crate) fn clear_done(tasks: &mut Vec<Task>) -> usize {
+    let before = tasks.len();
+    tasks.retain(|t| !t.done);
+    before - tasks.len()
+}
+
 /// Counts of `(open, done, blocked)` tasks; blocked tasks are open tasks
 /// with at least one unfinished prerequisite.
 pub fn summary_counts() -> Result<(usize, usize, usize)> {
@@ -349,6 +357,25 @@ mod tests {
         );
         operate("/drop 1", &a, &home)?;
         assert!(operate("/tasks", &a, &home)?.unwrap().contains("No tasks"));
+        Ok(())
+    }
+    #[test]
+    fn clear_done_removes_only_done_tasks() -> Result<()> {
+        let task = |id, done| Task {
+            id,
+            text: format!("task {id}"),
+            done,
+            depends: vec![],
+        };
+        let mut empty = vec![];
+        assert_eq!(clear_done(&mut empty), 0);
+        assert!(empty.is_empty());
+        let mut none_done = vec![task(1, false), task(2, false)];
+        assert_eq!(clear_done(&mut none_done), 0);
+        assert_eq!(none_done.len(), 2);
+        let mut mixed = vec![task(1, true), task(2, false), task(3, true)];
+        assert_eq!(clear_done(&mut mixed), 2);
+        assert_eq!(mixed.iter().map(|t| t.id).collect::<Vec<_>>(), vec![2]);
         Ok(())
     }
     #[test]
