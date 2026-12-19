@@ -87,6 +87,7 @@ def check_releases():
     for release in api("/releases?per_page=100"):
         if release["draft"] or release["prerelease"]:
             continue
+        require(release.get("author", {}).get("login") == "cameronfenton", f"{release['tag_name']}: release author is not cameronfenton")
         tag = release["tag_name"]
         require(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag) and tag in tags, f"Missing version tag {tag}")
         raw = f"https://raw.githubusercontent.com/{REPO}/{tags[tag]}/"
