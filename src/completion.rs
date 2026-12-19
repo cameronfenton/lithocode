@@ -18,6 +18,7 @@ const COMMANDS: &[&str] = &[
     "/plan",
     "/tasks",
     "/task",
+    "/clear-done",
     "/edit-task",
     "/depends",
     "/unlink-task",
@@ -109,6 +110,7 @@ pub fn help() -> String {
         "Changes and jobs",
         "  /git /changes /staged /branches /review @path",
         "  /task TEXT /tasks /done ID /reopen ID /drop ID",
+        "  /clear-done            Remove all completed tasks",
         "  /diff                  Show workspace changes",
         "  /undo                  Reverse the latest edit",
         "  /edit-task ID TEXT     Rename a task",
@@ -157,6 +159,7 @@ mod tests {
             "/result ID",
             "/cancel ID",
             "/summarize N",
+            "/clear-done",
         ] {
             assert!(h.contains(command), "missing {command}");
         }

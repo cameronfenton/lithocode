@@ -105,6 +105,16 @@ fn operate(query: &str, project: &Path, home: &Path) -> Result<Option<String>> {
                 .join("\n"),
         )));
     }
+    if q == "/clear-done" {
+        let path = file_at(home, project)?;
+        let mut tasks = load_at(&path)?;
+        let removed = clear_done(&mut tasks);
+        save_at(&path, &tasks)?;
+        return Ok(Some(format!(
+            "Removed {removed} completed task{}",
+            if removed == 1 { "" } else { "s" }
+        )));
+    }
     if let Some(text) = q.strip_prefix("/task ") {
         let text = text.trim();
         if text.is_empty() || text.len() > MAX_TEXT || text.chars().any(char::is_control) {
@@ -239,7 +249,6 @@ fn operate(query: &str, project: &Path, home: &Path) -> Result<Option<String>> {
 }
 
 /// Removes all done tasks from `tasks`, returning how many were removed.
-#[allow(dead_code)] // helper for upcoming /clear-done command wiring
 pub(crate) fn clear_done(tasks: &mut Vec<Task>) -> usize {
     let before = tasks.len();
     tasks.retain(|t| !t.done);
@@ -376,6 +385,19 @@ mod tests {
         let mut mixed = vec![task(1, true), task(2, false), task(3, true)];
         assert_eq!(clear_done(&mut mixed), 2);
         assert_eq!(mixed.iter().map(|t| t.id).collect::<Vec<_>>(), vec![2]);
+        Ok(())
+    }
+    #[test]
+    fn clear_done_command_reports_removed_count() -> Result<()> {
+        let t = tempfile::tempdir()?;
+        operate("/task First", t.path(), t.path())?;
+        operate("/task Second", t.path(), t.path())?;
+        operate("/done 1", t.path(), t.path())?;
+        let notice = operate("/clear-done", t.path(), t.path())?.expect("notice");
+        assert_eq!(notice, "Removed 1 completed task");
+        let tasks = operate("/tasks", t.path(), t.path())?.expect("tasks");
+        assert!(tasks.contains("Second"));
+        assert!(!tasks.contains("First"));
         Ok(())
     }
     #[test]
