@@ -32,8 +32,9 @@ import java.util.concurrent.Future;
 /** Native client for a local Basalt/Lithocode server reachable over a private HTTPS tunnel. */
 public final class MainActivity extends Activity {
     private static final int PICK_IMAGE = 41;
-    private static final int BG = Color.rgb(12, 16, 22), PANEL = Color.rgb(22, 29, 38);
-    private static final int FG = Color.rgb(226, 233, 241), MUTED = Color.rgb(142, 158, 176), ACCENT = Color.rgb(95, 226, 178);
+    private static final int BG = Color.rgb(20, 16, 14), PANEL = Color.rgb(33, 25, 22);
+    private static final int FG = Color.rgb(244, 231, 211), MUTED = Color.rgb(184, 160, 140), ACCENT = Color.rgb(217, 107, 43);
+    private static final int BUTTON = Color.rgb(64, 45, 36), USER_BUBBLE = Color.rgb(74, 43, 25);
     private EditText urlField, tokenField, promptField;
     private LinearLayout transcript;
     private ScrollView scroll;
@@ -115,7 +116,7 @@ public final class MainActivity extends Activity {
     }
 
     private EditText field(String hint,boolean secret){EditText e=new EditText(this);e.setTextColor(FG);e.setHintTextColor(MUTED);e.setHint(hint);e.setSingleLine(true);e.setTextSize(15);e.setBackground(surface(BG,9));pad(e,12,0,12,0);e.setInputType(secret?InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);e.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){if(secret) tokenDirty=true; else if(urlField!=null) getSharedPreferences("connection",MODE_PRIVATE).edit().putString("url",s.toString().trim()).apply();}public void afterTextChanged(android.text.Editable x){}});return e;}
-    private Button smallButton(String s){Button b=new Button(this);b.setText(s);b.setTextSize(11);b.setTextColor(FG);b.setAllCaps(false);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(38,49,62)));return b;}
+    private Button smallButton(String s){Button b=new Button(this);b.setText(s);b.setTextSize(11);b.setTextColor(FG);b.setAllCaps(false);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(BUTTON));return b;}
     private boolean tokenDirty;
     private String inFlightDraft = "";
     private void loadSettings(){
@@ -144,7 +145,7 @@ public final class MainActivity extends Activity {
     private void toggleSetup(){View v=findViewById(android.R.id.content);View setup=findSetup((android.view.ViewGroup)v);if(setup!=null)setup.setVisibility(setup.getVisibility()==View.GONE?View.VISIBLE:View.GONE);}
     private View findSetup(android.view.ViewGroup g){for(int i=0;i<g.getChildCount();i++){View v=g.getChildAt(i);if("setup".equals(v.getTag()))return v;if(v instanceof android.view.ViewGroup){View x=findSetup((android.view.ViewGroup)v);if(x!=null)return x;}}return null;}
 
-    private void addMessage(String who,String text,boolean user){LinearLayout bubble=column();bubble.setBackground(surface(user?Color.rgb(27,47,48):PANEL,12));pad(bubble,14,12,14,12);TextView head=label(who,10,user?ACCENT:MUTED);head.setTypeface(Typeface.DEFAULT,Typeface.BOLD);bubble.addView(head);TextView body=label(text,15,FG);body.setTextIsSelectable(true);body.setLineSpacing(dp(2),1.08f);LinearLayout.LayoutParams bp=lp(-1,-2);bp.topMargin=dp(5);bubble.addView(body,bp);LinearLayout.LayoutParams item=lp(-1,-2);item.bottomMargin=dp(10);transcript.addView(bubble,item);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
+    private void addMessage(String who,String text,boolean user){LinearLayout bubble=column();bubble.setBackground(surface(user?USER_BUBBLE:PANEL,12));pad(bubble,14,12,14,12);TextView head=label(who,10,user?ACCENT:MUTED);head.setTypeface(Typeface.DEFAULT,Typeface.BOLD);bubble.addView(head);TextView body=label(text,15,FG);body.setTextIsSelectable(true);body.setLineSpacing(dp(2),1.08f);LinearLayout.LayoutParams bp=lp(-1,-2);bp.topMargin=dp(5);bubble.addView(body,bp);LinearLayout.LayoutParams item=lp(-1,-2);item.bottomMargin=dp(10);transcript.addView(bubble,item);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
 
     private void pickImage(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK_IMAGE);}
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==PICK_IMAGE&&result==RESULT_OK&&data!=null){imageUri=data.getData();if(imageUri!=null){try{getContentResolver().takePersistableUriPermission(imageUri,data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}imageLabel.setText("Image attached");}}}

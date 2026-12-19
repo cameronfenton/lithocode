@@ -1,0 +1,13 @@
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">@color/rp_rust</item>
+        <item name="android:colorPrimaryDark">@color/rp_charcoal</item>
+        <item name="android:colorAccent">@color/rp_copper</item>
+        <item name="android:windowBackground">@color/rp_charcoal</item>
+        <item name="android:statusBarColor">@color/rp_charcoal</item>
+        <item name="android:navigationBarColor">@color/rp_charcoal</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/rp_charcoal</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/rp_mark</item>
+    </style>
+</resources>

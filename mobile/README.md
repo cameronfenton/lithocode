@@ -1,6 +1,6 @@
 # Lithocode mobile
 
-The Rust library handles endpoint validation, request construction, response decoding and conversation state. The Android host invokes it through JNI. Android keeps the bearer token in native storage and passes only its length to Rust. The Java host owns controls, lifecycle, clipboard, image selection, cancellation and HTTPS. The APK contains ARM64, ARMv7, x86 and x86-64 native libraries.
+The Rust library handles endpoint validation, request construction, response decoding and conversation state. The Android host invokes it through JNI and uses the Red Panda Material palette, splash mark and launcher icon. Android keeps the bearer token in native storage and passes only its length to Rust. The Java host owns controls, lifecycle, clipboard, image selection, cancellation and HTTPS. The APK contains ARM64, ARMv7, x86 and x86-64 native libraries.
 
 Run the desktop protocol suite with `cargo test --manifest-path mobile/Cargo.toml --locked`. See the [Android build steps](../README.md#build-the-apk) for the NDK and target list. The host-side JNI test exercises actual native calls with Unicode and malformed input. Device tests still need to cover image permissions, live reconnection, cancellation, keyboard changes and upgrades from v0.4.0.
 
