@@ -1423,6 +1423,17 @@ fn collapsed_tool_summary(name: &str, path: &str, lines: usize, expanded: bool) 
     let marker = if expanded { '▾' } else { '▸' };
     format!("{marker} {name}({path}) · {lines} lines")
 }
+/// Animated spinner frames cycled while reasoning tokens stream in.
+#[allow(dead_code)] // Reserved for the collapsible reasoning header.
+const SPINNER_FRAMES: [char; 10] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+/// Pure formatter for the collapsible reasoning header line, e.g.
+/// `⠋ Thinking… (3s)`. `frame` indexes into the spinner frames and wraps
+/// around; `elapsed_secs` is the reasoning duration in whole seconds.
+#[allow(dead_code)] // Reserved for the collapsible reasoning header.
+fn thinking_header(frame: usize, elapsed_secs: u64) -> String {
+    let glyph = SPINNER_FRAMES[frame % SPINNER_FRAMES.len()];
+    format!("{glyph} Thinking… ({elapsed_secs}s)")
+}
 /// Build the compact summary line for a tool event: the target is the first
 /// string input value (usually a path), and the line count is the number of
 /// lines in that value. Falls back to `name(?) · 0 lines` when no string
@@ -1810,6 +1821,14 @@ mod tests {
     fn filter_matches_returns_empty_when_nothing_matches() {
         let files = ["README.md"];
         assert!(filter_matches(files.iter().copied(), "@docs").is_empty());
+    }
+    #[test]
+    fn thinking_header_formats_spinner_and_elapsed() {
+        assert_eq!(thinking_header(0, 0), "⠋ Thinking… (0s)");
+        assert_eq!(thinking_header(3, 12), "⠸ Thinking… (12s)");
+        // Frame index wraps around the spinner frames.
+        assert_eq!(thinking_header(10, 1), "⠋ Thinking… (1s)");
+        assert_eq!(thinking_header(19, 59), "⠏ Thinking… (59s)");
     }
     #[test]
     fn context_bar_fills_eight_cells_proportionally() {
