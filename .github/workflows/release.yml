@@ -139,9 +139,10 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Publish GitHub Release
+      - name: Create draft GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          gh release create "$RELEASE_TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "$RELEASE_TAG" --generate-notes
+          gh release create "$RELEASE_TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "$RELEASE_TAG" --generate-notes --draft
+          echo "Draft release $RELEASE_TAG created. Publish it under your own GitHub account so the release author is not a bot." >> "$GITHUB_STEP_SUMMARY"
