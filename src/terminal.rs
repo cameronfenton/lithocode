@@ -467,6 +467,7 @@ pub fn chat_with_persistence(
     let mut stash = Draft::default();
     let mut recall: Vec<Draft> = Vec::new();
     let mut recall_at = 0usize;
+    let mut popup = Popup::default();
     let mut workers = crate::workers::Workers::default();
     // Collapsed by default like the Claude Code CLI; Ctrl+O expands tool and
     // command details and persists across turns.
@@ -483,6 +484,9 @@ pub fn chat_with_persistence(
         loop {
             ui.configure(&agent);
             ui.draw(&line, None)?;
+            if popup.active() {
+                popup.render(&mut out)?;
+            }
             if let Some(path) = &draft_file {
                 if line.empty() && saved {
                     checkpoint_draft(path, &line)?;
@@ -561,6 +565,11 @@ pub fn chat_with_persistence(
                         line.push('\n')
                     }
                     KeyCode::Enter => {
+                        if popup.active() {
+                            popup.insert(&mut line);
+                            popup.refresh(&line);
+                            continue;
+                        }
                         let draft = std::mem::take(&mut line);
                         if let Some(path) = &draft_file
                             && saved
@@ -1201,14 +1210,18 @@ pub fn chat_with_persistence(
                         writeln!(out, "\r\n")?;
                     }
                     KeyCode::Tab if line.is_command() => {
-                        let matches = crate::completion::complete(&line.text());
-                        if let [one] = matches.as_slice() {
-                            line.go(isize::MAX);
-                            for c in one[line.text().len()..].chars() {
-                                line.push(c);
+                        if popup.active() {
+                            popup.insert(&mut line);
+                        } else {
+                            let matches = crate::completion::complete(&line.text());
+                            if let [one] = matches.as_slice() {
+                                line.go(isize::MAX);
+                                for c in one[line.text().len()..].chars() {
+                                    line.push(c);
+                                }
+                            } else if !matches.is_empty() {
+                                writeln!(out, "\r\n{}", matches.join("   "))?;
                             }
-                        } else if !matches.is_empty() {
-                            writeln!(out, "\r\n{}", matches.join("   "))?;
                         }
                     }
                     KeyCode::Tab if line.mention().is_some() => {
@@ -1257,19 +1270,23 @@ pub fn chat_with_persistence(
                             .unwrap_or(choices[0]);
                         writeln!(out, "\r\n{}K context", agent.budget / 1024)?;
                     }
-                    KeyCode::Backspace => {
-                        line.pop();
-                    }
+                    KeyCode::Up if popup.active() => popup.move_selection(-1),
                     KeyCode::Up if !recall.is_empty() => {
                         recall_at = recall_at.saturating_sub(1);
                         line = recall[recall_at].clone();
                     }
+                    KeyCode::Down if popup.active() => popup.move_selection(1),
                     KeyCode::Down if recall_at < recall.len() => {
                         recall_at += 1;
                         line = recall.get(recall_at).cloned().unwrap_or_default();
                     }
                     KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
-                        line.push(c)
+                        line.push(c);
+                        popup.refresh(&line);
+                    }
+                    KeyCode::Backspace => {
+                        line.pop();
+                        popup.refresh(&line);
                     }
                     _ => {}
                 },
@@ -1366,12 +1383,85 @@ fn toggle_details(details: &AtomicBool) -> bool {
 }
 /// Filter `/` slash commands or `@` file paths matching `prefix`,
 /// returning at most 5 candidates in their original order.
-#[allow(dead_code)]
 fn filter_matches<'a>(candidates: impl Iterator<Item = &'a str>, prefix: &str) -> Vec<&'a str> {
     candidates
         .filter(|item| item.starts_with(prefix))
         .take(5)
         .collect()
+}
+/// Completion popup state for the prompt: candidates plus the selected index.
+#[derive(Clone, Default)]
+struct Popup {
+    items: Vec<String>,
+    selected: usize,
+}
+impl Popup {
+    fn active(&self) -> bool {
+        !self.items.is_empty()
+    }
+    /// Rebuild candidates from the current draft token; returns false when the
+    /// token has no matches, which also clears any prior popup.
+    fn refresh(&mut self, draft: &Draft) -> bool {
+        self.items.clear();
+        self.selected = 0;
+        if draft.plain() && draft.at_end() {
+            let text = draft.text();
+            if let Some(token) = text.rsplit(char::is_whitespace).next() {
+                if let Some(_prefix) = token.strip_prefix('@') {
+                    // File paths are resolved lazily by the Tab handler; the
+                    // popup only lists slash commands inline.
+                    self.items = Vec::new();
+                } else if token.starts_with('/') && !token.contains(' ') {
+                    self.items = filter_matches(
+                        crate::completion::complete(token)
+                            .iter()
+                            .map(String::as_str),
+                        token,
+                    )
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect();
+                }
+            }
+        }
+        self.active()
+    }
+    fn move_selection(&mut self, delta: isize) {
+        if self.active() {
+            let count = self.items.len() as isize;
+            self.selected = (self.selected as isize + delta).rem_euclid(count) as usize;
+        }
+    }
+    /// Replace the typed token with the selected candidate.
+    fn insert(&mut self, draft: &mut Draft) {
+        if let Some(item) = self.items.get(self.selected).cloned() {
+            let text = draft.text();
+            let token = text
+                .rsplit(char::is_whitespace)
+                .next()
+                .unwrap_or_default()
+                .to_owned();
+            for _ in token.chars() {
+                draft.pop();
+            }
+            for c in item.chars() {
+                draft.push(c)
+            }
+        }
+    }
+    fn render(&self, out: &mut impl Write) -> io::Result<()> {
+        if !self.active() {
+            return Ok(());
+        }
+        for (i, item) in self.items.iter().enumerate() {
+            if i == self.selected {
+                writeln!(out, "\r\n\x1b[36m> {item}\x1b[0m")?;
+            } else {
+                writeln!(out, "\r\n  {item}")?;
+            }
+        }
+        Ok(())
+    }
 }
 fn while_busy<T: Send>(
     ui: &Screen,
@@ -1579,6 +1669,41 @@ fn pick_with_custom(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn popup_lists_commands_and_inserts_selection() {
+        let mut popup = Popup::default();
+        let mut line = Draft::default();
+        for c in "/hel".chars() {
+            line.push(c)
+        }
+        assert!(popup.refresh(&line));
+        assert!(popup.items.contains(&"/help".to_owned()));
+        assert_eq!(popup.selected, 0);
+        popup.move_selection(1);
+        popup.move_selection(-1);
+        assert_eq!(popup.selected, 0);
+        popup.insert(&mut line);
+        assert_eq!(line.text(), "/help");
+        // A plain token or empty draft leaves the popup inactive.
+        line.clear();
+        line.push('x');
+        assert!(!popup.refresh(&line));
+        assert!(!popup.active());
+    }
+    #[test]
+    fn popup_wraps_selection_and_stays_within_five() {
+        let mut popup = Popup::default();
+        let mut line = Draft::default();
+        for c in "/".chars() {
+            line.push(c)
+        }
+        assert!(popup.refresh(&line));
+        assert!(popup.items.len() <= 5);
+        popup.move_selection(-1);
+        assert_eq!(popup.selected, popup.items.len() - 1);
+        popup.move_selection(1);
+        assert_eq!(popup.selected, 0);
+    }
     #[test]
     fn filter_matches_limits_to_five_items() {
         let commands = ["/help", "/clear", "/persist", "/task", "/model", "/done"];
