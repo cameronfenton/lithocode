@@ -41,6 +41,8 @@ jobs:
           ref: ${{ inputs.tag || github.ref }}
       - run: rustup update stable --no-self-update
       - run: rustup component add --toolchain stable rustfmt clippy
+      - name: Add release target
+        run: rustup target add ${{ matrix.target }}
       - name: Build release binary
         run: cargo +stable build --locked --release --target ${{ matrix.target }}
       - name: Package binary
