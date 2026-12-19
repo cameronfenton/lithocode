@@ -244,6 +244,74 @@ fn prompt_layout(cols: u16, auto: bool, planning: bool) -> (&'static str, usize)
     (prefix, room - prefix.len())
 }
 
+/// A color theme for the TUI chrome. `Red Panda` is the default palette:
+/// warm rust-orange, copper, cream and deep charcoal.
+pub(super) struct Theme {
+    pub name: &'static str,
+    pub rust: &'static str,
+    pub copper: &'static str,
+    pub cream: &'static str,
+    pub charcoal: &'static str,
+    pub accent: &'static str,
+}
+
+pub(super) const RED_PANDA_THEME: Theme = Theme {
+    name: "red-panda",
+    rust: BANNER_RUST,
+    copper: BANNER_COPPER,
+    cream: BANNER_CREAM,
+    charcoal: BANNER_CHARCOAL,
+    accent: COMPOSER_ACCENT,
+};
+
+pub(super) const THEMES: [Theme; 3] = [
+    RED_PANDA_THEME,
+    Theme {
+        name: "mono",
+        rust: "\x1b[1;37m",
+        copper: "\x1b[37m",
+        cream: "\x1b[97m",
+        charcoal: "\x1b[90m",
+        accent: "\x1b[37m",
+    },
+    Theme {
+        name: "ocean",
+        rust: "\x1b[38;5;39m",
+        copper: "\x1b[38;5;45m",
+        cream: "\x1b[38;5;195m",
+        charcoal: "\x1b[38;5;240m",
+        accent: "\x1b[38;5;45m",
+    },
+];
+
+static CURRENT_THEME: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+pub(super) fn current_theme() -> &'static Theme {
+    let i = CURRENT_THEME.load(std::sync::atomic::Ordering::Relaxed);
+    &THEMES[i.min(THEMES.len() - 1)]
+}
+
+pub(super) fn find_theme(name: &str) -> Option<&'static Theme> {
+    let key = name.trim().to_ascii_lowercase().replace(['_', ' '], "-");
+    let key = if key == "redpanda" { "red-panda" } else { &key };
+    THEMES.iter().find(|theme| theme.name == key)
+}
+
+pub(super) fn set_theme(name: &str) -> Result<&'static Theme> {
+    let Some(theme) = find_theme(name) else {
+        bail!(
+            "Unknown theme. Choose: {}",
+            THEMES.iter().map(|t| t.name).collect::<Vec<_>>().join(", ")
+        );
+    };
+    let index = THEMES
+        .iter()
+        .position(|candidate| candidate.name == theme.name)
+        .unwrap_or(0);
+    CURRENT_THEME.store(index, std::sync::atomic::Ordering::Relaxed);
+    Ok(theme)
+}
+
 // Warm red-panda rust/copper accents for the composer chrome.
 pub(super) const COMPOSER_ACCENT: &str = "\x1b[38;5;173m";
 pub(super) const COMPOSER_RESET: &str = "\x1b[0m";
@@ -289,18 +357,24 @@ pub(super) fn startup_banner(info: &BannerInfo, cols: u16, rows: u16) -> Option<
     }
     let left_width = 22.min(cols / 2);
     let right_width = cols.saturating_sub(left_width + 2);
+    let theme = current_theme();
     let mut right = Vec::new();
     right.push(format!(
-        "{BANNER_RUST}model {COMPOSER_RESET}{BANNER_CREAM}{}{COMPOSER_RESET}",
+        "{}model {COMPOSER_RESET}{}{}{COMPOSER_RESET}",
+        theme.rust,
+        theme.cream,
         screen::clip(info.model, right_width.saturating_sub(6))
     ));
     right.push(format!(
-        "{BANNER_COPPER}cwd   {COMPOSER_RESET}{BANNER_CREAM}{}{COMPOSER_RESET}",
+        "{}cwd   {COMPOSER_RESET}{}{}{COMPOSER_RESET}",
+        theme.copper,
+        theme.cream,
         screen::clip(info.cwd, right_width.saturating_sub(6))
     ));
     if let Some(branch) = info.branch {
         right.push(format!(
-            "{BANNER_COPPER}git   {COMPOSER_RESET}{BANNER_CREAM}{branch}{COMPOSER_RESET}"
+            "{}git   {COMPOSER_RESET}{}{branch}{COMPOSER_RESET}",
+            theme.copper, theme.cream
         ));
     }
     let capacity = if info.budget == 0 {
@@ -309,10 +383,12 @@ pub(super) fn startup_banner(info: &BannerInfo, cols: u16, rows: u16) -> Option<
         format!("{}/{}", info.used, info.budget)
     };
     right.push(format!(
-        "{BANNER_COPPER}ctx   {COMPOSER_RESET}{BANNER_CREAM}{capacity}{COMPOSER_RESET}"
+        "{}ctx   {COMPOSER_RESET}{}{capacity}{COMPOSER_RESET}",
+        theme.copper, theme.cream
     ));
     right.push(format!(
-        "{BANNER_CHARCOAL}/help · /model · /clear · /quit{COMPOSER_RESET}"
+        "{}/help · /model · /clear · /quit{COMPOSER_RESET}",
+        theme.charcoal
     ));
     let height = right.len().min(7).min(rows);
     let mut out = String::new();
@@ -321,7 +397,7 @@ pub(super) fn startup_banner(info: &BannerInfo, cols: u16, rows: u16) -> Option<
             out.push('\n');
         }
         let left = if row == 0 {
-            format!("{BANNER_RUST}🐾 red panda{COMPOSER_RESET}")
+            format!("{}🐾 red panda{COMPOSER_RESET}", theme.rust)
         } else {
             String::new()
         };
@@ -1044,6 +1120,36 @@ pub fn chat_with_persistence(
                                     writeln!(out, "\r\nChoose fast, low or high")?;
                                 } else {
                                     agent.mode = arg.to_owned();
+                                }
+                                continue;
+                            }
+                            if query == "/theme" || query.starts_with("/theme ") {
+                                let arg = query.strip_prefix("/theme").unwrap_or("").trim();
+                                if arg.is_empty() {
+                                    writeln!(
+                                        out,
+                                        "\r\nTheme: {} (choose: {})",
+                                        current_theme().name,
+                                        THEMES
+                                            .iter()
+                                            .map(|t| t.name)
+                                            .collect::<Vec<_>>()
+                                            .join(", ")
+                                    )?;
+                                } else {
+                                    match set_theme(arg) {
+                                        Ok(theme) => {
+                                            ui.invalidate();
+                                            writeln!(out, "\r\nTheme: {}", theme.name)?;
+                                        }
+                                        Err(e) => {
+                                            writeln!(
+                                                out,
+                                                "\r\n{}",
+                                                crate::tools::clean(&e.to_string())
+                                            )?;
+                                        }
+                                    }
                                 }
                                 continue;
                             }
@@ -2121,6 +2227,21 @@ mod tests {
         let art = panda_banner(120, 40).unwrap();
         assert!(art.starts_with("\r\n"));
         assert!(art.contains("\u{2580}") || art.contains("\u{2584}"));
+    }
+    #[test]
+    fn red_panda_palette_is_default_and_theme_command_switches() {
+        let default = find_theme("red-panda").expect("red panda theme");
+        assert_eq!(default.name, "red-panda");
+        assert_eq!(default.rust, BANNER_RUST);
+        assert_eq!(default.copper, BANNER_COPPER);
+        assert_eq!(default.cream, BANNER_CREAM);
+        assert_eq!(default.charcoal, BANNER_CHARCOAL);
+        assert_eq!(default.accent, COMPOSER_ACCENT);
+        assert_eq!(set_theme("ocean").unwrap().name, "ocean");
+        assert_eq!(current_theme().name, "ocean");
+        assert!(find_theme("missing").is_none());
+        assert_eq!(set_theme("redpanda").unwrap().name, "red-panda");
+        assert_eq!(current_theme().name, "red-panda");
     }
     #[test]
     fn startup_banner_is_two_columns_with_palette_and_facts() {

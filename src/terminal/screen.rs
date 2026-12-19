@@ -164,22 +164,20 @@ pub(super) fn composer_frame_block(
         ""
     };
     let fill = top_width.saturating_sub(pill.len());
+    let accent = current_theme().accent;
     let top = format!(
-        "{COMPOSER_ACCENT}╭{COMPOSER_RESET}{pill}{COMPOSER_ACCENT}{}╮{COMPOSER_RESET}",
+        "{accent}╭{COMPOSER_RESET}{pill}{accent}{}╮{COMPOSER_RESET}",
         "─".repeat(fill)
     );
     let mut out = vec![clip_framed(&top, cols)];
     for row in rows {
         out.push(clip_framed(
-            &format!("{COMPOSER_ACCENT}│{COMPOSER_RESET} {row} {COMPOSER_ACCENT}│{COMPOSER_RESET}"),
+            &format!("{accent}│{COMPOSER_RESET} {row} {accent}│{COMPOSER_RESET}"),
             cols,
         ));
     }
     out.push(clip_framed(
-        &format!(
-            "{COMPOSER_ACCENT}╰{}╯{COMPOSER_RESET}",
-            "─".repeat(top_width)
-        ),
+        &format!("{accent}╰{}╯{COMPOSER_RESET}", "─".repeat(top_width)),
         cols,
     ));
     out
