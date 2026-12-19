@@ -76,8 +76,47 @@ jobs:
           name: lithocode-vsix
           path: dist/
 
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK components
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+      - name: Build signed APK with checksum
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "Missing ANDROID_KEYSTORE_BASE64" >&2; exit 1; }
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "Missing ANDROID_KEYSTORE_PASSWORD" >&2; exit 1; }
+          version="$(sed -nE 's/^version = "([0-9]+\.[0-9]+\.[0-9]+)"/\1/p' Cargo.toml | head -1)"
+          test "v${version}" = "${GITHUB_REF_NAME}" || { echo "Tag ${GITHUB_REF_NAME} does not match Cargo version ${version}" >&2; exit 1; }
+          install -d -m 700 "$HOME/.lithocode-signing"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$HOME/.lithocode-signing/release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_PASSWORD" > "$HOME/.lithocode-signing/password.txt"
+          chmod 600 "$HOME/.lithocode-signing/release.jks" "$HOME/.lithocode-signing/password.txt"
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+          bash android/build.sh
+          mkdir dist
+          cp "target/android/lithocode-${version}.apk" "dist/"
+          (cd dist && sha256sum "lithocode-${version}.apk" > "lithocode-${version}.apk.sha256")
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lithocode-apk
+          path: dist/
+
   release:
-    needs: [build, vscode]
+    needs: [build, vscode, android]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
