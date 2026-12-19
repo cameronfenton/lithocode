@@ -244,6 +244,21 @@ fn prompt_layout(cols: u16, auto: bool, planning: bool) -> (&'static str, usize)
     (prefix, room - prefix.len())
 }
 
+// Warm red-panda rust/copper accents for the composer chrome.
+pub(super) const COMPOSER_ACCENT: &str = "\x1b[38;5;173m";
+pub(super) const COMPOSER_RESET: &str = "\x1b[0m";
+
+/// Mode pill shown inside the composer frame: [ASK], [AUTO] or [YOLO].
+pub(super) fn mode_pill(auto: bool, planning: bool) -> &'static str {
+    if auto {
+        "[YOLO]"
+    } else if planning {
+        "[ASK]"
+    } else {
+        "[AUTO]"
+    }
+}
+
 fn session_path(agent: &crate::agent::Agent) -> Result<PathBuf> {
     let root = std::env::current_dir()?;
     let digest = sha2::Sha256::digest(
@@ -1822,6 +1837,70 @@ mod tests {
         let files = ["README.md"];
         assert!(filter_matches(files.iter().copied(), "@docs").is_empty());
     }
+    #[test]
+    fn composer_frame_wraps_prompt_with_rust_border_and_mode_pill() {
+        fn strip_ansi(line: &str) -> String {
+            let mut out = String::new();
+            let mut chars = line.chars().peekable();
+            while let Some(c) = chars.next() {
+                if c == '\x1b' {
+                    // Skip the CSI sequence: ESC [ ... final byte.
+                    if chars.peek() == Some(&'[') {
+                        chars.next();
+                        for c in chars.by_ref() {
+                            if c.is_ascii_alphabetic() {
+                                break;
+                            }
+                        }
+                    }
+                } else {
+                    out.push(c);
+                }
+            }
+            out
+        }
+        // Mode pill reflects the current permission mode.
+        assert_eq!(mode_pill(false, false), "[AUTO]");
+        assert_eq!(mode_pill(false, true), "[ASK]");
+        assert_eq!(mode_pill(true, false), "[YOLO]");
+        // The rendered frame wraps rows in rounded rust/copper borders with
+        // the pill on the top edge.
+        let framed = screen::composer_frame_block(&["> hello".to_owned()], false, false, 20);
+        assert_eq!(framed.len(), 3);
+        assert!(framed[0].contains("[AUTO]"));
+        assert!(framed[0].contains('╭') && framed[0].contains('╮'));
+        assert!(framed[2].contains('╰') && framed[2].contains('╯'));
+        assert!(framed[1].contains("> hello"));
+        assert!(framed.iter().all(|line| line.contains(COMPOSER_ACCENT)));
+        assert!(framed.iter().all(|line| line.contains(COMPOSER_RESET)));
+        // Planning mode shows [ASK]; auto access shows [YOLO].
+        assert!(
+            screen::composer_frame_block(&["> x".to_owned()], false, true, 20)[0].contains("[ASK]")
+        );
+        assert!(
+            screen::composer_frame_block(&["> x".to_owned()], true, false, 20)[0]
+                .contains("[YOLO]")
+        );
+        // Narrow terminals never overflow the frame: each row is at most
+        // cols visible cells wide.
+        for cols in 0..=12 {
+            let framed = screen::composer_frame_block(&["> hi".to_owned()], false, false, cols);
+            for line in framed {
+                let visible = strip_ansi(&line);
+                assert!(
+                    visible.chars().count() <= usize::from(cols),
+                    "cols={cols} line={visible:?}"
+                );
+            }
+        }
+        // Wide terminals keep the full rounded frame.
+        let wide = screen::composer_frame_block(&["> hi".to_owned()], false, false, 40);
+        assert!(strip_ansi(&wide[0]).starts_with('╭'));
+        assert!(strip_ansi(&wide[0]).ends_with('╮'));
+        assert!(strip_ansi(&wide[2]).starts_with('╰'));
+        assert!(strip_ansi(&wide[2]).ends_with('╯'));
+    }
+
     #[test]
     fn thinking_header_formats_spinner_and_elapsed() {
         assert_eq!(thinking_header(0, 0), "⠋ Thinking… (0s)");

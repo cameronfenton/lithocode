@@ -143,6 +143,77 @@ fn composer_rows(
     (rows, x as u16, (cursor - start) as u16)
 }
 
+/// Wrap composer rows in the rounded rust/copper frame with a mode pill.
+/// Returns one framed row per input row plus a top border row.
+pub(super) fn composer_frame_block(
+    rows: &[String],
+    auto: bool,
+    planning: bool,
+    cols: u16,
+) -> Vec<String> {
+    let room = usize::from(cols);
+    // Top row: ╭ + pill + fill + ╮ must fit within cols cells.
+    // Reserve 2 cells for the corners; the pill only fits when it leaves
+    // room for the fill.
+    let top_width = room.saturating_sub(2);
+    let pill = mode_pill(auto, planning);
+    let pill = if pill.len() + 2 <= top_width {
+        pill
+    } else {
+        ""
+    };
+    let fill = top_width.saturating_sub(pill.len());
+    let top = format!(
+        "{COMPOSER_ACCENT}╭{COMPOSER_RESET}{pill}{COMPOSER_ACCENT}{}╮{COMPOSER_RESET}",
+        "─".repeat(fill)
+    );
+    let mut out = vec![clip_framed(&top, cols)];
+    for row in rows {
+        out.push(clip_framed(
+            &format!("{COMPOSER_ACCENT}│{COMPOSER_RESET} {row} {COMPOSER_ACCENT}│{COMPOSER_RESET}"),
+            cols,
+        ));
+    }
+    out.push(clip_framed(
+        &format!(
+            "{COMPOSER_ACCENT}╰{}╯{COMPOSER_RESET}",
+            "─".repeat(top_width)
+        ),
+        cols,
+    ));
+    out
+}
+
+/// Clip a framed row so it never exceeds `cols` visible cells.
+fn clip_framed(line: &str, cols: u16) -> String {
+    let limit = usize::from(cols);
+    let mut out = String::new();
+    let mut visible = 0;
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            // Keep the escape sequence intact; it takes no cells.
+            out.push(c);
+            if chars.peek() == Some(&'[') {
+                out.push(chars.next().unwrap());
+                for c in chars.by_ref() {
+                    out.push(c);
+                    if c.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        if visible >= limit {
+            break;
+        }
+        out.push(c);
+        visible += 1;
+    }
+    out
+}
+
 impl View {
     fn frame(
         &mut self,
@@ -158,7 +229,15 @@ impl View {
             let x = unicode_width::UnicodeWidthStr::width(visible.as_str()) as u16;
             (vec![visible], x, 0)
         } else {
-            composer_rows(draft, prefix, room, usize::from(rows / 3).clamp(1, 6))
+            let (rows, x, caret) =
+                composer_rows(draft, prefix, room, usize::from(rows / 3).clamp(1, 6));
+            if styled && cols >= 12 {
+                // Rounded rust/copper composer frame with a mode pill on top.
+                let framed = composer_frame_block(&rows, self.auto, self.plan, cols);
+                (framed, x.saturating_add(2), caret.saturating_add(1))
+            } else {
+                (rows, x, caret)
+            }
         };
         let input = rows.saturating_sub(1 + input_rows.len() as u16);
         // A busy status gets its own row above the composer; the bottom hint
