@@ -13,6 +13,11 @@ import org.json.JSONObject;
 final class Bridge {
     private static volatile HttpsURLConnection active;
     private static volatile String session = UUID.randomUUID().toString();
+    private static volatile String lastModel = "local";
+    private static volatile long lastLatencyMs = 0;
+
+    static String lastModel() { return lastModel; }
+    static long lastLatencyMs() { return lastLatencyMs; }
 
     private static JSONObject state = new JSONObject();
 
@@ -30,6 +35,7 @@ final class Bridge {
     }
 
     static String send(String address, String token, String prompt, Bitmap image) throws Exception {
+        long started = System.nanoTime();
         String current = session;
         JSONObject input = new JSONObject().put("session",current).put("address",address)
             .put("tokenLength",token.length()).put("prompt",prompt).put("state",state);
@@ -50,6 +56,8 @@ final class Bridge {
         synchronized (Bridge.class) {
             if (!current.equals(session) || Thread.currentThread().isInterrupted()) throw new InterruptedException();
             state = result.getJSONObject("state");
+            lastModel = result.optString("model", "local");
+            lastLatencyMs = Math.max(0, (System.nanoTime() - started) / 1_000_000L);
         }
         return result.getString("answer");
     }

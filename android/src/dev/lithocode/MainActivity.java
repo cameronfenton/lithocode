@@ -1,6 +1,7 @@
 package dev.lithocode;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -29,6 +30,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -42,7 +48,10 @@ public final class MainActivity extends Activity {
     private EditText urlField, tokenField, promptField;
     private LinearLayout transcript;
     private ScrollView scroll;
-    private TextView imageLabel, sendButton;
+    private TextView imageLabel, sendButton, statusPill;
+    private final List<String> sessionNames = new ArrayList<>(Arrays.asList("Current session"));
+    private final Map<String, String> sessionDrafts = new HashMap<>();
+    private int activeSession = 0;
     private Uri imageUri;
     private boolean busy;
     private int generation;
@@ -101,6 +110,9 @@ public final class MainActivity extends Activity {
             }
         }
         Button settings=new Button(this);settings.setText("SETUP");settings.setTextColor(ACCENT);settings.setTextSize(11);settings.setBackgroundTintList(android.content.res.ColorStateList.valueOf(BG));header.addView(settings,lp(82,42));settings.setOnClickListener(v->toggleSetup());root.addView(header);
+        LinearLayout statusRow=row();pad(statusRow,18,0,18,9);statusRow.setBackgroundColor(BG);
+        statusPill=label("● Ready · local · -- ms",11,ACCENT);statusPill.setBackground(surface(PANEL,999));pad(statusPill,10,5,10,5);statusRow.addView(statusPill,new LinearLayout.LayoutParams(0,-2,1));
+        Button sessions=smallButton("SESSIONS");sessions.setTextSize(10);LinearLayout.LayoutParams sl=lp(94,34);sl.leftMargin=dp(8);sessions.setOnClickListener(v->showSessions());statusRow.addView(sessions,sl);root.addView(statusRow);
 
         LinearLayout setup=column();setup.setTag("setup");setup.setBackgroundColor(PANEL);pad(setup,16,8,16,14);
         setup.addView(label("Server address",12,MUTED));urlField=field("https://your-tailnet.example",false);setup.addView(urlField,lp(-1,50));
@@ -229,7 +241,28 @@ public final class MainActivity extends Activity {
     private Bitmap decodeImage(Uri uri)throws Exception{if(uri==null)return null;BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;try(InputStream in=getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(in,null,bounds);}if(bounds.outWidth<=0||bounds.outHeight<=0)throw new IllegalArgumentException("Unsupported image");long pixels=(long)bounds.outWidth*bounds.outHeight;if(pixels>48_000_000L)throw new IllegalArgumentException("Image is too large (maximum 48 megapixels)");int sample=1;while((long)(bounds.outWidth/sample)*(bounds.outHeight/sample)>4_000_000L)sample*=2;BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=sample;try(InputStream in=getContentResolver().openInputStream(uri)){Bitmap b=BitmapFactory.decodeStream(in,null,options);if(b==null)throw new IllegalArgumentException("Could not decode image");return b;}}
 
     private void send(){if(busy)return;String prompt=promptField.getText().toString().trim();if(prompt.isEmpty()&&imageUri==null){toast("Enter a prompt or attach an image");return;}String url=urlField.getText().toString().trim(),token=tokenField.getText().toString();if(!url.startsWith("https://")){toggleSetupVisible();toast("Enter your HTTPS server address and token");return;}saveSettings();View settings=findSetup((android.view.ViewGroup)findViewById(android.R.id.content));if(settings!=null)settings.setVisibility(View.GONE);Bitmap image=null;try{image=decodeImage(imageUri);}catch(Exception e){toast(e.getMessage());return;}final Bitmap attached=image;final String originalDraft=promptField.getText().toString();final String content=prompt.isEmpty()?"Describe this image and help with it.":prompt;inFlightDraft=originalDraft;promptField.setText("");imageUri=null;imageLabel.setText("");addMessage("YOU",content+(attached==null?"":"\n[image attached]"),true);setBusy(true);
-        final int current=++generation;request=worker.submit(()->{try{String answer=Bridge.send(url,token,content,attached);runOnUiThread(()->{if(current!=generation)return;if(!isFinishing())addAssistantMessage(answer==null?"(empty response)":answer);inFlightDraft="";setBusy(false);});}catch(Exception e){String message=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();runOnUiThread(()->{if(current!=generation)return;if(!isFinishing()){addMessage("CONNECTION",message,false);restoreDraftIfUntouched(originalDraft);}setBusy(false);});}finally{if(attached!=null&&!attached.isRecycled())attached.recycle();}});
+        setStatus("● "+Bridge.lastModel()+" · asking…", MUTED);
+        final int current=++generation;request=worker.submit(()->{try{String answer=Bridge.send(url,token,content,attached);runOnUiThread(()->{if(current!=generation)return;if(!isFinishing())addAssistantMessage(answer==null?"(empty response)":answer);inFlightDraft="";setStatus("● "+Bridge.lastModel()+" · "+Bridge.lastLatencyMs()+" ms",ACCENT);setBusy(false);});}catch(Exception e){String message=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();runOnUiThread(()->{if(current!=generation)return;if(!isFinishing()){addMessage("CONNECTION",message,false);restoreDraftIfUntouched(originalDraft);}setStatus("● "+Bridge.lastModel()+" · error",MUTED);setBusy(false);});}finally{if(attached!=null&&!attached.isRecycled())attached.recycle();}});
+    }
+    private void setStatus(String text,int color){if(statusPill==null)return;statusPill.setText(text);statusPill.setTextColor(color);}
+    private void showSessions(){
+        sessionDrafts.put(sessionNames.get(activeSession),promptField.getText().toString());
+        new AlertDialog.Builder(this).setTitle("Sessions").setItems(sessionNames.toArray(new String[0]),(dialog,which)->switchSession(which))
+            .setPositiveButton("NEW SESSION",(dialog,which)->{String name="Session "+(sessionNames.size()+1);sessionNames.add(name);sessionDrafts.put(name,"");switchSession(sessionNames.size()-1);})
+            .setNegativeButton("CLOSE",null).show();
+    }
+    private void switchSession(int index){
+        if(index<0||index>=sessionNames.size())return;
+        sessionDrafts.put(sessionNames.get(activeSession),promptField.getText().toString());
+        generation++;
+        if(request!=null)request.cancel(true);
+        Bridge.cancel();
+        setBusy(false);
+        activeSession=index;
+        promptField.setText(sessionDrafts.getOrDefault(sessionNames.get(index),""));
+        transcript.removeAllViews();
+        addMessage("SYSTEM","Session: "+sessionNames.get(index),false);
+        setStatus("● "+Bridge.lastModel()+" · -- ms",ACCENT);
     }
     private void toggleSetupVisible(){View v=findSetup((android.view.ViewGroup)findViewById(android.R.id.content));if(v!=null)v.setVisibility(View.VISIBLE);}
     private void setBusy(boolean b){busy=b;sendButton.setText(b?"WORKING…":"SEND  ↑");sendButton.setEnabled(!b);}

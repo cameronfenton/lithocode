@@ -122,7 +122,15 @@ fn dispatch(input: &Value) -> Result<Value> {
                 history.drain(..2.min(history.len()));
             }
         }
-        return Ok(json!({"answer":answer,"state":{"origin":origin,"messages":history}}));
+        let model = if direct {
+            input
+                .get("health")
+                .and_then(|h| h["model"].as_str())
+                .unwrap_or("local")
+        } else {
+            reply["model"].as_str().unwrap_or("bridge")
+        };
+        return Ok(json!({"answer":answer,"state":{"origin":origin,"messages":history},"model":model}));
     }
     let image = input["image"].as_str();
     if image.is_some_and(|s| s.len() > 9_786_712) {
@@ -250,6 +258,7 @@ mod tests {
         for _ in 0..10 {
             let r = dispatch(&v).unwrap();
             assert_eq!(r["answer"], "ab");
+            assert_eq!(r["model"], "m");
             v["state"] = r["state"].clone();
         }
         assert_eq!(v["state"]["messages"].as_array().unwrap().len(), 16);
