@@ -98,6 +98,12 @@ struct Options {
     /// Disable automatic memory reclamation
     #[arg(long, conflicts_with = "auto_reclaim")]
     no_auto_reclaim: bool,
+    /// Run ready tasks from the project task list without the interactive TUI
+    #[arg(long)]
+    autopilot: bool,
+    /// Verification command for autopilot task runs
+    #[arg(long, default_value = "cargo +stable test --lib")]
+    verify: String,
     prompt: Vec<String>,
 }
 
@@ -316,6 +322,9 @@ fn run(opt: Options) -> Result<()> {
             eprintln!("Resumed session '{name}' ({count} messages).");
         }
     }
+    if opt.autopilot {
+        return run_autopilot(&mut agent, opt.max_tokens, &opt.verify, &cancel);
+    }
     if interactive {
         return terminal::chat_with_persistence(agent, opt.max_tokens, !opt.ephemeral);
     }
@@ -402,5 +411,99 @@ fn atomic_write(path: &std::path::Path, contents: &[u8]) -> Result<()> {
     file.write_all(contents)?;
     file.as_file().sync_all()?;
     file.persist(path).map_err(|e| e.error)?;
+    Ok(())
+}
+
+fn run_autopilot(
+    agent: &mut lithocode::agent::Agent,
+    max: usize,
+    verify: &str,
+    cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> anyhow::Result<()> {
+    use lithocode::tasks;
+    let mut done_titles: Vec<String> = Vec::new();
+    loop {
+        let Some((id, text)) = tasks::next_ready()? else {
+            println!("Autopilot: no ready tasks.");
+            break;
+        };
+        println!("Autopilot: task {id}: {text}");
+        let prompt = if done_titles.is_empty() {
+            text.clone()
+        } else {
+            let handoff = done_titles
+                .iter()
+                .rev()
+                .take(8)
+                .map(|t| format!("- {t}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            format!("Completed tasks so far:\n{handoff}\n\nNow do this task: {text}")
+        };
+        let mut attempt = 0;
+        let mut outcome: anyhow::Result<()> = Err(anyhow::anyhow!("not started"));
+        let mut feedback = String::new();
+        while attempt < 3 && !cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            attempt += 1;
+            agent.clear();
+            let turn_prompt = if feedback.is_empty() {
+                prompt.clone()
+            } else {
+                format!(
+                    "{prompt}\n\nPrevious attempt failed verification:\n{feedback}\nFix the failure and retry."
+                )
+            };
+            feedback.clear();
+            if let Err(e) = agent.api.wait_ready(cancel) {
+                println!("{}", lithocode::tools::clean(&e.to_string()));
+                break;
+            }
+            outcome = agent
+                .turn_with(
+                    (&turn_prompt, &[]),
+                    max,
+                    cancel,
+                    &mut |kind, v| {
+                        if kind == "text" {
+                            print!(
+                                "{}",
+                                lithocode::tools::clean(v["text"].as_str().unwrap_or_default())
+                            );
+                            let _ = std::io::stdout().flush();
+                        }
+                    },
+                    &mut |_| false,
+                )
+                .map(|_| ());
+            if outcome.is_ok()
+                && let Err(e) = lithocode::terminal::run_verification(verify)
+            {
+                outcome = Err(e);
+            }
+            if outcome.is_ok() {
+                break;
+            }
+            let message = outcome.as_ref().unwrap_err().to_string();
+            println!(
+                "Attempt {attempt} failed: {}",
+                lithocode::tools::clean(&message)
+            );
+            feedback = message.chars().take(4000).collect();
+        }
+        match outcome {
+            Ok(_) => {
+                println!("✓ Task {id} done");
+                let _ = tasks::command(&format!("/done {id}"));
+                done_titles.push(text);
+            }
+            Err(e) => {
+                println!(
+                    "Task {id} failed: {}",
+                    lithocode::tools::clean(&e.to_string())
+                );
+                return Err(e);
+            }
+        }
+    }
     Ok(())
 }

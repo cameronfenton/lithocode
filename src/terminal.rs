@@ -562,7 +562,7 @@ fn approval_choice(code: KeyCode, modifiers: KeyModifiers) -> Option<bool> {
 
 /// Run a verification command; on non-zero exit return a truncated combined
 /// stderr/stdout report so it can be fed into the next retry prompt.
-fn run_verification(cmd: &str) -> Result<()> {
+pub fn run_verification(cmd: &str) -> Result<()> {
     #[cfg(windows)]
     let mut command = {
         let mut c = std::process::Command::new("cmd");
