@@ -333,6 +333,44 @@ fn persist_done_status(id: u64) -> String {
     format!("✓ Task {id} done")
 }
 
+/// Colorize a unified diff for the approval prompt: `+` lines green, `-`
+/// lines red and `@@` hunks cyan. Plain lines and diff headers are left
+/// untouched.
+fn colorize_diff(text: &str) -> String {
+    text.lines()
+        .map(|line| {
+            let color = if line.starts_with('+') {
+                "\x1b[32m"
+            } else if line.starts_with('-') {
+                "\x1b[31m"
+            } else if line.starts_with("@@") {
+                "\x1b[36m"
+            } else {
+                ""
+            };
+            if color.is_empty() {
+                line.to_owned()
+            } else {
+                format!("{color}{line}\x1b[0m")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Map an approval key press to a decision: `y` approves once, `a` approves
+/// for the rest of the turn, anything else (including Enter) declines.
+fn approval_choice(code: KeyCode, modifiers: KeyModifiers) -> Option<bool> {
+    if modifiers != KeyModifiers::NONE {
+        return None;
+    }
+    match code {
+        KeyCode::Char('y' | 'Y') => Some(true),
+        KeyCode::Char('a' | 'A') => Some(true),
+        _ => Some(false),
+    }
+}
+
 /// Run a verification command; on non-zero exit return a truncated combined
 /// stderr/stdout report so it can be fed into the next retry prompt.
 fn run_verification(cmd: &str) -> Result<()> {
@@ -1266,9 +1304,21 @@ pub fn chat_with_persistence(
 fn approve(ui: &Screen, preview: &str) -> bool {
     ui.scroll(isize::MIN);
     let mut out = ui.clone();
-    let _ = writeln!(out, "\n{}", crate::tools::clean(preview));
+    let preview = crate::tools::clean(preview);
+    let preview = if screen::color() {
+        colorize_diff(&preview)
+    } else {
+        preview
+    };
+    let _ = writeln!(out, "\n{preview}");
     loop {
-        if ui.draw(&Draft::default(), Some("Approve? [y/N] ")).is_err() {
+        if ui
+            .draw(
+                &Draft::default(),
+                Some("Approve? [y]es / [a]lways (this turn) / [N]o "),
+            )
+            .is_err()
+        {
             return false;
         }
         match event::read() {
@@ -1277,8 +1327,7 @@ fn approve(ui: &Screen, preview: &str) -> bool {
                 KeyCode::PageDown => ui.scroll(-8),
                 code => {
                     ui.scroll(isize::MIN);
-                    let yes = matches!(code, KeyCode::Char('y' | 'Y'))
-                        && (k.modifiers - KeyModifiers::SHIFT).is_empty();
+                    let yes = approval_choice(code, k.modifiers).unwrap_or(false);
                     let _ = writeln!(out, "{}", if yes { "Approved" } else { "Declined" });
                     return yes;
                 }
@@ -1549,6 +1598,50 @@ mod tests {
     #[test]
     fn persist_done_status_reports_task_completion() {
         assert_eq!(persist_done_status(42), "✓ Task 42 done");
+    }
+    #[test]
+    fn diff_lines_are_colorized_for_approval() {
+        let diff = "@@ -1,2 +1,2 @@\n-old line\n+new line\ncontext line\n--- a/file\n+++ b/file";
+        let colored = colorize_diff(diff);
+        let lines: Vec<&str> = colored.split('\n').collect();
+        assert!(lines[0].starts_with("\x1b[36m@@"));
+        assert!(lines[1].starts_with("\x1b[31m-"));
+        assert!(lines[2].starts_with("\x1b[32m+"));
+        assert_eq!(lines[3], "context line");
+        assert_eq!(lines[4], "\x1b[31m--- a/file\x1b[0m");
+        assert_eq!(lines[5], "\x1b[32m+++ b/file\x1b[0m");
+        assert!(lines[0].ends_with("\x1b[0m"));
+    }
+    #[test]
+    fn approval_prompt_accepts_yes_always_and_declines() {
+        assert_eq!(
+            approval_choice(KeyCode::Char('y'), KeyModifiers::NONE),
+            Some(true)
+        );
+        assert_eq!(
+            approval_choice(KeyCode::Char('Y'), KeyModifiers::NONE),
+            Some(true)
+        );
+        assert_eq!(
+            approval_choice(KeyCode::Char('a'), KeyModifiers::NONE),
+            Some(true)
+        );
+        assert_eq!(
+            approval_choice(KeyCode::Char('A'), KeyModifiers::NONE),
+            Some(true)
+        );
+        assert_eq!(
+            approval_choice(KeyCode::Char('n'), KeyModifiers::NONE),
+            Some(false)
+        );
+        assert_eq!(
+            approval_choice(KeyCode::Enter, KeyModifiers::NONE),
+            Some(false)
+        );
+        assert_eq!(
+            approval_choice(KeyCode::Char('y'), KeyModifiers::CONTROL),
+            None
+        );
     }
     #[test]
     fn panda_is_only_in_spacious_launch_banners() {
