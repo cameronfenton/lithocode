@@ -19,6 +19,7 @@ struct View {
     offset: usize,
     auto: bool,
     plan: bool,
+    banner: Option<BannerInfo<'static>>,
 }
 
 impl Write for Screen {
@@ -246,7 +247,15 @@ impl View {
         let height = usize::from(input).saturating_sub(status_row);
         let mut body = Vec::new();
         if self.history.is_empty() && self.partial.is_empty() && styled {
-            if let Some(art) = panda_banner(cols, input) {
+            if let Some(info) = self.banner.as_ref() {
+                // Two-column startup banner: logo left, facts right.
+                if let Some(banner) = startup_banner(info, cols, rows) {
+                    body = banner.lines().map(String::from).collect()
+                }
+            }
+            if body.is_empty()
+                && let Some(art) = panda_banner(cols, input)
+            {
                 body = art.lines().map(String::from).collect()
             }
         } else {
@@ -306,6 +315,21 @@ impl Screen {
         let mut v = self.0.lock().unwrap();
         v.auto = agent.workspace.access == "auto";
         v.plan = agent.planning;
+        v.banner = Some(BannerInfo {
+            model: Box::leak(crate::tools::clean(&agent.api.model).into_boxed_str()),
+            cwd: Box::leak(
+                agent
+                    .workspace
+                    .root()
+                    .display()
+                    .to_string()
+                    .into_boxed_str(),
+            ),
+            branch: super::branch_badge(agent.workspace.root())
+                .map(|b| Box::leak(b.into_boxed_str()) as &'static str),
+            used: agent.used,
+            budget: agent.budget,
+        });
         let bar = super::context_bar(agent.used, agent.budget);
         let branch = super::branch_badge(agent.workspace.root())
             .map(|b| format!(" · {b}"))

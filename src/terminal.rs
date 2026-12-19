@@ -259,6 +259,82 @@ pub(super) fn mode_pill(auto: bool, planning: bool) -> &'static str {
     }
 }
 
+/// Warm red-panda palette for the startup banner: rust, copper, cream and
+/// charcoal accents.
+pub(super) const BANNER_RUST: &str = "\x1b[38;5;166m";
+pub(super) const BANNER_COPPER: &str = "\x1b[38;5;173m";
+pub(super) const BANNER_CREAM: &str = "\x1b[38;5;223m";
+pub(super) const BANNER_CHARCOAL: &str = "\x1b[38;5;238m";
+
+/// Startup banner facts shown in the right column: model name, working
+/// directory, git branch (when available), context capacity and quick slash
+/// hints.
+pub(super) struct BannerInfo<'a> {
+    pub model: &'a str,
+    pub cwd: &'a str,
+    pub branch: Option<&'a str>,
+    pub used: usize,
+    pub budget: usize,
+}
+
+/// Render the two-column startup banner: the red panda logo on the left and
+/// model/cwd/branch/context/hints on the right. Returns None when the
+/// terminal is too narrow or short for the two-column layout.
+pub(super) fn startup_banner(info: &BannerInfo, cols: u16, rows: u16) -> Option<String> {
+    let (cols, rows) = (usize::from(cols), usize::from(rows));
+    // The logo needs 20 cols x 7 rows plus a margin; the right column needs
+    // at least 24 cells and the layout needs room for both columns.
+    if cols < 48 || rows < 9 {
+        return None;
+    }
+    let left_width = 22.min(cols / 2);
+    let right_width = cols.saturating_sub(left_width + 2);
+    let mut right = Vec::new();
+    right.push(format!(
+        "{BANNER_RUST}model {COMPOSER_RESET}{BANNER_CREAM}{}{COMPOSER_RESET}",
+        screen::clip(info.model, right_width.saturating_sub(6))
+    ));
+    right.push(format!(
+        "{BANNER_COPPER}cwd   {COMPOSER_RESET}{BANNER_CREAM}{}{COMPOSER_RESET}",
+        screen::clip(info.cwd, right_width.saturating_sub(6))
+    ));
+    if let Some(branch) = info.branch {
+        right.push(format!(
+            "{BANNER_COPPER}git   {COMPOSER_RESET}{BANNER_CREAM}{branch}{COMPOSER_RESET}"
+        ));
+    }
+    let capacity = if info.budget == 0 {
+        "0/0".to_owned()
+    } else {
+        format!("{}/{}", info.used, info.budget)
+    };
+    right.push(format!(
+        "{BANNER_COPPER}ctx   {COMPOSER_RESET}{BANNER_CREAM}{capacity}{COMPOSER_RESET}"
+    ));
+    right.push(format!(
+        "{BANNER_CHARCOAL}/help · /model · /clear · /quit{COMPOSER_RESET}"
+    ));
+    let height = right.len().min(7).min(rows);
+    let mut out = String::new();
+    for row in 0..height {
+        if row > 0 {
+            out.push('\n');
+        }
+        let left = if row == 0 {
+            format!("{BANNER_RUST}🐾 red panda{COMPOSER_RESET}")
+        } else {
+            String::new()
+        };
+        let right = right.get(row).map(String::as_str).unwrap_or("");
+        let pad = left_width.saturating_sub(unicode_width::UnicodeWidthStr::width(left.as_str()));
+        out.push_str(&left);
+        out.push_str(&" ".repeat(pad));
+        out.push(' ');
+        out.push_str(right);
+    }
+    Some(out)
+}
+
 fn session_path(agent: &crate::agent::Agent) -> Result<PathBuf> {
     let root = std::env::current_dir()?;
     let digest = sha2::Sha256::digest(
@@ -2045,6 +2121,48 @@ mod tests {
         let art = panda_banner(120, 40).unwrap();
         assert!(art.starts_with("\r\n"));
         assert!(art.contains("\u{2580}") || art.contains("\u{2584}"));
+    }
+    #[test]
+    fn startup_banner_is_two_columns_with_palette_and_facts() {
+        let info = BannerInfo {
+            model: "gpt-test",
+            cwd: "/work/project",
+            branch: Some("dev"),
+            used: 40,
+            budget: 100,
+        };
+        // Too narrow or too short for the two-column layout.
+        assert!(startup_banner(&info, 47, 40).is_none());
+        assert!(startup_banner(&info, 80, 8).is_none());
+        let banner = startup_banner(&info, 80, 24).unwrap();
+        let rows: Vec<&str> = banner.split('\n').collect();
+        assert!(!rows.is_empty());
+        // Left column carries the red panda logo; right column the facts.
+        assert!(rows[0].contains("red panda"));
+        assert!(rows[0].contains("gpt-test"));
+        assert!(rows.iter().any(|r| r.contains("/work/project")));
+        assert!(rows.iter().any(|r| r.contains("dev")));
+        assert!(rows.iter().any(|r| r.contains("40/100")));
+        assert!(rows.iter().any(|r| r.contains("/help")));
+        // Rust/copper/cream/charcoal accents are all present.
+        assert!(banner.contains(BANNER_RUST));
+        assert!(banner.contains(BANNER_COPPER));
+        assert!(banner.contains(BANNER_CREAM));
+        assert!(banner.contains(BANNER_CHARCOAL));
+        // Without a git branch the git row is omitted.
+        let no_branch = BannerInfo {
+            branch: None,
+            ..info
+        };
+        let banner = startup_banner(&no_branch, 80, 24).unwrap();
+        assert!(!banner.contains("git"));
+        // Zero budget never divides by zero.
+        let empty = BannerInfo {
+            used: 0,
+            budget: 0,
+            ..info
+        };
+        assert!(startup_banner(&empty, 80, 24).unwrap().contains("0/0"));
     }
     #[test]
     fn markdown_stream_handles_split_fences_and_flushes_partial_line() {
