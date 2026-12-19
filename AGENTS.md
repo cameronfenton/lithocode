@@ -21,7 +21,7 @@
 
 - Search for symbols with `search` first instead of reading large files whole; use `read_file` with `start`/`end` only for the relevant region.
 - Split broad goals into small single-file `/task` items and execute only one per turn.
-- When a test fails, read only ±30 lines around the failure location instead of the whole file.
+- When a test fails, read only Â±30 lines around the failure location instead of the whole file.
 
 ## Tool & Context Hygiene
 
@@ -34,23 +34,23 @@
 
 Before every `git push`, run the full `.github/workflows/ci.yml` check suite locally so CI failures are caught before they reach GitHub Actions:
 
-- `python3 tools/github_smoke.py` — verify main and dev rendered docs, tags and release checksums (skipped for pull_request events in CI).
-- `python tools/check_docs.py` — check guide links, image descriptions and social preview.
-- `npm test` in `vscode/` — VS Code extension tests.
-- `rustup update stable --no-self-update` and `rustup component add --toolchain stable rustfmt clippy` — ensure the stable toolchain with rustfmt and clippy.
-- `cargo +stable fmt --all --check` — Rust formatting.
-- `cargo +stable clippy --locked --all-targets -- -D warnings` — lint with warnings as errors.
-- `cargo +stable test --locked` — Rust test suite.
-- Linux only: `rustup target add aarch64-apple-ios aarch64-apple-ios-sim` then `cargo check --locked --manifest-path mobile/Cargo.toml --target aarch64-apple-ios --target aarch64-apple-ios-sim` — shared client types for iPhone and simulator.
+- `python3 tools/github_smoke.py` â€” verify main and dev rendered docs, tags and release checksums (skipped for pull_request events in CI).
+- `python tools/check_docs.py` â€” check guide links, image descriptions and social preview.
+- `npm test` in `vscode/` â€” VS Code extension tests.
+- `rustup update stable --no-self-update` and `rustup component add --toolchain stable rustfmt clippy` â€” ensure the stable toolchain with rustfmt and clippy.
+- `cargo +stable fmt --all --check` â€” Rust formatting.
+- `cargo +stable clippy --locked --all-targets -- -D warnings` â€” lint with warnings as errors.
+- `cargo +stable test --locked` â€” Rust test suite.
+- Linux only: `rustup target add aarch64-apple-ios aarch64-apple-ios-sim` then `cargo check --locked --manifest-path mobile/Cargo.toml --target aarch64-apple-ios --target aarch64-apple-ios-sim` â€” shared client types for iPhone and simulator.
 - `cargo +stable install --locked --path . --root <fresh-dir>` then run the installed CLI outside the checkout: `litho --version` and `litho --help`.
-- `python tests/mcp_stdio.py <installed-litho-binary>` — verify explicit MCP grants with an offline stdio fixture.
-- Linux only: `bash -n android/build.sh`, `bash -n vscode/test/installed.sh`, and `bash tests/linux_pairing.sh` — pairing and shell script checks.
-- Linux only: `python3 tests/mobile_ssh.py <installed-litho-binary>` — mobile SSH window changes in a Linux PTY.
-- Linux only: `python3 tests/restart_pty.py <installed-litho-binary>` — restart after an interrupted file edit in a Linux PTY.
+- `python tests/mcp_stdio.py <installed-litho-binary>` â€” verify explicit MCP grants with an offline stdio fixture.
+- Linux only: `bash -n android/build.sh`, `bash -n vscode/test/installed.sh`, and `bash tests/linux_pairing.sh` â€” pairing and shell script checks.
+- Linux only: `python3 tests/mobile_ssh.py <installed-litho-binary>` â€” mobile SSH window changes in a Linux PTY.
+- Linux only: `python3 tests/restart_pty.py <installed-litho-binary>` â€” restart after an interrupted file edit in a Linux PTY.
 - Android shared client: `rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android`, `cargo fmt --manifest-path mobile/Cargo.toml --check`, `cargo test --manifest-path mobile/Cargo.toml --locked`.
 - Java to Rust interface: `cargo build --locked --manifest-path mobile/Cargo.toml`, then `javac --release 8 -d mobile/target android/src/dev/lithocode/MobileCore.java android/test/MobileCoreTest.java` and `java "-Djava.library.path=mobile/target/debug" -cp mobile/target dev.lithocode.MobileCoreTest`.
 - Android build (Linux): install SDK components (`platforms;android-35`, `build-tools;35.0.0`, `ndk;27.2.12479018`) then `bash android/build.sh --unsigned`.
-- Android build (Windows): `./android/build.ps1 -Unsigned` — build and verify alignment without signing credentials.
+- Android build (Windows): `./android/build.ps1 -Unsigned` â€” build and verify alignment without signing credentials.
 
 ## Delivery
 
@@ -63,5 +63,5 @@ Before every `git push`, run the full `.github/workflows/ci.yml` check suite loc
 - **Never repeat identical tool arguments:** If ead_file, edit_file, or shell fails or is blocked, immediately change the line range, inspect cargo check --message-format=short, or extract a pure helper function instead of retrying the same call.
 - **Read wider slices once:** When editing src/terminal.rs, read 150-250 lines around the target in a single call instead of small repeated slices.
 - **Avoid closure borrow conflicts in 	urn_observed:** Use std::cell::RefCell or pure helper functions rather than sharing &mut borrows across multiple closures passed to gent.turn_observed(...).
-- **Fast local verification for /persist:** When a /task specifies a verification command (such as cargo fmt --all --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --lib), run only that exact command before committing and pushing to dev�do not run iOS, Android NDK, github_smoke.py, or fresh cargo install suites unless explicitly asked.
+- **Fast local verification for /persist:** When a /task specifies a verification command (such as cargo fmt --all --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --lib), run only that exact command before committing and pushing to dev—do not run iOS, Android NDK, github_smoke.py, or fresh cargo install suites unless explicitly asked.
 - **Keep working tree clean:** Never leave temporary files (	mp_*, 	est_out.txt) in the repo.
