@@ -1413,6 +1413,13 @@ fn toggle_details(details: &AtomicBool) -> bool {
     details.store(expanded, Ordering::Relaxed);
     expanded
 }
+/// Pure formatter for the collapsed tool-output summary line, e.g.
+/// `▸ Read(path) · 12 lines`. `▾` is used when the details are expanded.
+#[cfg(test)]
+fn collapsed_tool_summary(name: &str, path: &str, lines: usize, expanded: bool) -> String {
+    let marker = if expanded { '▾' } else { '▸' };
+    format!("{marker} {name}({path}) · {lines} lines")
+}
 /// Filter `/` slash commands or `@` file paths matching `prefix`,
 /// returning at most 5 candidates in their original order.
 fn filter_matches<'a>(candidates: impl Iterator<Item = &'a str>, prefix: &str) -> Vec<&'a str> {
@@ -1817,6 +1824,21 @@ mod tests {
         assert!(details.load(std::sync::atomic::Ordering::Relaxed));
         assert!(!toggle_details(&details));
         assert!(!details.load(std::sync::atomic::Ordering::Relaxed));
+    }
+    #[test]
+    fn collapsed_tool_summary_formats_marker_path_and_line_count() {
+        assert_eq!(
+            collapsed_tool_summary("Read", "src/main.rs", 12, false),
+            "▸ Read(src/main.rs) · 12 lines"
+        );
+        assert_eq!(
+            collapsed_tool_summary("Read", "src/main.rs", 12, true),
+            "▾ Read(src/main.rs) · 12 lines"
+        );
+        assert_eq!(
+            collapsed_tool_summary("Write", "notes.md", 0, false),
+            "▸ Write(notes.md) · 0 lines"
+        );
     }
     #[test]
     fn persist_task_runs_unless_cancelled_before_start() {
