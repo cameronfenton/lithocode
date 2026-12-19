@@ -57,3 +57,11 @@ Before every `git push`, run the full `.github/workflows/ci.yml` check suite loc
 - Check status and fetch first. Reproduce each issue, make one focused change and add tests. Use fake Claude for automation. Keep inference local and cloud off by default. Require explicit approval for paid requests. Require real editor checks for UI verification.
 - Update roadmap status, remaining work, resume point, progress (date, change, tests, limitations and next task) and affected guides together. Before pushing check formatting, lint, relevant tests and diffs for secrets, transcripts and private paths.
 - Commit and push tested work to origin/dev promptly. Follow Actions to completion and repair failures before continuing. Stop after two failed fixes. Merge each completed green letter or visibility part into main and check its push too. Never force-push or rewrite published history. Obtain approval for tags, releases, remote branch deletion, repository settings and public posts.
+
+## Local /persist Overrides (Qwen4-35B)
+
+- **Never repeat identical tool arguments:** If ead_file, edit_file, or shell fails or is blocked, immediately change the line range, inspect cargo check --message-format=short, or extract a pure helper function instead of retrying the same call.
+- **Read wider slices once:** When editing src/terminal.rs, read 150-250 lines around the target in a single call instead of small repeated slices.
+- **Avoid closure borrow conflicts in 	urn_observed:** Use std::cell::RefCell or pure helper functions rather than sharing &mut borrows across multiple closures passed to gent.turn_observed(...).
+- **Fast local verification for /persist:** When a /task specifies a verification command (such as cargo fmt --all --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --lib), run only that exact command before committing and pushing to dev—do not run iOS, Android NDK, github_smoke.py, or fresh cargo install suites unless explicitly asked.
+- **Keep working tree clean:** Never leave temporary files (	mp_*, 	est_out.txt) in the repo.
