@@ -16,3 +16,5 @@ local.properties
 *.vsix
 /mobile/target/
 overnight.ps1
+tmp_*
+test_out.txt
