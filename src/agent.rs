@@ -455,6 +455,16 @@ pub struct Agent {
     /// Basalt `RAM low` aborts after compacting instead of failing.
     pub auto_reclaim: bool,
 }
+/// Claim the single per-turn system-RAM reclaim when auto reclaim is on.
+fn claim_reclaim(auto_reclaim: bool, reclaimed: &mut bool) -> bool {
+    if auto_reclaim && !*reclaimed {
+        *reclaimed = true;
+        true
+    } else {
+        false
+    }
+}
+
 impl Agent {
     pub fn new(api: Basalt, workspace: Workspace, budget: usize, mode: String) -> Self {
         Self {
@@ -553,6 +563,7 @@ impl Agent {
         let mut transcript = String::new();
         let budget = self.api.capacity.min(self.budget);
         let mut attempted_summary = false;
+        let mut system_reclaimed = false;
         // YOLO (auto access) runs until the model stops calling tools.
         let unlimited = self.workspace.access == "auto";
         let mut guard = DuplicateGuard::new();
@@ -616,9 +627,11 @@ impl Agent {
                 // and retry once instead of failing immediately.
                 let mut attempt = 0;
                 loop {
-                    // Reclaim free RAM before every Basalt request, including
-                    // the very first one on turn 0.
-                    reclaim_system_ram();
+                    // Reclaim system RAM at most once per turn when auto
+                    // reclamation is enabled.
+                    if claim_reclaim(self.auto_reclaim, &mut system_reclaimed) {
+                        reclaim_system_ram();
+                    }
                     let attempt_result = self.api.stream(
                         &req,
                         cancel,
@@ -665,7 +678,9 @@ impl Agent {
                             {
                             }
                             messages = std::mem::take(req["messages"].as_array_mut().unwrap());
-                            reclaim_system_ram();
+                            if claim_reclaim(self.auto_reclaim, &mut system_reclaimed) {
+                                reclaim_system_ram();
+                            }
                             trim_working_set();
                             // Backoff so Windows can finish reclaiming pages.
                             std::thread::sleep(Duration::from_millis(1000 * attempt as u64));
@@ -873,7 +888,20 @@ fn reclaim_system_ram_is_safe_to_call() {
 }
 
 #[test]
-fn pre_request_ram_threshold_is_1500_mib() {
+fn reclaim_is_gated_by_auto_reclaim_and_runs_once_per_turn() {
+    let mut reclaimed = false;
+    assert!(!claim_reclaim(false, &mut reclaimed));
+    assert!(!reclaimed);
+    assert!(claim_reclaim(true, &mut reclaimed));
+    assert!(reclaimed);
+    assert!(!claim_reclaim(true, &mut reclaimed));
+    let mut fresh = false;
+    assert!(claim_reclaim(true, &mut fresh));
+    assert!(!claim_reclaim(false, &mut fresh));
+}
+
+#[test]
+fn pre_request_ram_threshold_is_3_gib() {
     #[cfg(windows)]
     assert_eq!(PRE_REQUEST_RAM_TIGHT_BYTES, 3072 * 1024 * 1024);
     #[cfg(not(windows))]
