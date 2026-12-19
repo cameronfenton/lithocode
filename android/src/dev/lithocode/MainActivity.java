@@ -13,6 +13,10 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.StyleSpan;
+import android.text.style.TypefaceSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
@@ -145,7 +149,79 @@ public final class MainActivity extends Activity {
     private void toggleSetup(){View v=findViewById(android.R.id.content);View setup=findSetup((android.view.ViewGroup)v);if(setup!=null)setup.setVisibility(setup.getVisibility()==View.GONE?View.VISIBLE:View.GONE);}
     private View findSetup(android.view.ViewGroup g){for(int i=0;i<g.getChildCount();i++){View v=g.getChildAt(i);if("setup".equals(v.getTag()))return v;if(v instanceof android.view.ViewGroup){View x=findSetup((android.view.ViewGroup)v);if(x!=null)return x;}}return null;}
 
+    private LinearLayout.LayoutParams textLp(int top){LinearLayout.LayoutParams p=lp(-1,-2);p.topMargin=dp(top);return p;}
     private void addMessage(String who,String text,boolean user){LinearLayout bubble=column();bubble.setBackground(surface(user?USER_BUBBLE:PANEL,12));pad(bubble,14,12,14,12);TextView head=label(who,10,user?ACCENT:MUTED);head.setTypeface(Typeface.DEFAULT,Typeface.BOLD);bubble.addView(head);TextView body=label(text,15,FG);body.setTextIsSelectable(true);body.setLineSpacing(dp(2),1.08f);LinearLayout.LayoutParams bp=lp(-1,-2);bp.topMargin=dp(5);bubble.addView(body,bp);LinearLayout.LayoutParams item=lp(-1,-2);item.bottomMargin=dp(10);transcript.addView(bubble,item);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
+    private CharSequence inlineMarkdown(String line){
+        SpannableStringBuilder out=new SpannableStringBuilder();
+        int i=0;
+        while(i<line.length()){
+            int bold=line.indexOf("**",i),code=line.indexOf('`',i),next=-1;
+            boolean isBold=false;
+            if(bold>=0&&(code<0||bold<code)){next=bold;isBold=true;}else if(code>=0)next=code;
+            if(next<0){out.append(line.substring(i));break;}
+            if(next>i)out.append(line.substring(i,next));
+            if(isBold){
+                int end=line.indexOf("**",next+2);
+                if(end<0){out.append(line.substring(next));break;}
+                int start=out.length();out.append(line.substring(next+2,end));out.setSpan(new StyleSpan(Typeface.BOLD),start,out.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);i=end+2;
+            }else{
+                int end=line.indexOf('`',next+1);
+                if(end<0){out.append(line.substring(next));break;}
+                int start=out.length();out.append(line.substring(next+1,end));out.setSpan(new TypefaceSpan("monospace"),start,out.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);i=end+1;
+            }
+        }
+        return out;
+    }
+    private void addCodeBlock(LinearLayout parent,String lang,String code){
+        LinearLayout block=column();block.setBackground(surface(BG,8));pad(block,10,8,10,10);
+        LinearLayout head=row();String tag=lang.isEmpty()?"CODE":lang.toUpperCase(java.util.Locale.ROOT);head.addView(label(tag,10,MUTED),new LinearLayout.LayoutParams(0,-2,1));
+        Button copy=smallButton("COPY");copy.setTextSize(10);copy.setOnClickListener(v->{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cm.setPrimaryClip(ClipData.newPlainText("Lithocode code",code));toast("Copied code");});head.addView(copy,lp(64,32));block.addView(head);
+        HorizontalScrollView h=new HorizontalScrollView(this);h.setHorizontalScrollBarEnabled(true);
+        TextView c=new TextView(this);c.setText(code);c.setTextSize(13);c.setTextColor(FG);c.setTypeface(Typeface.MONOSPACE);c.setTextIsSelectable(true);c.setHorizontallyScrolling(true);pad(c,2,6,2,2);h.addView(c);block.addView(h);
+        parent.addView(block,textLp(5));
+    }
+    private void addToolCard(LinearLayout parent,String name,String body){
+        LinearLayout card=column();card.setBackground(surface(PANEL,8));
+        TextView header=label("▸ Tool: "+name,12,ACCENT);header.setTypeface(Typeface.DEFAULT,Typeface.BOLD);pad(header,10,8,10,8);
+        TextView content=label(body,13,FG);content.setTextIsSelectable(true);content.setVisibility(View.GONE);pad(content,10,0,10,10);
+        header.setOnClickListener(v->{boolean open=content.getVisibility()==View.VISIBLE;content.setVisibility(open?View.GONE:View.VISIBLE);header.setText((open?"▸ ":"▾ ")+"Tool: "+name);});
+        card.addView(header);card.addView(content);parent.addView(card,textLp(5));
+    }
+    private void renderMarkdown(LinearLayout bubble,String text){
+        String[] lines=text.replace("\r\n","\n").split("\n",-1);
+        int i=0;
+        while(i<lines.length){
+            String line=lines[i];
+            if(line.startsWith("```")){
+                String lang=line.substring(3).trim();StringBuilder code=new StringBuilder();i++;
+                while(i<lines.length&&!lines[i].startsWith("```")){if(code.length()>0)code.append('\n');code.append(lines[i]);i++;}
+                if(i<lines.length)i++;
+                addCodeBlock(bubble,lang,code.toString());continue;
+            }
+            if(line.startsWith("Tool: ")){
+                String name=line.substring(6).trim();StringBuilder body=new StringBuilder();i++;
+                while(i<lines.length&&!lines[i].startsWith("Tool: ")&&!lines[i].startsWith("```")){if(body.length()>0)body.append('\n');body.append(lines[i]);i++;}
+                addToolCard(bubble,name,body.toString().trim());continue;
+            }
+            String trimmed=line.trim();
+            if(trimmed.isEmpty()){i++;continue;}
+            if(trimmed.startsWith("#")){
+                int level=0;while(level<trimmed.length()&&level<6&&trimmed.charAt(level)=='#')level++;
+                TextView head=label(trimmed.substring(level).trim(),level<=2?18:16,FG);head.setTypeface(Typeface.DEFAULT,Typeface.BOLD);bubble.addView(head,textLp(6));i++;continue;
+            }
+            if(trimmed.startsWith("- ")||trimmed.startsWith("* ")){
+                TextView item=label("• "+trimmed.substring(2),15,FG);item.setTextIsSelectable(true);bubble.addView(item,textLp(2));i++;continue;
+            }
+            TextView p=new TextView(this);p.setText(inlineMarkdown(line));p.setTextSize(15);p.setTextColor(FG);p.setLineSpacing(dp(2),1.1f);p.setTextIsSelectable(true);bubble.addView(p,textLp(3));i++;
+        }
+    }
+    private void addAssistantMessage(String raw){
+        String text=raw==null?"":raw;
+        LinearLayout bubble=column();bubble.setBackground(surface(PANEL,12));pad(bubble,14,12,14,12);
+        TextView head=label("LITHOCODE",10,ACCENT);head.setTypeface(Typeface.DEFAULT,Typeface.BOLD);bubble.addView(head);
+        renderMarkdown(bubble,text);
+        LinearLayout.LayoutParams item=lp(-1,-2);item.bottomMargin=dp(10);transcript.addView(bubble,item);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+    }
 
     private void pickImage(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK_IMAGE);}
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==PICK_IMAGE&&result==RESULT_OK&&data!=null){imageUri=data.getData();if(imageUri!=null){try{getContentResolver().takePersistableUriPermission(imageUri,data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}imageLabel.setText("Image attached");}}}
@@ -153,7 +229,7 @@ public final class MainActivity extends Activity {
     private Bitmap decodeImage(Uri uri)throws Exception{if(uri==null)return null;BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;try(InputStream in=getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(in,null,bounds);}if(bounds.outWidth<=0||bounds.outHeight<=0)throw new IllegalArgumentException("Unsupported image");long pixels=(long)bounds.outWidth*bounds.outHeight;if(pixels>48_000_000L)throw new IllegalArgumentException("Image is too large (maximum 48 megapixels)");int sample=1;while((long)(bounds.outWidth/sample)*(bounds.outHeight/sample)>4_000_000L)sample*=2;BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=sample;try(InputStream in=getContentResolver().openInputStream(uri)){Bitmap b=BitmapFactory.decodeStream(in,null,options);if(b==null)throw new IllegalArgumentException("Could not decode image");return b;}}
 
     private void send(){if(busy)return;String prompt=promptField.getText().toString().trim();if(prompt.isEmpty()&&imageUri==null){toast("Enter a prompt or attach an image");return;}String url=urlField.getText().toString().trim(),token=tokenField.getText().toString();if(!url.startsWith("https://")){toggleSetupVisible();toast("Enter your HTTPS server address and token");return;}saveSettings();View settings=findSetup((android.view.ViewGroup)findViewById(android.R.id.content));if(settings!=null)settings.setVisibility(View.GONE);Bitmap image=null;try{image=decodeImage(imageUri);}catch(Exception e){toast(e.getMessage());return;}final Bitmap attached=image;final String originalDraft=promptField.getText().toString();final String content=prompt.isEmpty()?"Describe this image and help with it.":prompt;inFlightDraft=originalDraft;promptField.setText("");imageUri=null;imageLabel.setText("");addMessage("YOU",content+(attached==null?"":"\n[image attached]"),true);setBusy(true);
-        final int current=++generation;request=worker.submit(()->{try{String answer=Bridge.send(url,token,content,attached);runOnUiThread(()->{if(current!=generation)return;if(!isFinishing())addMessage("LITHOCODE",answer==null?"(empty response)":answer,false);inFlightDraft="";setBusy(false);});}catch(Exception e){String message=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();runOnUiThread(()->{if(current!=generation)return;if(!isFinishing()){addMessage("CONNECTION",message,false);restoreDraftIfUntouched(originalDraft);}setBusy(false);});}finally{if(attached!=null&&!attached.isRecycled())attached.recycle();}});
+        final int current=++generation;request=worker.submit(()->{try{String answer=Bridge.send(url,token,content,attached);runOnUiThread(()->{if(current!=generation)return;if(!isFinishing())addAssistantMessage(answer==null?"(empty response)":answer);inFlightDraft="";setBusy(false);});}catch(Exception e){String message=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();runOnUiThread(()->{if(current!=generation)return;if(!isFinishing()){addMessage("CONNECTION",message,false);restoreDraftIfUntouched(originalDraft);}setBusy(false);});}finally{if(attached!=null&&!attached.isRecycled())attached.recycle();}});
     }
     private void toggleSetupVisible(){View v=findSetup((android.view.ViewGroup)findViewById(android.R.id.content));if(v!=null)v.setVisibility(View.VISIBLE);}
     private void setBusy(boolean b){busy=b;sendButton.setText(b?"WORKING…":"SEND  ↑");sendButton.setEnabled(!b);}
