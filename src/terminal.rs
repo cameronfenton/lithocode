@@ -1364,6 +1364,15 @@ fn toggle_details(details: &AtomicBool) -> bool {
     details.store(expanded, Ordering::Relaxed);
     expanded
 }
+/// Filter `/` slash commands or `@` file paths matching `prefix`,
+/// returning at most 5 candidates in their original order.
+#[allow(dead_code)]
+fn filter_matches<'a>(candidates: impl Iterator<Item = &'a str>, prefix: &str) -> Vec<&'a str> {
+    candidates
+        .filter(|item| item.starts_with(prefix))
+        .take(5)
+        .collect()
+}
 fn while_busy<T: Send>(
     ui: &Screen,
     draft: &mut Draft,
@@ -1570,6 +1579,35 @@ fn pick_with_custom(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn filter_matches_limits_to_five_items() {
+        let commands = ["/help", "/clear", "/persist", "/task", "/model", "/done"];
+        assert_eq!(
+            filter_matches(commands.iter().copied(), "/"),
+            vec!["/help", "/clear", "/persist", "/task", "/model"]
+        );
+    }
+    #[test]
+    fn filter_matches_prefix_narrows_slash_commands() {
+        let commands = ["/help", "/hello", "/clear"];
+        assert_eq!(
+            filter_matches(commands.iter().copied(), "/he"),
+            vec!["/help", "/hello"]
+        );
+    }
+    #[test]
+    fn filter_matches_prefix_narrows_file_paths() {
+        let files = ["src/main.rs", "src/terminal.rs", "README.md", "src/lib.rs"];
+        assert_eq!(
+            filter_matches(files.iter().copied(), "src/"),
+            vec!["src/main.rs", "src/terminal.rs", "src/lib.rs"]
+        );
+    }
+    #[test]
+    fn filter_matches_returns_empty_when_nothing_matches() {
+        let files = ["README.md"];
+        assert!(filter_matches(files.iter().copied(), "@docs").is_empty());
+    }
     #[test]
     fn details_toggle_flips_shared_flag() {
         let details = AtomicBool::new(false);
