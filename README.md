@@ -222,6 +222,7 @@ Run `litho-editor --help` for the newline-delimited JSON-RPC bridge. Start with 
 - Use `/task TEXT`, `/tasks`, `/done ID`, `/reopen ID` and `/drop ID` for the current project's local checklist.
 - Ctrl+Z and Ctrl+Y undo and redo draft edits. Ctrl+R recalls the latest matching prompt, then tries fuzzy matching.
 - `litho --ephemeral` disables automatic session restore, conversation persistence and stored task commands. It still honors configuration and records auto-approval audit entries.
+- `litho --no-color` disables ANSI color. `litho --tasks` prints the project task list. `litho --autopilot --task-file tasks.txt` runs tasks from a file without the TUI.
 - `--output-last-message PATH` atomically writes the final local answer, replacing the selected file on success. Use `--json` or `--jsonl` for machine-readable errors and check the process exit code.
 
 </details>

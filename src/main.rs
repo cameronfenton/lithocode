@@ -36,10 +36,10 @@ struct Options {
     /// ask and auto require interactive chat. Shell commands are unsandboxed.
     #[arg(long,value_parser=["none","read","ask","auto"])]
     tools: Option<String>,
-    /// Automatically approve edits and unsandboxed shell commands for this invocation
+    /// Alias for --tools auto: approve edits and shell commands
     #[arg(long,conflicts_with_all=["tools","plan"])]
     yolo: bool,
-    /// Restrict the agent to read-only planning
+    /// Alias for --tools read with planning mode
     #[arg(long, conflicts_with = "tools")]
     plan: bool,
     /// Load a trusted text instruction file for this run
@@ -91,19 +91,24 @@ struct Options {
     /// Stop after the first model response instead of looping on tool calls
     #[arg(long)]
     single_step: bool,
-    /// Reclaim memory automatically: compact old tool outputs when context or
-    /// free RAM is tight and retry Basalt RAM-low aborts (default behavior)
-    #[arg(long)]
-    auto_reclaim: bool,
     /// Disable automatic memory reclamation
-    #[arg(long, conflicts_with = "auto_reclaim")]
+    #[arg(long)]
     no_auto_reclaim: bool,
     /// Run ready tasks from the project task list without the interactive TUI
     #[arg(long)]
     autopilot: bool,
+    /// Read task lines from this file for autopilot runs
+    #[arg(long)]
+    task_file: Option<std::path::PathBuf>,
+    /// Print the current project task list and exit
+    #[arg(long)]
+    tasks: bool,
     /// Verification command for autopilot task runs
-    #[arg(long, default_value = "cargo +stable test --lib")]
-    verify: String,
+    #[arg(long)]
+    verify: Option<String>,
+    /// Disable colored terminal output
+    #[arg(long)]
+    no_color: bool,
     prompt: Vec<String>,
 }
 
@@ -301,6 +306,16 @@ fn run(opt: Options) -> Result<()> {
     }
     agent.planning = opt.plan;
     agent.auto_reclaim = !opt.no_auto_reclaim;
+    if opt.no_color {
+        // SAFETY: called before spawning any threads or child processes.
+        unsafe { std::env::set_var("NO_COLOR", "1") };
+    }
+    if opt.tasks {
+        for (id, done, text) in lithocode::tasks::entries()? {
+            println!("{} [{}] {}", id, if done { "done" } else { "open" }, text);
+        }
+        return Ok(());
+    }
     agent.instructions = if opt.no_instructions {
         None
     } else {
@@ -323,7 +338,11 @@ fn run(opt: Options) -> Result<()> {
         }
     }
     if opt.autopilot {
-        return run_autopilot(&mut agent, opt.max_tokens, &opt.verify, &cancel);
+        let verify = opt.verify.clone().unwrap_or_else(detect_verify_command);
+        if let Some(path) = &opt.task_file {
+            return run_autopilot_file(&mut agent, opt.max_tokens, &verify, path, &cancel);
+        }
+        return run_autopilot(&mut agent, opt.max_tokens, &verify, &cancel);
     }
     if interactive {
         return terminal::chat_with_persistence(agent, opt.max_tokens, !opt.ephemeral);
@@ -476,6 +495,7 @@ fn run_autopilot(
                 )
                 .map(|_| ());
             if outcome.is_ok()
+                && !verify.is_empty()
                 && let Err(e) = lithocode::terminal::run_verification(verify)
             {
                 outcome = Err(e);
@@ -506,4 +526,144 @@ fn run_autopilot(
         }
     }
     Ok(())
+}
+
+fn detect_verify_command() -> String {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    if cwd.join("Cargo.toml").exists() {
+        "cargo +stable test --lib".to_owned()
+    } else if cwd.join("package.json").exists() {
+        "npm test".to_owned()
+    } else if cwd.join("pom.xml").exists() {
+        "mvn test".to_owned()
+    } else if cwd.join("build.gradle").exists() || cwd.join("build.gradle.kts").exists() {
+        "gradle test".to_owned()
+    } else {
+        String::new()
+    }
+}
+
+fn run_autopilot_file(
+    agent: &mut lithocode::agent::Agent,
+    max: usize,
+    verify: &str,
+    path: &std::path::Path,
+    cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> anyhow::Result<()> {
+    use std::io::BufRead;
+    let file = std::fs::File::open(path)?;
+    let lines: Vec<String> = std::io::BufReader::new(file)
+        .lines()
+        .map_while(Result::ok)
+        .map(|line| line.trim().to_owned())
+        .filter(|line| !line.is_empty())
+        .collect();
+    let mut done_titles: Vec<String> = Vec::new();
+    for text in lines {
+        println!("Autopilot: task: {text}");
+        let prompt = if done_titles.is_empty() {
+            text.clone()
+        } else {
+            let handoff = done_titles
+                .iter()
+                .rev()
+                .take(8)
+                .map(|t| format!("- {t}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            format!("Completed tasks so far:\n{handoff}\n\nNow do this task: {text}")
+        };
+        let mut attempt = 0;
+        let mut outcome: anyhow::Result<()> = Err(anyhow::anyhow!("not started"));
+        let mut feedback = String::new();
+        while attempt < 3 && !cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            attempt += 1;
+            agent.clear();
+            let turn_prompt = if feedback.is_empty() {
+                prompt.clone()
+            } else {
+                format!(
+                    "{prompt}\n\nPrevious attempt failed verification:\n{feedback}\nFix the failure and retry."
+                )
+            };
+            feedback.clear();
+            if let Err(e) = agent.api.wait_ready(cancel) {
+                println!("{}", lithocode::tools::clean(&e.to_string()));
+                break;
+            }
+            outcome = agent
+                .turn_with(
+                    (&turn_prompt, &[]),
+                    max,
+                    cancel,
+                    &mut |kind, v| {
+                        if kind == "text" {
+                            print!(
+                                "{}",
+                                lithocode::tools::clean(v["text"].as_str().unwrap_or_default())
+                            );
+                            let _ = std::io::stdout().flush();
+                        }
+                    },
+                    &mut |_| false,
+                )
+                .map(|_| ());
+            if outcome.is_ok()
+                && !verify.is_empty()
+                && let Err(e) = lithocode::terminal::run_verification(verify)
+            {
+                outcome = Err(e);
+            }
+            if outcome.is_ok() {
+                break;
+            }
+            let message = outcome.as_ref().unwrap_err().to_string();
+            println!(
+                "Attempt {attempt} failed: {}",
+                lithocode::tools::clean(&message)
+            );
+            feedback = message.chars().take(4000).collect();
+        }
+        match outcome {
+            Ok(_) => {
+                println!("✓ Task done");
+                done_titles.push(text);
+            }
+            Err(e) => {
+                println!("Task failed: {}", lithocode::tools::clean(&e.to_string()));
+                return Err(e);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod cli_tests {
+    use super::*;
+
+    #[test]
+    fn parses_consolidated_flags() {
+        let opt = Options::try_parse_from([
+            "litho",
+            "--no-color",
+            "--tasks",
+            "--task-file",
+            "tasks.txt",
+            "--no-auto-reclaim",
+        ])
+        .unwrap();
+        assert!(opt.no_color);
+        assert!(opt.tasks);
+        assert_eq!(opt.task_file.unwrap().to_str().unwrap(), "tasks.txt");
+        assert!(opt.no_auto_reclaim);
+    }
+
+    #[test]
+    fn yolo_and_plan_remain_available() {
+        let yolo = Options::try_parse_from(["litho", "--yolo"]).unwrap();
+        assert!(yolo.yolo);
+        let plan = Options::try_parse_from(["litho", "--plan"]).unwrap();
+        assert!(plan.plan);
+    }
 }
