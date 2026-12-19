@@ -1184,7 +1184,11 @@ pub fn chat_with_persistence(
                                     let name = get("name");
                                     out.status(&format!("Running {name}"));
                                     let _ = writeln!(out, "\x1b[36m● {name}\x1b[0m");
-                                    if details.load(std::sync::atomic::Ordering::Relaxed) {
+                                    let expanded =
+                                        details.load(std::sync::atomic::Ordering::Relaxed);
+                                    let summary = tool_summary_line(&p, expanded);
+                                    let _ = writeln!(out, "\x1b[90m{summary}\x1b[0m");
+                                    if expanded {
                                         tool_details(&p, &mut |line| {
                                             let _ = writeln!(out, "{line}");
                                         });
@@ -1415,10 +1419,22 @@ fn toggle_details(details: &AtomicBool) -> bool {
 }
 /// Pure formatter for the collapsed tool-output summary line, e.g.
 /// `▸ Read(path) · 12 lines`. `▾` is used when the details are expanded.
-#[cfg(test)]
 fn collapsed_tool_summary(name: &str, path: &str, lines: usize, expanded: bool) -> String {
     let marker = if expanded { '▾' } else { '▸' };
     format!("{marker} {name}({path}) · {lines} lines")
+}
+/// Build the compact summary line for a tool event: the target is the first
+/// string input value (usually a path), and the line count is the number of
+/// lines in that value. Falls back to `name(?) · 0 lines` when no string
+/// input exists.
+fn tool_summary_line(p: &Value, expanded: bool) -> String {
+    let name = p["name"].as_str().unwrap_or("tool");
+    let (path, lines) = p["input"]
+        .as_object()
+        .and_then(|obj| obj.values().find_map(Value::as_str))
+        .map(|s| (s.to_string(), s.lines().count()))
+        .unwrap_or_else(|| ("?".to_string(), 0));
+    collapsed_tool_summary(name, &path, lines, expanded)
 }
 /// Filter `/` slash commands or `@` file paths matching `prefix`,
 /// returning at most 5 candidates in their original order.
@@ -1839,6 +1855,24 @@ mod tests {
             collapsed_tool_summary("Write", "notes.md", 0, false),
             "▸ Write(notes.md) · 0 lines"
         );
+    }
+    #[test]
+    fn tool_summary_line_uses_first_string_input_and_expansion_marker() {
+        let p = serde_json::json!({
+            "name": "Read",
+            "input": {"file_path": "src/main.rs\nfn main() {}\n", "limit": 12}
+        });
+        assert_eq!(
+            tool_summary_line(&p, false),
+            "▸ Read(src/main.rs\nfn main() {}\n) · 2 lines"
+        );
+        assert_eq!(
+            tool_summary_line(&p, true),
+            "▾ Read(src/main.rs\nfn main() {}\n) · 2 lines"
+        );
+        // No string input falls back to a placeholder target with zero lines.
+        let empty = serde_json::json!({"name": "Bash", "input": {"cmd": 7}});
+        assert_eq!(tool_summary_line(&empty, false), "▸ Bash(?) · 0 lines");
     }
     #[test]
     fn persist_task_runs_unless_cancelled_before_start() {
