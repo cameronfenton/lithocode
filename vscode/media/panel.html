@@ -4,9 +4,10 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'nonce-__NONCE__'; script-src 'nonce-__NONCE__';">
 <style nonce="__NONCE__">
 *{box-sizing:border-box}
-body{--mint:#5fe2b2;--ink:#0c1016;--edge:var(--vscode-panel-border,#394350);margin:0;padding:14px;display:flex;flex-direction:column;gap:10px;height:100vh;color:var(--vscode-foreground);font:var(--vscode-font-size,13px)/1.45 var(--vscode-font-family,system-ui)}
+body{--rp-rust:#D96B2B;--rp-copper:#E89A5B;--rp-cream:#F4E7D3;--rp-charcoal:#14100E;--edge:var(--vscode-panel-border,#4A3A31);margin:0;padding:14px;display:flex;flex-direction:column;gap:10px;height:100vh;color:var(--vscode-foreground);font:var(--vscode-font-size,13px)/1.45 var(--vscode-font-family,system-ui)}
 .brand,header,footer{display:flex;gap:8px;align-items:center}
 .brand{gap:10px;margin-bottom:3px;font-weight:700;font-size:14px;letter-spacing:.08em}
+header{border-left:3px solid var(--rp-rust);border-radius:8px;padding:6px 9px;background:color-mix(in srgb,var(--rp-rust) 10%,transparent)}
 .panda{width:40px;height:28px;image-rendering:pixelated;flex:none}
 @media(max-width:320px),(max-height:400px){.panda{display:none}}
 .brand svg{width:34px;height:34px;border-radius:9px;flex:none}
@@ -17,8 +18,8 @@ button{background:var(--vscode-button-secondaryBackground);color:var(--vscode-bu
 button:hover{background:var(--vscode-button-secondaryHoverBackground)}button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:2px solid var(--vscode-focusBorder);outline-offset:1px}
 footer{flex-wrap:wrap;gap:6px}
-#ask{background:var(--mint);color:var(--ink);flex:1 0 65px;font-weight:600;border-color:transparent}
-#ask:hover{background:#84edc7}
+#ask{background:var(--rp-rust);color:var(--rp-cream);flex:1 0 65px;font-weight:600;border-color:transparent}
+#ask:hover{background:var(--rp-copper)}
 #output{white-space:pre-wrap;flex:1;min-height:48px;overflow:auto;overflow-wrap:anywhere;line-height:1.6;border-top:1px solid var(--edge);padding:14px 1px;scroll-behavior:smooth}
 #output>*{animation:rise .28s cubic-bezier(.2,.7,.3,1) both}
 #copy{border:0;background:none;color:var(--vscode-textLink-foreground);font-size:12px;padding:4px}
@@ -26,17 +27,17 @@ footer{flex-wrap:wrap;gap:6px}
 @media(prefers-reduced-motion:reduce){#output>*{animation:none}.gen .dots i,.gen .label,.tool .glyph,.tool.running{animation:none}}
 /* Tool call cards */
 .tool{margin:8px 0;border:1px solid var(--edge);border-radius:9px;background:var(--vscode-textCodeBlock-background);overflow:hidden;transition:border-color .25s ease,box-shadow .25s ease}
-.tool.running{border-color:color-mix(in srgb,var(--mint) 45%,var(--edge));box-shadow:0 0 0 1px color-mix(in srgb,var(--mint) 18%,transparent)}
+.tool.running{border-color:color-mix(in srgb,var(--rp-rust) 45%,var(--edge));box-shadow:0 0 0 1px color-mix(in srgb,var(--rp-rust) 18%,transparent)}
 .tool.done{border-left:3px solid var(--vscode-charts-green,#73c991)}
 .tool.failed{border-left:3px solid var(--vscode-errorForeground,#f14c4c)}
 .tool .head{display:flex;align-items:center;gap:9px;padding:8px 11px;cursor:default}
-.tool .glyph{flex:none;width:22px;height:22px;display:flex;align-items:center;justify-content:center;border-radius:6px;background:color-mix(in srgb,var(--mint) 14%,transparent);font-size:12px;color:var(--mint)}
+.tool .glyph{flex:none;width:22px;height:22px;display:flex;align-items:center;justify-content:center;border-radius:6px;background:color-mix(in srgb,var(--rp-rust) 14%,transparent);font-size:12px;color:var(--rp-rust)}
 .tool.done .glyph{background:color-mix(in srgb,var(--vscode-charts-green,#73c991) 14%,transparent);color:var(--vscode-charts-green,#73c991)}
 .tool.failed .glyph{background:color-mix(in srgb,var(--vscode-errorForeground,#f14c4c) 14%,transparent);color:var(--vscode-errorForeground,#f14c4c)}
 .tool .name{font-family:var(--vscode-editor-font-family,monospace);font-weight:600;font-size:12.5px}
 .tool .detail{color:var(--vscode-descriptionForeground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:12px;flex:1}
 .tool .state{flex:none;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--vscode-descriptionForeground)}
-.tool .spinner{width:11px;height:11px;border-radius:50%;border:2px solid color-mix(in srgb,var(--mint) 30%,transparent);border-top-color:var(--mint);animation:spin .8s linear infinite}
+.tool .spinner{width:11px;height:11px;border-radius:50%;border:2px solid color-mix(in srgb,var(--rp-rust) 30%,transparent);border-top-color:var(--rp-rust);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .tool.done .state{color:var(--vscode-charts-green,#73c991)}
 .tool.failed .state{color:var(--vscode-errorForeground,#f14c4c)}
@@ -44,7 +45,7 @@ footer{flex-wrap:wrap;gap:6px}
 /* Generating / status row */
 .gen{display:flex;align-items:center;gap:9px;margin:6px 0;color:var(--vscode-descriptionForeground);font-size:12px}
 .gen .dots{display:inline-flex;gap:3px}
-.gen .dots i{width:5px;height:5px;border-radius:50%;background:var(--mint);animation:bounce 1.2s infinite ease-in-out}
+.gen .dots i{width:5px;height:5px;border-radius:50%;background:var(--rp-rust);animation:bounce 1.2s infinite ease-in-out}
 .gen .dots i:nth-child(2){animation-delay:.15s}.gen .dots i:nth-child(3){animation-delay:.3s}
 .gen .label{animation:fade 1.6s ease-in-out infinite}
 @keyframes fade{0%,100%{opacity:.55}50%{opacity:1}}
@@ -62,13 +63,13 @@ footer{flex-wrap:wrap;gap:6px}
 #output .qa{color:var(--vscode-descriptionForeground);font-weight:600;margin-top:10px}
 #settings{margin-left:auto;border:0;background:none;color:var(--vscode-textLink-foreground);font-size:12px;padding:4px}
 #status{overflow-wrap:anywhere}#status.bad{color:var(--vscode-errorForeground)}
-#status:before{content:"";display:inline-block;width:7px;height:7px;background:var(--mint);border-radius:50%;margin-right:7px}
+#status:before{content:"";display:inline-block;width:7px;height:7px;background:var(--rp-rust);border-radius:50%;margin-right:7px}
 #status.bad:before{background:currentColor}
 .vscode-high-contrast #ask,.vscode-high-contrast-light #ask{background:var(--vscode-button-background);color:var(--vscode-button-foreground);border-color:var(--vscode-contrastBorder)}
 @media(max-width:240px){body{padding:8px}.brand{font-size:12px;letter-spacing:0;gap:5px}.brand svg{width:26px;height:26px}button{padding:6px}}
 @media(max-height:400px){body{gap:5px;padding:6px}.brand svg{height:23px;width:23px}textarea{height:62px}}
 </style></head><body>
-<div class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><path fill="#0C1016" d="M0,0H108V108H0Z"/><path fill="#5FE2B2" d="M26,26L54,54L26,82L18,74L38,54L18,34Z"/><path fill="#E2E9F1" d="M54,68H90V79H54Z"/></svg>LITHOCODE<img class="panda" alt="" src="data:image/png;base64,__PANDA__"><button id="settings">Settings</button></div>
+<div class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#14100E"/><path fill="#D96B2B" d="M5 3.5 8 6a8 8 0 0 1 8 0l3-2.5 1 5.2A7.8 7.8 0 0 1 21 13a9 9 0 0 1-18 0c0-1.7.4-3.2 1-4.5L5 3.5Z"/><path fill="#F4E7D3" d="M8 13c0 2 1.8 3.8 4 3.8s4-1.8 4-3.8c-1.2.8-2.5 1.1-4 1.1s-2.8-.3-4-1.1Z"/><circle cx="9" cy="11" r="1" fill="#14100E"/><circle cx="15" cy="11" r="1" fill="#14100E"/></svg>LITHOCODE<img class="panda" alt="" src="data:image/png;base64,__PANDA__"><button id="settings">Settings</button></div>
 <header><select id="provider" aria-label="Provider"><option value="local">Local model</option><option value="codex">Codex CLI</option><option value="claude">Claude Code CLI</option></select></header>
 <button id="openClaude" title="Sign in and chat in Anthropic’s official extension. No local server required.">Open Claude Code (Extension)</button>
 <small id="hint"></small>
