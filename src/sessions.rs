@@ -205,6 +205,47 @@ fn list() -> Result<String> {
     })
 }
 
+fn latest_at(d: &std::path::Path) -> Option<String> {
+    if !d.exists() {
+        return None;
+    }
+    fs::read_dir(d)
+        .ok()?
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| {
+            let path = entry.path();
+            if path.extension().is_some_and(|ext| ext != "json") {
+                return None;
+            }
+            let name = path.file_stem()?.to_str()?.to_owned();
+            if !valid_name(&name) {
+                return None;
+            }
+            let modified = entry.metadata().ok()?.modified().ok()?;
+            Some((name, modified))
+        })
+        .max_by(|(a_name, a_time), (b_name, b_time)| {
+            a_time.cmp(b_time).then_with(|| a_name.cmp(b_name))
+        })
+        .map(|(name, _)| name)
+}
+
+/// Return the most recently modified named session in this workspace.
+pub fn latest_name() -> Result<Option<String>> {
+    Ok(latest_at(&dir().join(root_hash()?.1)))
+}
+
+/// Resume a named workspace session, or the most recent named session when
+/// `name` is None or empty. Returns `(session name, message count)`.
+pub fn resume(agent: &mut crate::agent::Agent, name: Option<&str>) -> Result<(String, usize)> {
+    let target = match name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(name) => name.to_owned(),
+        None => latest_name()?.context("No saved workspace session to resume")?,
+    };
+    let count = load(agent, &target)?;
+    Ok((target, count))
+}
+
 /// Delete a named session from the cache. Returns a human-readable message.
 pub fn delete(name: &str) -> Result<String> {
     anyhow::ensure!(!name.is_empty(), "Usage: /delete NAME");
@@ -394,6 +435,7 @@ pub fn command(agent: &mut crate::agent::Agent, query: &str) -> Result<Option<St
 #[cfg(test)]
 mod tests {
     use super::*;
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     #[test]
     fn interrupted_write_recovers_last_checkpoint_without_replaying_tools() -> Result<()> {
         use serde_json::json;
@@ -471,8 +513,7 @@ mod tests {
     fn delete_removes_named_session_and_sidecars() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         // Use a serial guard so env mutation is safe in tests.
-        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let original = std::env::var_os("LITHO_HOME");
         // SAFETY: single-threaded test with mutex guard.
         unsafe { std::env::set_var("LITHO_HOME", tmp.path()) };
@@ -491,6 +532,62 @@ mod tests {
             assert!(!dir.join("work.draft.txt").exists());
             assert!(!dir.join("work.md").exists());
             assert!(delete("work").is_err());
+            Ok(())
+        })();
+        // Restore env.
+        unsafe {
+            match original {
+                Some(v) => std::env::set_var("LITHO_HOME", v),
+                None => std::env::remove_var("LITHO_HOME"),
+            }
+        }
+        result
+    }
+    #[test]
+    fn resume_loads_named_or_latest_saved_session() -> Result<()> {
+        use serde_json::json;
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let tmp = tempfile::tempdir()?;
+        let original = std::env::var_os("LITHO_HOME");
+        // SAFETY: single-threaded test with the shared env mutex held.
+        unsafe { std::env::set_var("LITHO_HOME", tmp.path()) };
+        let result = (|| -> Result<()> {
+            let mut agent = crate::agent::Agent::new(
+                crate::api::Basalt::new()?,
+                crate::tools::Workspace::new(tmp.path().into(), "ask".into())?,
+                16384,
+                "fast".into(),
+            );
+            agent.history = vec![
+                json!({"role":"user","content":"first"}),
+                json!({"role":"assistant","content":"done"}),
+            ];
+            save(&agent, "alpha")?;
+            std::thread::sleep(std::time::Duration::from_millis(25));
+            agent
+                .history
+                .push(json!({"role":"user","content":"second"}));
+            agent
+                .history
+                .push(json!({"role":"assistant","content":"done"}));
+            save(&agent, "beta")?;
+            assert_eq!(latest_name()?.as_deref(), Some("beta"));
+            let mut latest = crate::agent::Agent::new(
+                crate::api::Basalt::new()?,
+                crate::tools::Workspace::new(tmp.path().into(), "ask".into())?,
+                16384,
+                "fast".into(),
+            );
+            assert_eq!(resume(&mut latest, None)?, ("beta".into(), 4));
+            let mut named = crate::agent::Agent::new(
+                crate::api::Basalt::new()?,
+                crate::tools::Workspace::new(tmp.path().into(), "ask".into())?,
+                16384,
+                "fast".into(),
+            );
+            assert_eq!(resume(&mut named, Some("alpha"))?, ("alpha".into(), 2));
+            assert_eq!(resume(&mut named, Some("  "))?, ("beta".into(), 4));
+            assert!(resume(&mut named, Some("missing")).is_err());
             Ok(())
         })();
         // Restore env.

@@ -476,7 +476,8 @@ fn ranked_recall(recall: &[Draft], query: &str) -> Option<usize> {
 pub fn audit_path(agent: &crate::agent::Agent) -> Result<PathBuf> {
     Ok(session_path(agent)?.with_extension("json.actions.log"))
 }
-fn save_session(agent: &crate::agent::Agent) -> Result<()> {
+/// Save the active conversation to the workspace's default session file.
+pub fn save_session(agent: &crate::agent::Agent) -> Result<()> {
     let path = session_path(agent)?;
     let dir = path.parent().unwrap();
     fs::create_dir_all(dir)?;

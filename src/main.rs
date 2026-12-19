@@ -69,8 +69,12 @@ struct Options {
     /// Display server and calibration information
     #[arg(long)]
     status: bool,
-    #[arg(long)]
-    resume: bool,
+    /// Continue the most recent saved workspace session
+    #[arg(short = 'c', long = "continue", conflicts_with = "resume")]
+    continue_session: bool,
+    /// Resume a saved workspace session, optionally by name
+    #[arg(long, num_args = 0..=1, default_missing_value = "")]
+    resume: Option<String>,
     #[arg(long)]
     save_default: bool,
     #[arg(long, default_value_t = 4096)]
@@ -276,8 +280,8 @@ fn run(opt: Options) -> Result<()> {
         "Approval mode requires an interactive terminal"
     );
     ensure!(
-        interactive || !opt.resume,
-        "--resume requires interactive chat"
+        interactive || (!opt.continue_session && opt.resume.is_none()),
+        "--continue and --resume require interactive chat"
     );
     ensure!(
         (1..=65536).contains(&opt.max_tokens),
@@ -302,6 +306,15 @@ fn run(opt: Options) -> Result<()> {
     if opt.yolo {
         eprintln!("YOLO enabled. Edits and unsandboxed shell commands are automatically approved.");
         agent.workspace.audit_path = Some(terminal::audit_path(&agent)?);
+    }
+    if opt.continue_session || opt.resume.is_some() {
+        let requested = opt.resume.as_deref().filter(|n| !n.trim().is_empty());
+        let should_resume = !opt.continue_session || lithocode::sessions::latest_name()?.is_some();
+        if should_resume {
+            let (name, count) = lithocode::sessions::resume(&mut agent, requested)?;
+            terminal::save_session(&agent)?;
+            eprintln!("Resumed session '{name}' ({count} messages).");
+        }
     }
     if interactive {
         return terminal::chat_with_persistence(agent, opt.max_tokens, !opt.ephemeral);
