@@ -130,7 +130,9 @@ fn dispatch(input: &Value) -> Result<Value> {
         } else {
             reply["model"].as_str().unwrap_or("bridge")
         };
-        return Ok(json!({"answer":answer,"state":{"origin":origin,"messages":history},"model":model}));
+        return Ok(
+            json!({"answer":answer,"state":{"origin":origin,"messages":history},"model":model}),
+        );
     }
     let image = input["image"].as_str();
     if image.is_some_and(|s| s.len() > 9_786_712) {
