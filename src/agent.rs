@@ -237,7 +237,7 @@ pub fn reclaim_system_ram() {
 /// Free physical RAM below this threshold triggers `reclaim_system_ram`
 /// before a Basalt request.
 #[cfg(windows)]
-pub const PRE_REQUEST_RAM_TIGHT_BYTES: u64 = 1500 * 1024 * 1024;
+pub const PRE_REQUEST_RAM_TIGHT_BYTES: u64 = 3072 * 1024 * 1024;
 
 /// Free physical RAM below this threshold triggers `reclaim_system_ram`
 /// before a Basalt request.
@@ -640,11 +640,17 @@ impl Agent {
                                 && is_ram_low_error(&e) =>
                         {
                             attempt += 1;
+                            answer.clear();
+                            transcript.clear();
                             {
                                 sink.borrow_mut()(
                                     "status",
                                     json!({"status":"Basalt reported low RAM. Reclaiming system RAM and retrying"}),
                                 );
+                            }
+                            if let Some(arr) = req["messages"].as_array_mut() {
+                                collapse_old_read_outputs(arr, 1);
+                                trim_tool_outputs(arr);
                             }
                             let current = req["messages"].as_array().unwrap().clone();
                             if self.history.len() >= 4
@@ -662,7 +668,7 @@ impl Agent {
                             reclaim_system_ram();
                             trim_working_set();
                             // Backoff so Windows can finish reclaiming pages.
-                            std::thread::sleep(Duration::from_millis(500 * attempt as u64));
+                            std::thread::sleep(Duration::from_millis(1000 * attempt as u64));
                             // Rebuild the request with the compacted context.
                             req["messages"] = Value::Array(messages.clone());
                         }
@@ -869,7 +875,7 @@ fn reclaim_system_ram_is_safe_to_call() {
 #[test]
 fn pre_request_ram_threshold_is_1500_mib() {
     #[cfg(windows)]
-    assert_eq!(PRE_REQUEST_RAM_TIGHT_BYTES, 1500 * 1024 * 1024);
+    assert_eq!(PRE_REQUEST_RAM_TIGHT_BYTES, 3072 * 1024 * 1024);
     #[cfg(not(windows))]
     assert_eq!(PRE_REQUEST_RAM_TIGHT_BYTES, 0);
 }
