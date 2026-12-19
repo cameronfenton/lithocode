@@ -13,5 +13,6 @@
   - Windows `cancellation_interrupts_running_command` startup timeout increased to 30s.
 - **Verification:** `python tools/check_docs.py`, `python tools/github_smoke.py`, `npm --prefix vscode test` (35 tests), signed and unsigned Android builds, and `cargo +stable fmt --manifest-path mobile/Cargo.toml --check` passed during the v0.5.5 release.
 - **Open Items:**
-  - Run live verification on a Remote SSH host, then move to **D · Compatibility**.
-  - Limitations: macOS builds cross-compile to x86_64 on the arm64 runner; Linux PTY tests need a Linux host.
+  - Run live verification on a Remote SSH host. Local guard/doc checks passed, but a live host is still required.
+  - **D · Compatibility** completed on Windows: Rust, VS Code, mobile, Java/Rust interface, unsigned Android and shell syntax checks passed.
+  - Limitations: macOS builds cross-compile to x86_64 on the arm64 runner; Linux PTY and pairing tests need a Linux host.
