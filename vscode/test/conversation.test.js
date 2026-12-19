@@ -164,6 +164,17 @@ test('provider switches are sent to the extension so reload restores them',()=>{
   assert.match(fs.readFileSync(require.resolve('../extension'),'utf8'),/m\.type==='provider'/);
 });
 
+test('sidebar suggests @ files and / slash commands in the chat input',()=>{
+  const html=fs.readFileSync(require.resolve('../media/panel.html'),'utf8');
+  assert.match(html,/id="suggest"/);
+  assert.match(html,/const CMDS=\['\/help'/);
+  assert.match(html,/function updateSuggest\(\)/);
+  assert.match(html,/files\.map\(f=>'@'\+f\)/);
+  assert.match(html,/type:'files'/);
+  assert.match(fs.readFileSync(require.resolve('../extension'),'utf8'),/m\.type==='files'/);
+  assert.match(html,/ArrowDown[\s\S]{0,160}ArrowUp[\s\S]{0,160}applySuggest/);
+});
+
 test('status updates keep the Copy reply button in the DOM',()=>{
   const html=fs.readFileSync(require.resolve('../media/panel.html'),'utf8');
   // A dedicated status span is updated so the sibling copy button survives.

@@ -170,6 +170,13 @@ function activate(context) {
           if (m.type==='newChat') {state.history=[];state.reply='';save();post('newChat');return;}
           if (m.type==='cancel') {job?.cancel();return;}
           if (m.type==='openClaude') {await commands.executeCommand('lithocode.openClaude');return;}
+          if (m.type==='files') {
+            const uris = typeof workspace.findFiles === 'function'
+              ? await workspace.findFiles('**/*','**/{node_modules,target,.git,.lithocode}/**',200)
+              : [];
+            post('files', uris.map(uri => workspace.asRelativePath(uri)).filter(Boolean));
+            return;
+          }
           if (m.type==='openPath') {
             const match = String(m.path||'').match(/^([\w./-]+)(?::(\d+)(?:-(\d+))?)?$/);
             const folders = workspace.workspaceFolders;
