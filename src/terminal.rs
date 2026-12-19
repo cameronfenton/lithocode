@@ -1154,6 +1154,72 @@ pub fn chat_with_persistence(
                                 }
                                 continue;
                             }
+                            if query == "/model" || query.starts_with("/model ") {
+                                let current = crate::tools::clean(&agent.api.model);
+                                let options = model_options(&current);
+                                if let Some(choice) =
+                                    pick_with_custom(&ui, "Model", &options, "", true)?
+                                {
+                                    agent.api.model = crate::tools::clean(&choice);
+                                    ui.invalidate();
+                                    writeln!(out, "\r\nModel: {}", agent.api.model)?;
+                                } else {
+                                    writeln!(out, "\r\nModel picker cancelled")?;
+                                }
+                                continue;
+                            }
+                            if query == "/tasks ui" {
+                                let tasks = crate::tasks::entries()?;
+                                if tasks.is_empty() {
+                                    writeln!(
+                                        out,
+                                        "\r\nNo tasks for this project. Add one with /task TEXT"
+                                    )?;
+                                    continue;
+                                }
+                                let labels = task_picker_labels(&tasks);
+                                let Some(label) = pick(&ui, "Task", &labels, "")? else {
+                                    writeln!(out, "\r\nTask picker cancelled")?;
+                                    continue;
+                                };
+                                let Some(id) = parse_task_id(&label) else {
+                                    writeln!(out, "\r\nCould not read the selected task")?;
+                                    continue;
+                                };
+                                let Some((_, done, text)) =
+                                    tasks.iter().find(|(task_id, _, _)| *task_id == id)
+                                else {
+                                    writeln!(out, "\r\nSelected task no longer exists")?;
+                                    continue;
+                                };
+                                let actions = task_action_labels();
+                                let Some(action) =
+                                    pick(&ui, &format!("Action for task {id}"), &actions, "")?
+                                else {
+                                    writeln!(out, "\r\nTask picker cancelled")?;
+                                    continue;
+                                };
+                                if action == "Run task" {
+                                    write!(
+                                        out,
+                                        "\r\nTask {id} loaded into the composer. Press Enter to run."
+                                    )?;
+                                    for ch in format!("Run this task:\n{text}").chars() {
+                                        line.push(ch);
+                                    }
+                                    continue;
+                                }
+                                if let Some(command) = task_action_command(&action, id, *done) {
+                                    let notice = crate::tasks::command(&command)?
+                                        .unwrap_or_else(|| "Task updated".into());
+                                    writeln!(
+                                        out,
+                                        "\r\n{}",
+                                        crate::tools::clean(&notice).replace('\n', "\r\n")
+                                    )?;
+                                }
+                                continue;
+                            }
                             if query == "/status" {
                                 let model = crate::tools::clean(&agent.api.model);
                                 let (adds, dels) = diff_stats(&agent.workspace.diff());
@@ -1928,6 +1994,62 @@ fn buffer_input(draft: &mut Draft, cancel: &AtomicBool, input: Event) -> Result<
     Ok(())
 }
 
+/// Move a picker selection with wrap-around; an empty list stays at zero.
+fn picker_next(index: usize, count: usize, delta: isize) -> usize {
+    if count == 0 {
+        0
+    } else {
+        (index as isize + delta).rem_euclid(count as isize) as usize
+    }
+}
+
+/// Candidate models for the `/model` picker: the current model first, then
+/// any comma-separated extras from LITHO_MODELS.
+fn model_options(current: &str) -> Vec<String> {
+    let mut options = Vec::new();
+    let current = current.trim();
+    if !current.is_empty() {
+        options.push(current.to_owned());
+    }
+    if let Ok(extra) = std::env::var("LITHO_MODELS") {
+        for name in extra.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            if !options.iter().any(|existing| existing == name) {
+                options.push(name.to_owned());
+            }
+        }
+    }
+    if options.is_empty() {
+        options.push("default".into());
+    }
+    options
+}
+
+fn task_picker_labels(tasks: &[(u64, bool, String)]) -> Vec<String> {
+    tasks
+        .iter()
+        .map(|(id, done, text)| format!("{id} [{}] {}", if *done { "done" } else { "open" }, text))
+        .collect()
+}
+
+fn parse_task_id(label: &str) -> Option<u64> {
+    label.split_whitespace().next()?.parse().ok()
+}
+
+fn task_action_labels() -> Vec<String> {
+    ["Toggle done", "Drop", "Run task"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+}
+
+fn task_action_command(action: &str, id: u64, done: bool) -> Option<String> {
+    match action {
+        "Toggle done" => Some(format!("/{} {id}", if done { "reopen" } else { "done" })),
+        "Drop" => Some(format!("/drop {id}")),
+        _ => None,
+    }
+}
+
 fn pick(ui: &Screen, label: &str, options: &[String], initial: &str) -> Result<Option<String>> {
     pick_with_custom(ui, label, options, initial, false)
 }
@@ -2002,8 +2124,8 @@ fn pick_with_custom(
             KeyCode::Esc => break None,
             KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => break None,
             KeyCode::Enter if count > 0 => break Some(selected.to_owned()),
-            KeyCode::Down if count > 0 => index = (index + 1) % count,
-            KeyCode::Up if count > 0 => index = (index + count - 1) % count,
+            KeyCode::Down if count > 0 => index = picker_next(index, count, 1),
+            KeyCode::Up if count > 0 => index = picker_next(index, count, -1),
             KeyCode::Backspace => {
                 filter.pop();
                 index = 0;
@@ -2169,6 +2291,38 @@ mod tests {
         // Frame index wraps around the spinner frames.
         assert_eq!(thinking_header(10, 1), "⠋ Thinking… (1s)");
         assert_eq!(thinking_header(19, 59), "⠏ Thinking… (59s)");
+    }
+    #[test]
+    fn picker_navigation_wraps_and_task_actions_map_to_commands() {
+        assert_eq!(picker_next(0, 3, 1), 1);
+        assert_eq!(picker_next(2, 3, 1), 0);
+        assert_eq!(picker_next(0, 3, -1), 2);
+        assert_eq!(picker_next(0, 0, 1), 0);
+        let tasks = vec![
+            (1, false, "first".to_owned()),
+            (2, true, "second".to_owned()),
+        ];
+        let labels = task_picker_labels(&tasks);
+        assert_eq!(labels, ["1 [open] first", "2 [done] second"]);
+        assert_eq!(parse_task_id(&labels[1]), Some(2));
+        assert_eq!(
+            task_action_labels(),
+            vec!["Toggle done", "Drop", "Run task"]
+        );
+        assert_eq!(
+            task_action_command("Toggle done", 1, false).as_deref(),
+            Some("/done 1")
+        );
+        assert_eq!(
+            task_action_command("Toggle done", 2, true).as_deref(),
+            Some("/reopen 2")
+        );
+        assert_eq!(
+            task_action_command("Drop", 2, true).as_deref(),
+            Some("/drop 2")
+        );
+        assert_eq!(task_action_command("Run task", 1, false), None);
+        assert!(!model_options("local-model").is_empty());
     }
     #[test]
     fn status_card_shows_tokens_duration_diff_and_tasks() {

@@ -255,6 +255,15 @@ pub(crate) fn clear_done(tasks: &mut Vec<Task>) -> usize {
     before - tasks.len()
 }
 
+/// Return `(id, done, text)` entries for the current project's task list.
+pub fn entries() -> Result<Vec<(u64, bool, String)>> {
+    let tasks = load_at(&file_at(
+        &std::env::current_dir()?,
+        &crate::calibrate::home(),
+    )?)?;
+    Ok(tasks.into_iter().map(|t| (t.id, t.done, t.text)).collect())
+}
+
 /// Counts of `(open, done, blocked)` tasks; blocked tasks are open tasks
 /// with at least one unfinished prerequisite.
 pub fn summary_counts() -> Result<(usize, usize, usize)> {
