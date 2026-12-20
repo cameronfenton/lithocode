@@ -69,7 +69,8 @@ final class Bridge {
             if (Thread.interrupted()) throw new InterruptedException();
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(15000);
-            c.setReadTimeout(310000);
+            c.setReadTimeout(600000);
+            c.setRequestProperty("Connection", "close");
             c.setUseCaches(false);
             if (!token.isEmpty()) c.setRequestProperty("Authorization","Bearer "+token);
             if (data!=null) {

@@ -44,6 +44,7 @@ fn response(status: u16, body: Value) -> Response<std::io::Cursor<Vec<u8>>> {
     Response::from_string(body.to_string())
         .with_status_code(StatusCode(status))
         .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap())
+        .with_header(Header::from_bytes("Connection", "close").unwrap())
         .with_header(Header::from_bytes("Content-Type", "application/json; charset=utf-8").unwrap())
 }
 
