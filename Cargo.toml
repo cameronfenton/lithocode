@@ -1,6 +1,6 @@
 [package]
 name = "lithocode"
-version = "0.5.5"
+version = "0.5.6"
 edition = "2024"
 license = "AGPL-3.0-only"
 description = "Local AI coding agent for the terminal with code review, model streaming and read-only workers"
