@@ -352,7 +352,7 @@ Contributions target `dev`. See the [roadmap](ROADMAP.md), [progress](PROGRESS.m
 
 For repeatable local timings, run `cargo build --release --locked`, then `python bench/timing.py target/release/litho.exe` on Windows. The [benchmark driver](bench/timing.py) reports samples for help, status and a short reply. Compare runs only with the same model and cache conditions.
 
-The pixel red panda from the CLI banner is the shared theme for the Android launcher icon, VS Code icon and README banner. It stays out of prompts and transcripts. Narrow views hide it. Set `NO_COLOR=1` to hide terminal artwork.
+The pixel red panda from the CLI banner is the shared theme for the Android launcher icon, VS Code icon and README banner. In the terminal, a small pixel red panda also walks along the free rows above the composer after about a second of idle time and hides while you type. It stays out of prompts and transcripts. Narrow views hide it. Set `NO_COLOR=1` to hide terminal artwork.
 
 ## License
 

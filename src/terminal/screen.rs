@@ -22,6 +22,9 @@ struct View {
     auto: bool,
     plan: bool,
     banner: Option<BannerInfo<'static>>,
+    suggestions: Vec<String>,
+    suggested: usize,
+    idle_ticks: u64,
 }
 
 impl Write for Screen {
@@ -158,7 +161,8 @@ pub(super) fn composer_frame_block(
     // Top row: ╭ + pill + fill + ╮ must fit within cols cells.
     // Reserve 2 cells for the corners; the pill only fits when it leaves
     // room for the fill.
-    let top_width = room.saturating_sub(2);
+    // Keep the last cell free so narrow terminals never autowrap.
+    let top_width = room.saturating_sub(3);
     let pill = mode_pill(auto, planning);
     let pill = if pill.len() + 2 <= top_width {
         pill
@@ -189,7 +193,7 @@ pub(super) fn composer_frame_block(
 fn clip_framed(line: &str, cols: u16) -> String {
     let limit = usize::from(cols);
     let mut out = String::new();
-    let mut visible = 0;
+    let mut visible = 0usize;
     let mut chars = line.chars().peekable();
     while let Some(c) = chars.next() {
         if c == '\x1b' {
@@ -206,11 +210,12 @@ fn clip_framed(line: &str, cols: u16) -> String {
             }
             continue;
         }
-        if visible >= limit {
+        let w = UnicodeWidthChar::width(c).unwrap_or(0);
+        if visible + w > limit {
             break;
         }
         out.push(c);
-        visible += 1;
+        visible += w;
     }
     out
 }
@@ -224,27 +229,39 @@ impl View {
         styled: bool,
     ) -> (Vec<String>, u16, u16) {
         let width = usize::from(cols.saturating_sub(1));
-        let (prefix, room) = prompt_layout(cols, self.auto, self.plan);
+        let limit = usize::from(rows / 3).clamp(1, 6);
         let (input_rows, x, caret) = if let Some(label) = overlay {
             let visible = clip(label, width);
             let x = unicode_width::UnicodeWidthStr::width(visible.as_str()) as u16;
             (vec![visible], x, 0)
+        } else if styled && cols >= 12 {
+            // The frame border already carries the mode pill, so the input row
+            // shows one plain prompt marker. Inner rows leave room for the
+            // borders (4 cells) plus the free last cell (no autowrap).
+            let inner_room = usize::from(cols).saturating_sub(7).max(1);
+            let (rows, x, caret) = composer_rows(draft, "> ", inner_room, limit);
+            let framed = composer_frame_block(&rows, self.auto, self.plan, cols);
+            (framed, x.saturating_add(2), caret.saturating_add(1))
         } else {
-            let (rows, x, caret) =
-                composer_rows(draft, prefix, room, usize::from(rows / 3).clamp(1, 6));
-            if styled && cols >= 12 {
-                // Rounded rust/copper composer frame with a mode pill on top.
-                let framed = composer_frame_block(&rows, self.auto, self.plan, cols);
-                (framed, x.saturating_add(2), caret.saturating_add(1))
-            } else {
-                (rows, x, caret)
-            }
+            let (prefix, room) = prompt_layout(cols, self.auto, self.plan);
+            composer_rows(draft, prefix, room, limit)
         };
         let input = rows.saturating_sub(1 + input_rows.len() as u16);
         // A busy status gets its own row above the composer; the bottom hint
         // always keeps the context line visible.
         let status_row = usize::from(!self.status.is_empty());
-        let height = usize::from(input).saturating_sub(status_row);
+        let available = usize::from(input).saturating_sub(status_row);
+        // Completion suggestions live in the frame just above the composer,
+        // never in the transcript history.
+        let popup = if overlay.is_none() {
+            self.suggestions
+                .len()
+                .min(5)
+                .min(available.saturating_sub(1))
+        } else {
+            0
+        };
+        let height = available - popup;
         let mut body = Vec::new();
         if self.history.is_empty() && self.partial.is_empty() && styled {
             if let Some(info) = self.banner.as_ref() {
@@ -274,7 +291,39 @@ impl View {
         self.offset = self.offset.min(body.len().saturating_sub(height));
         body.truncate(body.len() - self.offset);
         body.drain(..body.len().saturating_sub(height));
+        let content = body.len();
         body.resize(height, String::new());
+        // Idle red panda: after a short pause with an empty draft the pixel
+        // mascot walks along the free rows just above the composer.
+        if styled
+            && overlay.is_none()
+            && popup == 0
+            && draft.text().is_empty()
+            && self.idle_ticks >= IDLE_TICKS_BEFORE_MASCOT
+        {
+            let free = height.saturating_sub(content);
+            let tick = self.idle_ticks - IDLE_TICKS_BEFORE_MASCOT;
+            if let Some(strip) = panda_walk(cols, free, tick) {
+                let start = height - strip.len();
+                for (i, row) in strip.into_iter().enumerate() {
+                    body[start + i] = row;
+                }
+            }
+        }
+        for (i, item) in self.suggestions.iter().take(popup).enumerate() {
+            let text = clip(item, width.saturating_sub(2));
+            body.push(if styled {
+                if i == self.suggested {
+                    format!("{}› {text}{COMPOSER_RESET}", current_theme().accent)
+                } else {
+                    format!("  {text}")
+                }
+            } else if i == self.suggested {
+                format!("> {text}")
+            } else {
+                format!("  {text}")
+            });
+        }
         if status_row > 0 {
             let ticks = self
                 .busy_since
@@ -392,6 +441,23 @@ impl Screen {
     pub(super) fn invalidate(&self) {
         self.0.lock().unwrap().previous.clear()
     }
+    /// Set the inline completion suggestions shown above the composer.
+    pub(super) fn suggest(&self, items: &[String], selected: usize) {
+        let mut v = self.0.lock().unwrap();
+        v.suggestions.clear();
+        v.suggestions.extend(items.iter().cloned());
+        v.suggested = selected;
+    }
+    /// Advance the idle animation clock.
+    pub(super) fn tick(&self) {
+        let mut v = self.0.lock().unwrap();
+        v.idle_ticks = v.idle_ticks.saturating_add(1);
+    }
+    /// Reset the idle animation clock after user input.
+    pub(super) fn touch(&self) {
+        let mut v = self.0.lock().unwrap();
+        v.idle_ticks = 0;
+    }
     pub(super) fn clear(&self) {
         let mut v = self.0.lock().unwrap();
         v.history.clear();
@@ -448,6 +514,158 @@ impl Screen {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn strip_ansi(line: &str) -> String {
+        let mut out = String::new();
+        let mut chars = line.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '\x1b' {
+                if chars.peek() == Some(&'[') {
+                    chars.next();
+                    for c in chars.by_ref() {
+                        if c.is_ascii_alphabetic() {
+                            break;
+                        }
+                    }
+                }
+            } else {
+                out.push(c);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn framed_composer_shows_one_mode_pill_and_tracks_caret() {
+        let mut v = View {
+            auto: true,
+            context: "ctx".into(),
+            ..Default::default()
+        };
+        let draft = Draft::default();
+        let (frame, x, y) = v.frame((40, 10), &draft, None, true);
+        assert_eq!(frame.len(), 10);
+        let top = strip_ansi(&frame[6]);
+        let content = strip_ansi(&frame[7]);
+        let bottom = strip_ansi(&frame[8]);
+        assert!(top.starts_with('╭') && top.contains("[YOLO]"));
+        assert!(top.ends_with('╮'));
+        assert_eq!(content, "│ >  │");
+        assert!(!content.contains("[YOLO]"));
+        assert!(bottom.starts_with('╰') && bottom.ends_with('╯'));
+        // The frame carries the only mode pill: no duplicated label or caret.
+        assert!(
+            frame
+                .iter()
+                .all(|row| strip_ansi(row).matches("[YOLO]").count() <= 1)
+        );
+        assert_eq!((x, y), (4, 7));
+        // Typing moves the single caret inside the box.
+        let mut typed = Draft::default();
+        for c in "hi".chars() {
+            typed.push(c);
+        }
+        let (frame, x, y) = v.frame((40, 10), &typed, None, true);
+        assert_eq!(strip_ansi(&frame[7]), "│ > hi │");
+        assert_eq!((x, y), (6, 7));
+    }
+
+    #[test]
+    fn framed_composer_keeps_long_wide_input_inside_borders() {
+        let mut v = View {
+            auto: true,
+            context: "ctx".into(),
+            ..Default::default()
+        };
+        let mut draft = Draft::default();
+        for c in "abcdefghij界".repeat(6).chars() {
+            draft.push(c);
+        }
+        for cols in [12u16, 20, 40] {
+            let (frame, x, _) = v.frame((cols, 12), &draft, None, true);
+            assert!(x < cols);
+            for row in &frame {
+                let visible = strip_ansi(row);
+                let width = unicode_width::UnicodeWidthStr::width(visible.as_str());
+                assert!(width < usize::from(cols), "cols={cols} row={visible:?}");
+            }
+            let top = frame
+                .iter()
+                .position(|r| strip_ansi(r).starts_with('╭'))
+                .unwrap();
+            let bottom = frame
+                .iter()
+                .position(|r| strip_ansi(r).starts_with('╰'))
+                .unwrap();
+            for row in &frame[top + 1..bottom] {
+                let visible = strip_ansi(row);
+                assert!(
+                    visible.starts_with('│') && visible.ends_with('│'),
+                    "{visible:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn suggestions_render_in_the_frame_above_the_composer() {
+        let mut v = View {
+            history: "hello".into(),
+            context: "ctx".into(),
+            suggestions: vec!["/yolo".into(), "/yolo on".into()],
+            suggested: 0,
+            ..Default::default()
+        };
+        let (frame, _, _) = v.frame((40, 12), &Draft::default(), None, true);
+        assert_eq!(strip_ansi(&frame[0]), "hello");
+        assert_eq!(strip_ansi(&frame[6]), "› /yolo");
+        assert_eq!(strip_ansi(&frame[7]), "  /yolo on");
+        assert!(strip_ansi(&frame[8]).starts_with('╭'));
+        v.suggested = 1;
+        let (frame, _, _) = v.frame((40, 12), &Draft::default(), None, true);
+        assert_eq!(strip_ansi(&frame[6]), "  /yolo");
+        assert_eq!(strip_ansi(&frame[7]), "› /yolo on");
+    }
+
+    #[test]
+    fn idle_red_panda_walks_in_free_rows_above_the_composer() {
+        let banner = BannerInfo {
+            model: "m",
+            cwd: "/w",
+            branch: None,
+            used: 1,
+            budget: 10,
+        };
+        let mut v = View {
+            banner: Some(banner),
+            context: "ctx".into(),
+            idle_ticks: IDLE_TICKS_BEFORE_MASCOT,
+            ..Default::default()
+        };
+        let has_panda = |frame: &[String]| {
+            frame
+                .iter()
+                .any(|row| row.contains('\u{2580}') || row.contains('\u{2584}'))
+        };
+        let draft = Draft::default();
+        let (frame, _, _) = v.frame((60, 20), &draft, None, true);
+        assert!(has_panda(&frame), "mascot appears when idle");
+        v.idle_ticks += 1;
+        let (moved, _, _) = v.frame((60, 20), &draft, None, true);
+        assert!(has_panda(&moved));
+        assert_ne!(frame, moved, "the panda moves between ticks");
+        // Typing hides the mascot again.
+        let mut typed = Draft::default();
+        typed.push('x');
+        v.idle_ticks = IDLE_TICKS_BEFORE_MASCOT + 40;
+        let (typing, _, _) = v.frame((60, 20), &typed, None, true);
+        assert!(!has_panda(&typing));
+        // Before the idle delay passes the mascot stays hidden.
+        v.idle_ticks = 0;
+        let (early, _, _) = v.frame((60, 20), &draft, None, true);
+        assert!(!has_panda(&early));
+    }
+
     #[test]
     fn viewport_reflows_without_losing_prompt_or_leaking_drafts() {
         let mut v = View {

@@ -227,6 +227,110 @@ fn panda_banner(cols: u16, rows: u16) -> Option<String> {
     Some(out)
 }
 
+/// Poll interval for the idle red panda animation.
+const IDLE_TICK_MS: u64 = 120;
+/// Idle ticks (about one second) before the mascot starts walking.
+const IDLE_TICKS_BEFORE_MASCOT: u64 = 8;
+/// Sprite width in terminal cells (20x14 pixels, two pixels per cell row).
+const PANDA_COLS: u16 = 20;
+/// Sprite height in terminal cell rows.
+const PANDA_ROWS: usize = 7;
+
+struct PandaSprite {
+    pixels: Vec<[u8; 4]>,
+    width: u16,
+    height: u16,
+}
+
+fn panda_sprite() -> Option<&'static PandaSprite> {
+    static SPRITE: std::sync::OnceLock<Option<PandaSprite>> = std::sync::OnceLock::new();
+    SPRITE
+        .get_or_init(|| {
+            let image = image::load_from_memory(include_bytes!("../vscode/media/panda.png"))
+                .ok()?
+                .into_rgba8();
+            let (width, height) = image.dimensions();
+            Some(PandaSprite {
+                pixels: image.pixels().map(|p| p.0).collect(),
+                width: width as u16,
+                height: height as u16,
+            })
+        })
+        .as_ref()
+}
+
+/// Render the pixel red panda sprite at column `x`. Two vertical pixels share
+/// one terminal cell with half-block glyphs. `flip` mirrors the sprite and
+/// `bob` adds a one-row hop above it.
+fn panda_sprite_rows(x: u16, flip: bool, bob: bool) -> Option<Vec<String>> {
+    use std::fmt::Write;
+    let art = panda_sprite()?;
+    let (w, h) = (usize::from(art.width), usize::from(art.height));
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let mut rows = Vec::new();
+    if bob {
+        rows.push(String::new());
+    }
+    let pad = " ".repeat(usize::from(x));
+    for y in (0..h).step_by(2) {
+        let mut out = pad.clone();
+        for cx in 0..w {
+            let sx = if flip { w - 1 - cx } else { cx };
+            let pixel = |py: usize| -> [u8; 4] {
+                if py < h {
+                    art.pixels[py * w + sx]
+                } else {
+                    [0; 4]
+                }
+            };
+            let [r, g, b, a] = pixel(y);
+            let [u, v, n, d] = pixel(y + 1);
+            match (a, d) {
+                (0, 0) => out.push(' '),
+                (0, _) => write!(out, "\x1b[38;2;{u};{v};{n}m\u{2584}\x1b[0m").ok()?,
+                (_, 0) => write!(out, "\x1b[38;2;{r};{g};{b}m\u{2580}\x1b[0m").ok()?,
+                _ => write!(
+                    out,
+                    "\x1b[38;2;{r};{g};{b};48;2;{u};{v};{n}m\u{2580}\x1b[0m"
+                )
+                .ok()?,
+            }
+        }
+        rows.push(out);
+    }
+    Some(rows)
+}
+
+/// Pose of the idle walking mascot for a tick: `(column, facing_left, hop)`.
+fn mascot_pose(tick: u64, cols: u16) -> (u16, bool, bool) {
+    // Keep a one-cell margin on both sides so the sprite never touches an edge.
+    let max_x = cols.saturating_sub(PANDA_COLS + 2);
+    let (x, flip) = if max_x == 0 {
+        (0, false)
+    } else {
+        let period = u64::from(max_x) * 2;
+        let m = tick % period;
+        if m < u64::from(max_x) {
+            (m as u16, false)
+        } else {
+            ((period - m) as u16, true)
+        }
+    };
+    (x + 1, flip, (tick / 6) % 2 == 1)
+}
+
+/// Build the walking red panda strip when there are enough free rows below
+/// the transcript. Returns one row per terminal line.
+fn panda_walk(cols: u16, free_rows: usize, tick: u64) -> Option<Vec<String>> {
+    if cols < PANDA_COLS + 2 || free_rows < PANDA_ROWS + 2 {
+        return None;
+    }
+    let (x, flip, bob) = mascot_pose(tick, cols);
+    panda_sprite_rows(x, flip, bob)
+}
+
 // Reserve the last cell to prevent terminal autowrap on narrow SSH screens.
 fn prompt_layout(cols: u16, auto: bool, planning: bool) -> (&'static str, usize) {
     let room = usize::from(cols.saturating_sub(1));
@@ -674,19 +778,37 @@ pub fn chat_with_persistence(
         }
         loop {
             ui.configure(&agent);
-            ui.draw(&line, None)?;
             if popup.active() {
-                popup.render(&mut out)?;
+                ui.suggest(&popup.items, popup.selected);
+            } else {
+                ui.suggest(&[], 0);
             }
-            if let Some(path) = &draft_file {
-                if line.empty() && saved {
-                    checkpoint_draft(path, &line)?;
-                    saved = false;
-                } else if !line.empty() && !event::poll(std::time::Duration::from_millis(300))? {
+            ui.draw(&line, None)?;
+            if let Some(path) = &draft_file
+                && line.empty()
+                && saved
+            {
+                checkpoint_draft(path, &line)?;
+                saved = false;
+            }
+            // Wait briefly while idle so the red panda can walk; any event
+            // resets the idle clock. Unsent drafts still checkpoint after a
+            // 300 ms pause.
+            let idle = line.empty() && !popup.active();
+            let wait = std::time::Duration::from_millis(if idle { IDLE_TICK_MS } else { 300 });
+            if !event::poll(wait)? {
+                if idle {
+                    ui.tick();
+                } else if let Some(path) = &draft_file
+                    && !line.empty()
+                    && !saved
+                {
                     checkpoint_draft(path, &line)?;
                     saved = true;
                 }
+                continue;
             }
+            ui.touch();
             match event::read()? {
                 Event::Key(key) if key.kind == KeyEventKind::Press => match key.code {
                     KeyCode::Esc => {
@@ -1956,19 +2078,6 @@ impl Popup {
             }
         }
     }
-    fn render(&self, out: &mut impl Write) -> io::Result<()> {
-        if !self.active() {
-            return Ok(());
-        }
-        for (i, item) in self.items.iter().enumerate() {
-            if i == self.selected {
-                writeln!(out, "\r\n\x1b[36m> {item}\x1b[0m")?;
-            } else {
-                writeln!(out, "\r\n  {item}")?;
-            }
-        }
-        Ok(())
-    }
 }
 fn while_busy<T: Send>(
     ui: &Screen,
@@ -2646,6 +2755,42 @@ mod tests {
         let art = panda_banner(120, 40).unwrap();
         assert!(art.starts_with("\r\n"));
         assert!(art.contains("\u{2580}") || art.contains("\u{2584}"));
+    }
+    #[test]
+    fn idle_red_panda_walks_bounces_and_turns_around() {
+        let cols = 60;
+        let max_x = cols - PANDA_COLS - 2;
+        assert_eq!(mascot_pose(0, cols).0, 1);
+        assert!(!mascot_pose(0, cols).1);
+        assert_eq!(mascot_pose(1, cols).0, 2);
+        // At the right edge the panda turns around.
+        let (edge, flip, _) = mascot_pose(u64::from(max_x) - 1, cols);
+        assert_eq!((edge, flip), (max_x, false));
+        let (edge, flip, _) = mascot_pose(u64::from(max_x), cols);
+        assert_eq!((edge, flip), (max_x + 1, true));
+        let (back, flip, _) = mascot_pose(u64::from(max_x) + 1, cols);
+        assert_eq!((back, flip), (max_x, true));
+        // A small hop every few ticks.
+        assert!(!mascot_pose(0, cols).2);
+        assert!(mascot_pose(6, cols).2);
+    }
+
+    #[test]
+    fn panda_sprite_rows_draw_half_blocks_and_hop() {
+        let rows = panda_sprite_rows(3, false, false).unwrap();
+        assert_eq!(rows.len(), PANDA_ROWS);
+        assert!(rows[0].starts_with("   "));
+        assert!(
+            rows.iter()
+                .any(|r| r.contains('\u{2580}') || r.contains('\u{2584}'))
+        );
+        let hop = panda_sprite_rows(0, true, true).unwrap();
+        assert_eq!(hop.len(), PANDA_ROWS + 1);
+        assert_eq!(hop[0], "");
+        // Wide enough idle terminal gets a strip; small terminals do not.
+        assert!(panda_walk(60, 10, 0).is_some());
+        assert!(panda_walk(20, 10, 0).is_none());
+        assert!(panda_walk(60, 8, 0).is_none());
     }
     #[test]
     fn red_panda_palette_is_default_and_theme_command_switches() {
