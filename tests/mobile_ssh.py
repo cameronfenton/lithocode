@@ -86,7 +86,9 @@ with tempfile.TemporaryDirectory() as home, http.server.HTTPServer(("127.0.0.1",
         read_until(fd, draft)
         for rows, cols in [(12, 38), (12, 22), (15, 72), (30, 38)]:
             resize(fd, rows, cols)
-            output = read_until(fd, draft)
+            # The framed composer wraps the draft inside its border at 22 cols.
+            marker = draft if cols >= 24 else draft[:-1]
+            output = read_until(fd, marker)
             assert b"\x1b[2J" not in output, output
         # A long draft wraps above the status line and survives paging.
         os.write(fd, b"-continued-across-the-next-line")
