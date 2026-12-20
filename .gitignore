@@ -18,3 +18,18 @@ local.properties
 overnight.ps1
 tmp_*
 test_out.txt
+
+# Local-only configuration and secrets
+mcp.json
+config.json
+*.dpapi
+
+# Generated images and model artifacts (never commit)
+generated/
+models/
+*.gguf
+*.safetensors
+*.ckpt
+*.pt
+*.bin
+*.onnx
