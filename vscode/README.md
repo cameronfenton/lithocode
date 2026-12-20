@@ -2,35 +2,35 @@
 
 Use a local model to explain selected code or review Git changes from VS Code. The sidebar runs the Lithocode Rust CLI on the workspace host.
 
-With Lithocode v0.5.5, user-local [workspace policy](../README.md#select-permissions) can restrict model tools. Explicit editor selections and Git review text are sent separately.
+With Lithocode v0.5.6, user-local [workspace policy](../README.md#select-permissions) can restrict model tools. Explicit editor selections and Git review text are sent separately.
 
 Open the Lithocode activity bar icon or run **Lithocode: Open Assistant**. Ask a single question with Ctrl+Enter or choose **Ask About Selection** from the editor context menu. Selected text appears in an editable draft. Only clicking Ask or using the shortcut submits it. Use Terminal for a full interactive session.
 
 ![Lithocode VS Code sidebar showing a local model reviewing the Android client](media/local-review.png)
 
-*Older v0.4.0 sidebar preview with a real local model response. The v0.5.5 build uses the Red Panda theme and header.*
+*Older v0.4.0 sidebar preview with a real local model response. The v0.5.6 build uses the Red Panda theme and header.*
 
 ## Reading replies from source
 
-In v0.5.5, the sidebar streams plain text and formats headings, ordered and unordered lists, emphasis, inline code, fenced blocks and simple pipe tables when the request ends. Use a language label such as `rust`, `js`, `ts` or `python` for basic keyword and string highlighting. HTML stays literal. Replies over 64,000 UTF-16 code units stay plain to limit rendering work. The sidebar keeps the provider choice, draft and visible question history for the workspace across VS Code window reloads. New Chat clears the visible history. Claude cloud replies are parsed from streamed JSONL events so text and read-tool cards render like local replies; Codex output stays plain text.
+In v0.5.6, the sidebar streams plain text and formats headings, ordered and unordered lists, emphasis, inline code, fenced blocks and simple pipe tables when the request ends. Use a language label such as `rust`, `js`, `ts` or `python` for basic keyword and string highlighting. HTML stays literal. Replies over 64,000 UTF-16 code units stay plain to limit rendering work. The sidebar keeps the provider choice, draft and visible question history for the workspace across VS Code window reloads. New Chat clears the visible history. Claude cloud replies are parsed from streamed JSONL events so text and read-tool cards render like local replies; Codex output stays plain text.
 
 ## Review changes
 
-Run **Lithocode: Review Active File Changes** for a tracked file in a trusted Git workspace. If both staged and unstaged changes exist, choose the comparison. This command is in v0.5.5.
+Run **Lithocode: Review Active File Changes** for a tracked file in a trusted Git workspace. If both staged and unstaged changes exist, choose the comparison. This command is in v0.5.6.
 
 ## Claude subscription without a local server
 
-v0.5.5 adds **Open Claude Code**. The older v0.4.0 VSIX lacks this button. Install the new VSIX and [Claude Code by Anthropic](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) in VS Code. Open a trusted folder and enable `lithocode.allowCloud` in user settings if permitted. Choose **Open Claude Code** in Lithocode and confirm. Sign in with your Claude subscription and enter prompts in Anthropic's panel. If the Marketplace opens, install or enable the extension and repeat the action.
+v0.5.6 adds **Open Claude Code**. The older v0.4.0 VSIX lacks this button. Install the new VSIX and [Claude Code by Anthropic](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) in VS Code. Open a trusted folder and enable `lithocode.allowCloud` in user settings if permitted. Choose **Open Claude Code** in Lithocode and confirm. Sign in with your Claude subscription and enter prompts in Anthropic's panel. If the Marketplace opens, install or enable the extension and repeat the action.
 
 This command needs no Basalt server, Rust binary or separate CLI. It passes no draft or credentials. Check the account and provider in Claude Code before sending project data. A configured API key or gateway can change billing. See [Anthropic authentication](https://code.claude.com/docs/en/authentication). The provider dropdown and **Sign in** button are separate CLI workflows.
 
-**Billing guard in v0.5.5** — use the v0.5.5 VSIX and CLI. By default, Lithocode removes `ANTHROPIC_API_KEY` from Claude CLI launches. The panel and confirmation show **Claude sign-in**. To allow **API key** billing, set `lithocode.claudeUseApiKey` on the workspace host. This machine setting defaults to off and requires `lithocode.allowCloud` and an existing key in the host environment. Keep keys out of settings and prompts.
+**Billing guard in v0.5.6** — use the v0.5.6 VSIX and CLI. By default, Lithocode removes `ANTHROPIC_API_KEY` from Claude CLI launches. The panel and confirmation show **Claude sign-in**. To allow **API key** billing, set `lithocode.claudeUseApiKey` on the workspace host. This machine setting defaults to off and requires `lithocode.allowCloud` and an existing key in the host environment. Keep keys out of settings and prompts.
 
 Check the CLI mode with `litho cloud claude --doctor` or `litho cloud claude --doctor --use-api-key`. The flag applies to one command. These labels indicate the chosen environment, and provider configuration still determines charges. Lithocode warns if it detects a key before opening Anthropic’s separate extension. It cannot control that extension’s billing.
 
 ## Install or update
 
-Install the latest published [v0.5.5 VSIX](https://github.com/cameronfenton/lithocode/releases/download/v0.5.5/lithocode-0.5.5.vsix) and [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.5.5/lithocode-0.5.5.vsix.sha256), or build unreleased source changes with Node.js 22 or later. From the repository root, run `cd vscode` then `npx @vscode/vsce package --no-dependencies`. The older v0.4.0 package predates the billing guard and Red Panda UI refresh.
+Install the latest published [v0.5.6 VSIX](https://github.com/cameronfenton/lithocode/releases/download/v0.5.6/lithocode-0.5.6.vsix) and [SHA-256 checksum](https://github.com/cameronfenton/lithocode/releases/download/v0.5.6/lithocode-0.5.6.vsix.sha256), or build unreleased source changes with Node.js 22 or later. From the repository root, run `cd vscode` then `npx @vscode/vsce package --no-dependencies`. The older v0.4.0 package predates the billing guard and Red Panda UI refresh.
 
 Use **Extensions: Install from VSIX…** to install over an existing copy, then **Developer: Reload Window**. For a same-version replacement, run `code --install-extension path/to/lithocode.vsix --force`. In a Remote SSH, WSL or container window, install the extension and CLI on the remote host and check the extension is installed there. [VSIX updates are manual by default](https://code.visualstudio.com/docs/configure/extensions/extension-marketplace#_install-from-a-vsix).
 
