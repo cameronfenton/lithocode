@@ -272,7 +272,7 @@ public final class MainActivity extends Activity {
             if (path != null) {
                 android.widget.ImageView preview=new android.widget.ImageView(this);
                 preview.setAdjustViewBounds(true);
-                preview.setMaxHeight(dp(260));
+                preview.setMaxHeight(dp(320));
                 preview.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
                 pad(preview,10,8,10,2);
                 android.widget.ProgressBar imgProgress=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleSmall);
