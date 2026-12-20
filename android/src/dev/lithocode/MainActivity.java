@@ -60,6 +60,7 @@ public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private android.os.PowerManager.WakeLock wakeLock;
     private android.widget.Spinner modelSpinner, imageModelSpinner, videoModelSpinner;
+    private android.widget.ProgressBar loadingBar;
     private android.net.wifi.WifiManager.WifiLock wifiLock;
 
     @Override public void onCreate(Bundle state) {
@@ -116,6 +117,7 @@ public final class MainActivity extends Activity {
         Button settings=new Button(this);settings.setText("SETUP");settings.setTextColor(ACCENT);settings.setTextSize(11);settings.setBackgroundTintList(android.content.res.ColorStateList.valueOf(BG));header.addView(settings,lp(82,42));settings.setOnClickListener(v->toggleSetup());root.addView(header);
         LinearLayout statusRow=row();pad(statusRow,18,0,18,9);statusRow.setBackgroundColor(BG);
         statusPill=label("● Ready · local · -- ms",11,ACCENT);statusPill.setBackground(surface(PANEL,999));pad(statusPill,10,5,10,5);statusPill.setSingleLine(true);statusPill.setEllipsize(android.text.TextUtils.TruncateAt.END);statusRow.addView(statusPill,new LinearLayout.LayoutParams(0,-2,1));
+        loadingBar=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleSmall);loadingBar.setIndeterminate(true);loadingBar.setVisibility(View.GONE);LinearLayout.LayoutParams lbp=new LinearLayout.LayoutParams(dp(24),dp(24));lbp.leftMargin=dp(8);statusRow.addView(loadingBar,lbp);
         Button sessions=smallButton("SESSIONS");sessions.setTextSize(10);LinearLayout.LayoutParams sl=lp(94,34);sl.leftMargin=dp(8);sessions.setOnClickListener(v->showSessions());statusRow.addView(sessions,sl);root.addView(statusRow);
 
         LinearLayout setup=column();setup.setTag("setup");setup.setBackgroundColor(PANEL);pad(setup,16,8,16,14);
@@ -160,6 +162,7 @@ public final class MainActivity extends Activity {
         String url=urlField.getText().toString().trim();
         if(!url.startsWith("https://")) return;
         String token=tokenField.getText().toString();
+        runOnUiThread(()->{ if(loadingBar!=null) loadingBar.setVisibility(View.VISIBLE); });
         worker.submit(()->{
             java.util.List<String> text=fetchModelList(url,token,"/models");
             java.util.List<String> imgs=fetchModelList(url,token,"/models/image");
@@ -168,6 +171,7 @@ public final class MainActivity extends Activity {
                 if (text != null) populateSpinner(modelSpinner,text,getSharedPreferences("connection",MODE_PRIVATE).getString("model",""),"model");
                 if (imgs != null) populateSpinner(imageModelSpinner,imgs,getSharedPreferences("connection",MODE_PRIVATE).getString("imageModel",""),"imageModel");
                 if (vids != null) populateSpinner(videoModelSpinner,vids,getSharedPreferences("connection",MODE_PRIVATE).getString("videoModel",""),"videoModel");
+                if(loadingBar!=null) loadingBar.setVisibility(View.GONE);
             });
         });
     }
@@ -431,7 +435,7 @@ String answer=Bridge.send(url,token,content,attached,model,imageModel);runOnUiTh
         try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Exception ignored) {}
         try { if (wifiLock != null && wifiLock.isHeld()) wifiLock.release(); } catch (Exception ignored) {}
     }
-    private void setBusy(boolean b){busy=b;sendButton.setText(b?"WORKING…":"SEND  ↑");sendButton.setEnabled(!b);}
+    private void setBusy(boolean b){busy=b;sendButton.setText(b?"WORKING…":"SEND  ↑");sendButton.setEnabled(!b);if(loadingBar!=null)loadingBar.setVisibility(b?View.VISIBLE:View.GONE);if(promptField!=null)promptField.setEnabled(!b);}
     private void restoreDraftIfUntouched(String draft){if(draft!=null&&!draft.isEmpty()&&promptField.getText().length()==0)promptField.setText(draft);}
     private void cancelRequest(){if(request!=null&&busy){String draft=inFlightDraft;generation++;request.cancel(true);Bridge.cancel();request=null;inFlightDraft="";restoreDraftIfUntouched(draft);        releaseLocks();setBusy(false);addMessage("SYSTEM","Request cancelled locally. The prompt was restored if the composer was still empty.",false);}}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
