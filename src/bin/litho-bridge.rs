@@ -442,15 +442,27 @@ fn serve_request(
         {
             let comfy =
                 std::env::var("COMFY_URL").unwrap_or_else(|_| "http://127.0.0.1:8188".into());
-            let endpoint = format!("{}/models/checkpoints", comfy.trim_end_matches('/'));
             let client = reqwest::blocking::Client::new();
-            let v = client
-                .get(&endpoint)
-                .send()
-                .ok()
-                .and_then(|r| r.json::<Value>().ok())
-                .unwrap_or(Value::Array(vec![]));
-            let list = v.as_array().cloned().unwrap_or_default();
+            // ComfyUI stores models in several folders. Checkpoints (SDXL/SD1.5)
+            // live in models/checkpoints; diffusion transformers (Qwen-Image,
+            // FLUX, ...) live in models/diffusion_models. List both so users
+            // can pick either kind in the app. The chosen name is passed to the
+            // image backend as the `checkpoint` argument; the user configures
+            // the workflow template and slot via COMFY_T2I_* env vars.
+            let mut list: Vec<Value> = Vec::new();
+            for folder in ["checkpoints", "diffusion_models"] {
+                let endpoint = format!("{}/models/{}", comfy.trim_end_matches('/'), folder);
+                if let Ok(resp) = client.get(&endpoint).send()
+                    && let Ok(v) = resp.json::<Value>()
+                    && let Some(arr) = v.as_array()
+                {
+                    for item in arr {
+                        if !list.iter().any(|x| x == item) {
+                            list.push(item.clone());
+                        }
+                    }
+                }
+            }
             let _ = request.respond(response(200, json!({"data": list })));
             return;
         }
