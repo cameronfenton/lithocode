@@ -59,6 +59,7 @@ public final class MainActivity extends Activity {
     private Future<?> request;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private android.os.PowerManager.WakeLock wakeLock;
+    private android.widget.Spinner modelSpinner, imageModelSpinner;
     private android.net.wifi.WifiManager.WifiLock wifiLock;
 
     @Override public void onCreate(Bundle state) {
@@ -120,6 +121,8 @@ public final class MainActivity extends Activity {
         LinearLayout setup=column();setup.setTag("setup");setup.setBackgroundColor(PANEL);pad(setup,16,8,16,14);
         setup.addView(label("Server address",12,MUTED));urlField=field("https://your-tailnet.example",false);setup.addView(urlField,lp(-1,50));
         setup.addView(label("Access token",12,MUTED));tokenField=field("Token",true);setup.addView(tokenField,lp(-1,50));
+        setup.addView(label("Text model",12,MUTED));modelSpinner=new android.widget.Spinner(this);setup.addView(modelSpinner,lp(-1,46));
+        setup.addView(label("Image checkpoint",12,MUTED));imageModelSpinner=new android.widget.Spinner(this);setup.addView(imageModelSpinner,lp(-1,46));
         TextView note=label("Direct model on port 8443: leave token empty. Bridge on port 8446: enter the pairing token.",11,MUTED);pad(note,0,5,0,0);setup.addView(note);
         root.addView(setup);
 
@@ -150,6 +153,59 @@ public final class MainActivity extends Activity {
         }
         tokenDirty=false;
         if(unlocked && !urlField.getText().toString().isEmpty()) toggleSetup();
+        refreshModels();
+    }
+    private void refreshModels(){
+        String url=urlField.getText().toString().trim();
+        if(!url.startsWith("https://")) return;
+        String token=tokenField.getText().toString();
+        worker.submit(()->{
+            java.util.List<String> text=fetchModelList(url,token,"/models");
+            java.util.List<String> imgs=fetchModelList(url,token,"/models/image");
+            runOnUiThread(()->{
+                if (text != null) populateSpinner(modelSpinner,text,getSharedPreferences("connection",MODE_PRIVATE).getString("model",""));
+                if (imgs != null) populateSpinner(imageModelSpinner,imgs,getSharedPreferences("connection",MODE_PRIVATE).getString("checkpoint",""));
+            });
+        });
+    }
+    private java.util.List<String> fetchModelList(String url,String token,String path){
+        java.util.List<String> out=new java.util.ArrayList<>();
+        try {
+            javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL(url+path).openConnection();
+            c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setUseCaches(false);
+            if(!token.isEmpty()) c.setRequestProperty("Authorization","Bearer "+token);
+            if(c.getResponseCode()!=200) return null;
+            java.io.BufferedReader r=new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream()));
+            StringBuilder sb=new StringBuilder(); String line;
+            while((line=r.readLine())!=null) sb.append(line);
+            r.close();
+            org.json.JSONObject o=new org.json.JSONObject(sb.toString());
+            org.json.JSONArray a=o.optJSONArray("data");
+            if(a==null) return out;
+            for(int i=0;i<a.length();i++){
+                Object v=a.get(i);
+                if(v instanceof org.json.JSONObject) out.add(((org.json.JSONObject)v).optString("id",((org.json.JSONObject)v).toString()));
+                else out.add(String.valueOf(v));
+            }
+        } catch(Exception e){ return null; }
+        return out;
+    }
+    private void populateSpinner(android.widget.Spinner sp,java.util.List<String> items,String selected){
+        android.widget.ArrayAdapter<String> ad=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new java.util.ArrayList<>(items));
+        ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        sp.setAdapter(ad);
+        if(selected!=null&&!selected.isEmpty()){
+            int idx=items.indexOf(selected);
+            if(idx>=0) sp.setSelection(idx);
+        }
+        sp.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){
+                String val=items.get(pos);
+                if(sp==modelSpinner) getSharedPreferences("connection",MODE_PRIVATE).edit().putString("model",val).apply();
+                else getSharedPreferences("connection",MODE_PRIVATE).edit().putString("checkpoint",val).apply();
+            }
+            public void onNothingSelected(android.widget.AdapterView<?> p){}
+        });
     }
     private void saveSettings(){
         if(!tokenDirty || tokenField==null) return;
@@ -161,7 +217,7 @@ public final class MainActivity extends Activity {
         }
     }
     @Override protected void onPause(){saveSettings();super.onPause();}
-    private void toggleSetup(){View v=findViewById(android.R.id.content);View setup=findSetup((android.view.ViewGroup)v);if(setup!=null)setup.setVisibility(setup.getVisibility()==View.GONE?View.VISIBLE:View.GONE);}
+    private void toggleSetup(){View v=findViewById(android.R.id.content);View setup=findSetup((android.view.ViewGroup)v);if(setup!=null){setup.setVisibility(setup.getVisibility()==View.GONE?View.VISIBLE:View.GONE);refreshModels();}}
     private View findSetup(android.view.ViewGroup g){for(int i=0;i<g.getChildCount();i++){View v=g.getChildAt(i);if("setup".equals(v.getTag()))return v;if(v instanceof android.view.ViewGroup){View x=findSetup((android.view.ViewGroup)v);if(x!=null)return x;}}return null;}
 
     private LinearLayout.LayoutParams textLp(int top){LinearLayout.LayoutParams p=lp(-1,-2);p.topMargin=dp(top);return p;}
@@ -318,7 +374,9 @@ public final class MainActivity extends Activity {
     private void send(){if(busy)return;String prompt=promptField.getText().toString().trim();if(prompt.isEmpty()&&imageUri==null){toast("Enter a prompt or attach an image");return;}String url=urlField.getText().toString().trim(),token=tokenField.getText().toString();if(!url.startsWith("https://")){toggleSetupVisible();toast("Enter your HTTPS server address and token");return;}saveSettings();View settings=findSetup((android.view.ViewGroup)findViewById(android.R.id.content));if(settings!=null)settings.setVisibility(View.GONE);final Uri attachedUri=imageUri;final String originalDraft=promptField.getText().toString();final String content=prompt.isEmpty()?"Describe this image and help with it.":prompt;inFlightDraft=originalDraft;promptField.setText("");imageUri=null;imageLabel.setText("");addMessage("YOU",content+(attachedUri==null?"":"\n[image attached]"),true);        setBusy(true);
         acquireLocks();
         setStatus("● "+Bridge.lastModel()+" · asking…", MUTED);
-        final int current=++generation;request=worker.submit(()->{Bitmap attached=null;try{attached=decodeImage(attachedUri);String answer=Bridge.send(url,token,content,attached);runOnUiThread(()->{if(current!=generation)return;if(!isFinishing())addAssistantMessage(answer==null?"(empty response)":answer);inFlightDraft="";setStatus("● "+Bridge.lastModel()+" · "+Bridge.lastLatencyMs()+" ms",ACCENT);setBusy(false);});}catch(Exception e){String message=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();runOnUiThread(()->{if(current!=generation)return;if(!isFinishing()){addMessage("CONNECTION",message,false);restoreDraftIfUntouched(originalDraft);}setStatus("● "+Bridge.lastModel()+" · error",MUTED);setBusy(false);});        }finally{if(attached!=null&&!attached.isRecycled())attached.recycle();releaseLocks();}});
+        final int current=++generation;request=worker.submit(()->{Bitmap attached=null;try{attached=decodeImage(attachedUri);String model=getSharedPreferences("connection",MODE_PRIVATE).getString("model","");
+String checkpoint=getSharedPreferences("connection",MODE_PRIVATE).getString("checkpoint","");
+String answer=Bridge.send(url,token,content,attached,model,checkpoint);runOnUiThread(()->{if(current!=generation)return;if(!isFinishing())addAssistantMessage(answer==null?"(empty response)":answer);inFlightDraft="";setStatus("● "+Bridge.lastModel()+" · "+Bridge.lastLatencyMs()+" ms",ACCENT);setBusy(false);});}catch(Exception e){String message=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();runOnUiThread(()->{if(current!=generation)return;if(!isFinishing()){addMessage("CONNECTION",message,false);restoreDraftIfUntouched(originalDraft);}setStatus("● "+Bridge.lastModel()+" · error",MUTED);setBusy(false);});        }finally{if(attached!=null&&!attached.isRecycled())attached.recycle();releaseLocks();}});
     }
     private void setStatus(String text,int color){if(statusPill==null)return;statusPill.setText(text);statusPill.setTextColor(color);}
     private void showSessions(){

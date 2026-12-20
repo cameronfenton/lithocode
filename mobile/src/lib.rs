@@ -125,12 +125,17 @@ fn dispatch(input: &Value) -> Result<Value> {
             }
         }
         let model = if direct {
-            input
-                .get("health")
-                .and_then(|h| h["model"].as_str())
-                .unwrap_or("local")
+            if let Some(m) = input.get("model").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+                m.to_string()
+            } else {
+                input
+                    .get("health")
+                    .and_then(|h| h["model"].as_str())
+                    .unwrap_or("local")
+                    .to_string()
+            }
         } else {
-            reply["model"].as_str().unwrap_or("bridge")
+            reply["model"].as_str().unwrap_or("bridge").to_string()
         };
         return Ok(
             json!({"answer":answer,"state":{"origin":origin,"messages":history},"model":model}),
@@ -140,21 +145,35 @@ fn dispatch(input: &Value) -> Result<Value> {
     if image.is_some_and(|s| s.len() > 9_786_712) {
         return Err("Image too large.");
     }
-    if !direct {
-        let mut body =
-            json!({"prompt":prompt,"session":input["session"].as_str().ok_or("Missing session")?});
-        if let Some(data) = image {
-            body["image"] = json!(data);
+            if !direct {
+            let mut body =
+                json!({"prompt":prompt,"session":input["session"].as_str().ok_or("Missing session")?});
+            if let Some(data) = image {
+                body["image"] = json!(data);
+            }
+            if let Some(model) = input.get("model").and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+            {
+                body["model"] = json!(model);
+            }
+            if let Some(ckpt) = input.get("checkpoint").and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+            {
+                body["checkpoint"] = json!(ckpt);
+            }
+            return Ok(json!({"url":format!("{origin}/turn"),"body":body}));
         }
-        return Ok(json!({"url":format!("{origin}/turn"),"body":body}));
-    }
     let Some(health) = input.get("health") else {
         return Ok(json!({"url":format!("{origin}/health")}));
     };
     if health["loaded"] != true {
         return Err("Wait for the model to load.");
     }
-    let model = health["model"].as_str().ok_or("Missing model name")?;
+    let model = if let Some(m) = input.get("model").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+        m
+    } else {
+        health["model"].as_str().ok_or("Missing model name")?
+    };
     let mut blocks = Vec::new();
     if let Some(data) = image {
         blocks.push(

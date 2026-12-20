@@ -34,11 +34,13 @@ final class Bridge {
         return result;
     }
 
-    static String send(String address, String token, String prompt, Bitmap image) throws Exception {
+    static String send(String address, String token, String prompt, Bitmap image, String model, String checkpoint) throws Exception {
         long started = System.nanoTime();
         String current = session;
         JSONObject input = new JSONObject().put("session",current).put("address",address)
             .put("tokenLength",token.length()).put("prompt",prompt).put("state",state);
+        if (model != null && !model.trim().isEmpty()) input.put("model",model.trim());
+        if (checkpoint != null && !checkpoint.trim().isEmpty()) input.put("checkpoint",checkpoint.trim());
         if (image != null) {
             ByteArrayOutputStream png = new ByteArrayOutputStream();
             if (!image.compress(Bitmap.CompressFormat.PNG,100,png) || png.size()>7*1024*1024)

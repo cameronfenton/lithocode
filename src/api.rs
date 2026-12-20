@@ -159,6 +159,24 @@ impl Basalt {
         }
         Ok(r)
     }
+    /// List model ids exposed by the local Basalt server.
+    pub fn models(&self) -> Result<Vec<String>> {
+        let v: Value = self.wait(&AtomicBool::new(false), async {
+            Ok(self.send("/models", None).await?.json().await?)
+        })?;
+        let mut out = Vec::new();
+        if let Some(data) = v.get("data").and_then(Value::as_array) {
+            for item in data {
+                if let Some(id) = item.get("id").and_then(Value::as_str) {
+                    out.push(id.to_string());
+                }
+            }
+        }
+        if out.is_empty() {
+            bail!("No models reported by Basalt");
+        }
+        Ok(out)
+    }
     pub fn connect(&mut self) -> Result<Health> {
         self.connect_with_cancel(&AtomicBool::new(false))
     }
