@@ -26,6 +26,9 @@ config.json
 
 # Generated images and model artifacts (never commit)
 generated/
+/*.png
+/*.jpg
+/*.jpeg
 models/
 *.gguf
 *.safetensors
