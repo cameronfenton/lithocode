@@ -457,6 +457,10 @@ impl Workspace {
                 bail!("Prompt must be 1-4000 characters")
             }
             reject_unsafe_text("prompt", &prompt)?;
+            let mut checkpoint = prop(input, "checkpoint");
+            if checkpoint.trim().is_empty() {
+                checkpoint = std::env::var("LITHO_IMAGE_MODEL").unwrap_or_default();
+            }
             let rel = prop(input, "path");
             let rel = if rel.is_empty() {
                 default_image_rel()?
@@ -473,7 +477,7 @@ impl Workspace {
                 bail!("Image generation declined")
             }
             self.check_policy()?;
-            let bytes = image_bytes(&prompt, cancel)?;
+            let bytes = image_bytes(&prompt, &checkpoint, cancel)?;
             let p = safe(&self.root, &rel)?;
             if let Some(parent) = p.parent() {
                 fs::create_dir_all(parent)?;
@@ -709,7 +713,7 @@ fn default_image_rel() -> Result<String> {
 /// The server is found in the user-local mcp.json; its generation tool is
 /// granted through the server's `imageTools` list. The reply must carry
 /// base64 PNG in `content[0].data` or a `data:image/png;base64,` text block.
-fn image_bytes(prompt: &str, cancel: &AtomicBool) -> Result<Vec<u8>> {
+fn image_bytes(prompt: &str, checkpoint: &str, cancel: &AtomicBool) -> Result<Vec<u8>> {
     use base64::Engine;
     let mut servers = crate::mcp::config()
         .context("No image backend configured. Add an MCP image server to mcp.json")?;
@@ -719,7 +723,10 @@ fn image_bytes(prompt: &str, cancel: &AtomicBool) -> Result<Vec<u8>> {
         .context("No image backend configured. Add imageTools to an MCP server in mcp.json")?;
     let tool = server.image_tools.first().cloned().unwrap_or_default();
     anyhow::ensure!(!tool.is_empty(), "Image tool name is empty");
-    let args = json!({"prompt": prompt});
+    let mut args = json!({"prompt": prompt});
+    if !checkpoint.trim().is_empty() {
+        args["checkpoint"] = json!(checkpoint.trim());
+    }
     anyhow::ensure!(
         serde_json::to_string(&args)?.len() <= 16384,
         "Image prompt too large"

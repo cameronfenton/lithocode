@@ -1,6 +1,6 @@
 [package]
 name = "litho-mobile"
-version = "0.5.8"
+version = "0.5.9"
 edition = "2024"
 publish = false
 license = "AGPL-3.0-only"
