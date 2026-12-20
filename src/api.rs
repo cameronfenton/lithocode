@@ -309,8 +309,8 @@ impl Basalt {
                                 blocks.push(None)
                             }
                             let b = &e["content_block"];
-                            if b["type"] == "text" {
-                                let s = b["text"].as_str().unwrap_or("");
+                            if b["type"] == "text" || b["type"] == "thinking" {
+                                let s = b["text"].as_str().or(b["thinking"].as_str()).unwrap_or("");
                                 blocks[i] = Some(Block::Text { text: s.into() });
                                 if !s.is_empty() {
                                     write(s)
@@ -336,7 +336,7 @@ impl Basalt {
                             if !s.is_empty() && first.is_none() {
                                 first = Some(Instant::now())
                             }
-                            if let Some(t) = d["text"].as_str()
+                            if let Some(t) = d["text"].as_str().or(d["thinking"].as_str())
                                 && let Some(Some(Block::Text { text })) = blocks.get_mut(i)
                             {
                                 text.push_str(t);
