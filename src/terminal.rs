@@ -2664,6 +2664,7 @@ mod tests {
     }
     #[test]
     fn startup_banner_is_two_columns_with_palette_and_facts() {
+        set_theme("red-panda").unwrap();
         let info = BannerInfo {
             model: "gpt-test",
             cwd: "/work/project",
