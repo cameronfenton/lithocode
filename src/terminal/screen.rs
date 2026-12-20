@@ -220,6 +220,12 @@ fn clip_framed(line: &str, cols: u16) -> String {
     out
 }
 
+/// Drop carriage returns from pre-rendered banner rows so each row prints on
+/// its own line without moving the cursor back to column zero.
+fn banner_row(line: &str) -> String {
+    line.trim_end_matches('\r').to_owned()
+}
+
 impl View {
     fn frame(
         &mut self,
@@ -234,7 +240,7 @@ impl View {
             let visible = clip(label, width);
             let x = unicode_width::UnicodeWidthStr::width(visible.as_str()) as u16;
             (vec![visible], x, 0)
-        } else if styled && cols >= 12 {
+        } else if styled && cols >= 12 && rows >= 4 {
             // The frame border already carries the mode pill, so the input row
             // shows one plain prompt marker. Inner rows leave room for the
             // borders (4 cells) plus the free last cell (no autowrap).
@@ -246,11 +252,14 @@ impl View {
             let (prefix, room) = prompt_layout(cols, self.auto, self.plan);
             composer_rows(draft, prefix, room, limit)
         };
-        let input = rows.saturating_sub(1 + input_rows.len() as u16);
+        // Reserve the hint row and the composer rows first, then fit the
+        // optional status row, suggestions and transcript into what is left.
+        let hint_row = usize::from(rows > 1);
+        let input = usize::from(rows).saturating_sub(input_rows.len() + hint_row);
         // A busy status gets its own row above the composer; the bottom hint
         // always keeps the context line visible.
-        let status_row = usize::from(!self.status.is_empty());
-        let available = usize::from(input).saturating_sub(status_row);
+        let status_row = usize::from(!self.status.is_empty() && input >= 1);
+        let available = input.saturating_sub(status_row);
         // Completion suggestions live in the frame just above the composer,
         // never in the transcript history.
         let popup = if overlay.is_none() {
@@ -267,13 +276,13 @@ impl View {
             if let Some(info) = self.banner.as_ref() {
                 // Two-column startup banner: logo left, facts right.
                 if let Some(banner) = startup_banner(info, cols, rows) {
-                    body = banner.lines().map(String::from).collect()
+                    body = banner.lines().map(banner_row).collect()
                 }
             }
             if body.is_empty()
-                && let Some(art) = panda_banner(cols, input)
+                && let Some(art) = panda_banner(cols, input as u16)
             {
-                body = art.lines().map(String::from).collect()
+                body = art.lines().map(banner_row).collect()
             }
         } else {
             let text = if self.partial.is_empty() {
@@ -311,18 +320,14 @@ impl View {
             }
         }
         for (i, item) in self.suggestions.iter().take(popup).enumerate() {
-            let text = clip(item, width.saturating_sub(2));
-            body.push(if styled {
-                if i == self.suggested {
-                    format!("{}› {text}{COMPOSER_RESET}", current_theme().accent)
-                } else {
-                    format!("  {text}")
-                }
-            } else if i == self.suggested {
-                format!("> {text}")
-            } else {
-                format!("  {text}")
-            });
+            let selected = i == self.suggested;
+            let row = match (styled, selected) {
+                (true, true) => format!("{}› {item}{COMPOSER_RESET}", current_theme().accent),
+                (true, false) => format!("  {item}"),
+                (false, true) => format!("> {item}"),
+                (false, false) => format!("  {item}"),
+            };
+            body.push(clip_framed(&row, width as u16));
         }
         if status_row > 0 {
             let ticks = self
@@ -338,7 +343,7 @@ impl View {
             });
         }
         body.extend(input_rows);
-        if rows > 1 {
+        if hint_row > 0 {
             let mut hint = if self.offset > 0 {
                 format!("↑ {} rows · PgDn to return", self.offset)
             } else if overlay.is_some_and(|s| s.starts_with("Approve?")) {
@@ -363,7 +368,7 @@ impl View {
                 hint
             });
         }
-        (body, x, input + caret)
+        (body, x, (input + usize::from(caret)) as u16)
     }
 }
 
@@ -664,6 +669,127 @@ mod tests {
         v.idle_ticks = 0;
         let (early, _, _) = v.frame((60, 20), &draft, None, true);
         assert!(!has_panda(&early));
+    }
+
+    #[test]
+    fn frame_fits_tiny_terminals_without_overflow() {
+        for (cols, rows) in [
+            (1u16, 1u16),
+            (1, 6),
+            (2, 2),
+            (3, 1),
+            (10, 3),
+            (12, 4),
+            (20, 4),
+            (20, 5),
+            (20, 6),
+            (40, 20),
+            (48, 10),
+            (60, 20),
+        ] {
+            for styled in [false, true] {
+                for status in ["", "Working"] {
+                    for text in ["", "hi界", "a long line that wraps around the terminal"] {
+                        let banner = BannerInfo {
+                            model: "a-very-long-model-name-for-narrow-screens",
+                            cwd: "/a/long/working/directory/path",
+                            branch: Some("feature/very-long-branch-name"),
+                            used: 1,
+                            budget: 10,
+                        };
+                        let mut v = View {
+                            banner: Some(banner),
+                            history: "old line".into(),
+                            context: "ctx".into(),
+                            status: status.into(),
+                            busy_since: Some(std::time::Instant::now()),
+                            suggestions: vec!["/yolo".into(), "/help".into()],
+                            idle_ticks: IDLE_TICKS_BEFORE_MASCOT + 3,
+                            auto: true,
+                            ..Default::default()
+                        };
+                        let mut draft = Draft::default();
+                        for c in text.chars() {
+                            draft.push(c);
+                        }
+                        let (frame, x, y) = v.frame((cols, rows), &draft, None, styled);
+                        let label = format!(
+                            "cols={cols} rows={rows} styled={styled} status={status:?} text={text:?}"
+                        );
+                        assert_eq!(frame.len(), usize::from(rows), "{label}");
+                        assert!(x < cols, "{label} x={x}");
+                        assert!(y < rows, "{label} y={y}");
+                        for row in &frame {
+                            assert!(
+                                !row.contains('\r') && !row.contains('\n'),
+                                "{label} row={row:?}"
+                            );
+                            let visible = strip_ansi(row);
+                            let width = unicode_width::UnicodeWidthStr::width(visible.as_str());
+                            assert!(
+                                width < usize::from(cols),
+                                "{label} row={visible:?} width={width}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn composer_cursor_tracks_wrapped_wide_text_inside_the_frame() {
+        let mut v = View {
+            context: "ctx".into(),
+            ..Default::default()
+        };
+        let mut draft = Draft::default();
+        for c in "界界界界界界界界界界".chars() {
+            draft.push(c);
+        }
+        draft.go(-3);
+        // At 21 columns the inner room is 14 cells: seven wide glyphs fill one
+        // row and the cursor sits directly after them, before the spacer.
+        let (frame, x, y) = v.frame((21, 14), &draft, None, true);
+        assert_eq!(strip_ansi(&frame[10]), "│ > 界界界界界界界 │");
+        assert_eq!((x, y), (18, 10));
+        // Other widths keep the cursor on a content row inside the border.
+        for cols in [12u16, 16, 25, 40] {
+            let (frame, x, y) = v.frame((cols, 14), &draft, None, true);
+            assert!(x < cols, "cols={cols} x={x}");
+            assert!(y < 14, "cols={cols} y={y}");
+            let row = strip_ansi(&frame[y as usize]);
+            assert!(
+                row.starts_with('│') && row.ends_with('│'),
+                "cols={cols} row={row:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn overlay_prompt_clips_and_places_cursor_inside_the_terminal() {
+        let label = "Approve? [y]es / [a]lways (this turn) / [N]o ";
+        for (cols, rows) in [(1u16, 1u16), (5, 2), (10, 3), (20, 4), (30, 6), (60, 8)] {
+            let mut v = View {
+                suggestions: vec!["/yolo".into()],
+                context: "ctx".into(),
+                ..Default::default()
+            };
+            let (frame, x, y) = v.frame((cols, rows), &Draft::default(), Some(label), true);
+            assert_eq!(frame.len(), usize::from(rows), "cols={cols} rows={rows}");
+            assert!(x < cols && y < rows, "cols={cols} rows={rows} x={x} y={y}");
+            for row in &frame {
+                let visible = strip_ansi(row);
+                assert!(
+                    unicode_width::UnicodeWidthStr::width(visible.as_str()) < usize::from(cols),
+                    "cols={cols} row={visible:?}"
+                );
+                assert!(
+                    !visible.contains("/yolo"),
+                    "suggestions must hide under an overlay"
+                );
+            }
+        }
     }
 
     #[test]

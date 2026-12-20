@@ -477,8 +477,10 @@ pub(super) fn startup_banner(info: &BannerInfo, cols: u16, rows: u16) -> Option<
     ));
     if let Some(branch) = info.branch {
         right.push(format!(
-            "{}git   {COMPOSER_RESET}{}{branch}{COMPOSER_RESET}",
-            theme.copper, theme.cream
+            "{}git   {COMPOSER_RESET}{}{}{COMPOSER_RESET}",
+            theme.copper,
+            theme.cream,
+            screen::clip(branch, right_width.saturating_sub(6))
         ));
     }
     let capacity = if info.budget == 0 {
@@ -491,8 +493,9 @@ pub(super) fn startup_banner(info: &BannerInfo, cols: u16, rows: u16) -> Option<
         theme.copper, theme.cream
     ));
     right.push(format!(
-        "{}/help · /model · /clear · /quit{COMPOSER_RESET}",
-        theme.charcoal
+        "{}{}{COMPOSER_RESET}",
+        theme.charcoal,
+        screen::clip("/help · /model · /clear · /quit", right_width)
     ));
     let height = right.len().min(7).min(rows);
     let mut out = String::new();
@@ -824,6 +827,7 @@ pub fn chat_with_persistence(
                     KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                         if !line.empty() {
                             line.clear();
+                            popup.refresh(&line);
                         } else {
                             break;
                         }
@@ -839,28 +843,38 @@ pub fn chat_with_persistence(
                             .modifiers
                             .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
                     {
-                        if let Err(e) = attachments::clipboard().and_then(|p| line.paste(p)) {
-                            writeln!(out, "\r\n{}", crate::tools::clean(&e.to_string()))?;
+                        match attachments::clipboard().and_then(|p| line.paste(p)) {
+                            Ok(()) => {
+                                popup.refresh(&line);
+                            }
+                            Err(e) => {
+                                writeln!(out, "\r\n{}", crate::tools::clean(&e.to_string()))?;
+                            }
                         }
                     }
                     KeyCode::Char('z') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                        line.undo()
+                        line.undo();
+                        popup.refresh(&line);
                     }
                     KeyCode::Char('y') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                        line.redo()
+                        line.redo();
+                        popup.refresh(&line);
                     }
                     KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                         let term = line.text();
                         if let Some(i) = ranked_recall(&recall, &term) {
                             recall_at = i;
                             line = recall[i].clone();
+                            popup.refresh(&line);
                         }
                     }
                     KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                        std::mem::swap(&mut line, &mut stash)
+                        std::mem::swap(&mut line, &mut stash);
+                        popup.refresh(&line);
                     }
                     KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                        line.clear()
+                        line.clear();
+                        popup.refresh(&line);
                     }
                     KeyCode::Char('o') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                         let expanded = toggle_details(&details);
@@ -897,6 +911,9 @@ pub fn chat_with_persistence(
                             popup.refresh(&Draft::default());
                         }
                         let draft = std::mem::take(&mut line);
+                        // The composer owns no suggestions once a turn starts;
+                        // stale popup rows must not linger during the reply.
+                        ui.suggest(&[], 0);
                         if let Some(path) = &draft_file
                             && saved
                         {
@@ -1691,6 +1708,7 @@ pub fn chat_with_persistence(
                     KeyCode::Tab if line.is_command() => {
                         if popup.active() {
                             popup.insert(&mut line);
+                            popup.refresh(&Draft::default());
                         } else {
                             let matches = complete_commands(agent.workspace.root(), &line.text());
                             if let [one] = matches.as_slice() {
@@ -1698,6 +1716,7 @@ pub fn chat_with_persistence(
                                 for c in one[line.text().len()..].chars() {
                                     line.push(c);
                                 }
+                                popup.refresh(&Draft::default());
                             } else if !matches.is_empty() {
                                 writeln!(out, "\r\n{}", matches.join("   "))?;
                             }
@@ -1769,11 +1788,14 @@ pub fn chat_with_persistence(
                     }
                     _ => {}
                 },
-                Event::Paste(s) => {
-                    if let Err(e) = line.paste(Paste::Text(s)) {
+                Event::Paste(s) => match line.paste(Paste::Text(s)) {
+                    Ok(()) => {
+                        popup.refresh(&line);
+                    }
+                    Err(e) => {
                         writeln!(out, "\r\n{e}")?;
                     }
-                }
+                },
                 // Reflow on rotation and mobile keyboard changes.
                 Event::Resize(_, _) => continue,
                 Event::Mouse(m) => match m.kind {
@@ -2088,6 +2110,7 @@ fn while_busy<T: Send>(
 ) -> Result<T> {
     use std::sync::{atomic::Ordering, mpsc};
     cancel.store(false, Ordering::Release);
+    ui.suggest(&[], 0);
     ui.status("Working");
     ui.draw(draft, None)?;
     let result = std::thread::scope(|scope| {
@@ -2756,6 +2779,75 @@ mod tests {
         assert!(art.starts_with("\r\n"));
         assert!(art.contains("\u{2580}") || art.contains("\u{2584}"));
     }
+    #[test]
+    fn startup_banner_clips_long_facts_and_hints_to_the_terminal_width() {
+        set_theme("red-panda").unwrap();
+        let info = BannerInfo {
+            model: "a-very-long-model-name-that-would-overflow-the-banner",
+            cwd: "/a/very/long/working/directory/path/that/overflows/the/right/column",
+            branch: Some("feature/a-very-long-branch-name-that-overflows"),
+            used: 1,
+            budget: 10,
+        };
+        let strip = |s: &str| {
+            let mut out = String::new();
+            let mut chars = s.chars().peekable();
+            while let Some(c) = chars.next() {
+                if c == '\x1b' {
+                    if chars.peek() == Some(&'[') {
+                        chars.next();
+                        for c in chars.by_ref() {
+                            if c.is_ascii_alphabetic() {
+                                break;
+                            }
+                        }
+                    }
+                } else {
+                    out.push(c);
+                }
+            }
+            out
+        };
+        for cols in [48u16, 52, 60, 80, 120] {
+            let banner = startup_banner(&info, cols, 24).unwrap();
+            for row in banner.split('\n') {
+                let visible = strip(row);
+                let width = unicode_width::UnicodeWidthStr::width(visible.as_str());
+                assert!(
+                    width < usize::from(cols),
+                    "cols={cols} row={visible:?} width={width}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn popup_refresh_after_programmatic_edits_drops_stale_suggestions() {
+        let mut popup = Popup::default();
+        let mut line = Draft::default();
+        for c in "/he".chars() {
+            line.push(c);
+            popup.refresh(&line);
+        }
+        assert!(popup.active());
+        // Clearing the draft (Ctrl+U) must close the popup so Enter submits
+        // the empty draft instead of inserting a stale command.
+        line.clear();
+        assert!(!popup.refresh(&line));
+        assert!(!popup.active() && !popup.exact_match(&line));
+        // Tab completion inserts the highlighted command and closes the list.
+        for c in "/he".chars() {
+            line.push(c);
+            popup.refresh(&line);
+        }
+        popup.insert(&mut line);
+        assert_eq!(line.text(), "/help");
+        assert!(!popup.refresh(&Draft::default()));
+        assert!(!popup.active());
+        // Enter now submits the completed command directly.
+        assert!(!popup.exact_match(&line));
+    }
+
     #[test]
     fn idle_red_panda_walks_bounces_and_turns_around() {
         let cols = 60;
