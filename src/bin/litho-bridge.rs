@@ -141,6 +141,11 @@ fn handle_turn(
             std::env::set_var("LITHO_IMAGE_MODEL", c);
         }
     }
+    if let Some(v) = body_video_model(body) {
+        unsafe {
+            std::env::set_var("LITHO_VIDEO_MODEL", v);
+        }
+    }
     let mut images: Vec<Attachment> = Vec::new();
     if let Some(encoded) = image64 {
         let bytes = STANDARD
@@ -251,6 +256,15 @@ fn handle_turn(
         );
     }
     Ok(json!({"answer":answer["answer"],"tools":tools}))
+}
+
+fn body_video_model(body: &[u8]) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_slice(body).ok()?;
+    value
+        .get("videoModel")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .filter(|s| !s.trim().is_empty())
 }
 
 fn percent_decode(s: &str) -> String {
