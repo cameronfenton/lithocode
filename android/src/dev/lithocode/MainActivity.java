@@ -273,18 +273,26 @@ public final class MainActivity extends Activity {
                 preview.setMaxHeight(dp(260));
                 preview.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
                 pad(preview,10,8,10,2);
+                android.widget.ProgressBar imgProgress=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleSmall);
+                imgProgress.setIndeterminate(true);
+                LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(24),dp(24));
+                ip.gravity=Gravity.CENTER_HORIZONTAL;
+                pad(imgProgress,10,8,10,2);
+                card.addView(imgProgress,ip);
                 card.addView(preview);
+                preview.setVisibility(View.GONE);
                 Button save=smallButton("SAVE IMAGE");
                 save.setEnabled(false);
                 card.addView(save,textLp(4));
                 final byte[][] holder=new byte[1][];
                 worker.submit(()->{
                     byte[] data=fetchImage(path);
-                    if (data == null) return;
+                    if (data == null) { runOnUiThread(()->imgProgress.setVisibility(View.GONE)); return; }
                     holder[0]=data;
                     Bitmap bmp=BitmapFactory.decodeByteArray(data,0,data.length);
                     runOnUiThread(()->{
-                        if (bmp != null) preview.setImageBitmap(bmp);
+                        imgProgress.setVisibility(View.GONE);
+                        if (bmp != null) { preview.setImageBitmap(bmp); preview.setVisibility(View.VISIBLE); }
                         save.setEnabled(true);
                         save.setOnClickListener(v->{ if (holder[0] != null) saveImage(holder[0]); });
                     });
