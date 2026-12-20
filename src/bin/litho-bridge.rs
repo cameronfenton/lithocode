@@ -194,12 +194,13 @@ fn percent_decode(s: &str) -> String {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(a), Some(b)) = (hex_digit(bytes[i + 1]), hex_digit(bytes[i + 2])) {
-                out.push(a << 4 | b);
-                i += 3;
-                continue;
-            }
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(a), Some(b)) = (hex_digit(bytes[i + 1]), hex_digit(bytes[i + 2]))
+        {
+            out.push(a << 4 | b);
+            i += 3;
+            continue;
         }
         if bytes[i] == b'+' {
             out.push(b' ');
@@ -221,7 +222,11 @@ fn hex_digit(b: u8) -> Option<u8> {
 }
 
 fn safe_image_path(cwd: &std::path::Path, rel: &str) -> Option<std::path::PathBuf> {
-    if rel.is_empty() || std::path::Path::new(rel).is_absolute() || rel.contains(':') || rel.contains('\0') {
+    if rel.is_empty()
+        || std::path::Path::new(rel).is_absolute()
+        || rel.contains(':')
+        || rel.contains('\0')
+    {
         return None;
     }
     let base = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
