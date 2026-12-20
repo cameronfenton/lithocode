@@ -62,6 +62,7 @@ public final class MainActivity extends Activity {
     private android.os.PowerManager.WakeLock wakeLock;
     private android.widget.Spinner modelSpinner, imageModelSpinner, videoModelSpinner;
     private android.widget.ProgressBar loadingBar;
+    private Button pickButton, pasteButton;
     private android.net.wifi.WifiManager.WifiLock wifiLock;
 
     @Override public void onCreate(Bundle state) {
@@ -134,9 +135,9 @@ public final class MainActivity extends Activity {
         addMessage("SYSTEM","Connect through your private network. Paste a prompt or attach an image to begin.",false);
 
         LinearLayout composer=column();composer.setBackgroundColor(PANEL);pad(composer,12,10,12,12);
-        LinearLayout attach=row();Button pick=smallButton("＋ IMAGE");attach.addView(pick,lp(102,38));pick.setOnClickListener(v->pickImage());
+        LinearLayout attach=row();pickButton=smallButton("＋ IMAGE");attach.addView(pickButton,lp(102,38));pickButton.setOnClickListener(v->pickImage());
         imageLabel=label("",12,ACCENT);pad(imageLabel,10,0,0,0);attach.addView(imageLabel,new LinearLayout.LayoutParams(0,-2,1));
-        Button paste=smallButton("PASTE");attach.addView(paste,lp(78,38));paste.setOnClickListener(v->pasteClipboard());composer.addView(attach);
+        pasteButton=smallButton("PASTE");attach.addView(pasteButton,lp(78,38));pasteButton.setOnClickListener(v->pasteClipboard());composer.addView(attach);
         promptField=new EditText(this);promptField.setTextColor(FG);promptField.setHintTextColor(MUTED);promptField.setHint("Ask Lithocode…");promptField.setTextSize(16);promptField.setGravity(Gravity.TOP|Gravity.START);promptField.setMinLines(3);promptField.setMaxLines(8);promptField.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);promptField.setBackground(surface(BG,9));pad(promptField,12,12,12,12);LinearLayout.LayoutParams ep=lp(-1,-2);ep.topMargin=dp(8);composer.addView(promptField,ep);
         LinearLayout actions=row();actions.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);TextView cancel=smallButton("CANCEL");cancel.setOnClickListener(v->cancelRequest());actions.addView(cancel,lp(90,42));sendButton=smallButton("SEND  ↑");sendButton.setTextColor(BG);sendButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ACCENT));LinearLayout.LayoutParams sp=lp(112,44);sp.leftMargin=dp(8);actions.addView(sendButton,sp);sendButton.setOnClickListener(v->send());composer.addView(actions);root.addView(composer);
     }
@@ -462,7 +463,7 @@ String answer=Bridge.send(url,token,content,attached,model,imageModel,videoModel
         try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Exception ignored) {}
         try { if (wifiLock != null && wifiLock.isHeld()) wifiLock.release(); } catch (Exception ignored) {}
     }
-    private void setBusy(boolean b){busy=b;sendButton.setText(b?"WORKING…":"SEND  ↑");sendButton.setEnabled(!b);if(loadingBar!=null)loadingBar.setVisibility(b?View.VISIBLE:View.GONE);if(promptField!=null)promptField.setEnabled(!b);if(b)setStatus("● "+Bridge.lastModel()+" · working…",MUTED);}
+    private void setBusy(boolean b){busy=b;sendButton.setText(b?"WORKING…":"SEND  ↑");sendButton.setEnabled(!b);if(loadingBar!=null)loadingBar.setVisibility(b?View.VISIBLE:View.GONE);if(promptField!=null)promptField.setEnabled(!b);if(pickButton!=null)pickButton.setEnabled(!b);if(pasteButton!=null)pasteButton.setEnabled(!b);if(b)setStatus("● "+Bridge.lastModel()+" · working…",MUTED);}
     private void restoreDraftIfUntouched(String draft){if(draft!=null&&!draft.isEmpty()&&promptField.getText().length()==0)promptField.setText(draft);}
     private void cancelRequest(){if(request!=null&&busy){String draft=inFlightDraft;generation++;request.cancel(true);Bridge.cancel();request=null;inFlightDraft="";if(thinkingBubble!=null){transcript.removeView(thinkingBubble);thinkingBubble=null;}restoreDraftIfUntouched(draft);        releaseLocks();setBusy(false);addMessage("SYSTEM","Request cancelled locally. The prompt was restored if the composer was still empty.",false);}}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
