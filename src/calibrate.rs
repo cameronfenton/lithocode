@@ -40,6 +40,8 @@ pub struct Config {
     /// Optional local directory for session history caches. Defaults to
     /// `<LITHO_HOME>/sessions` when unset.
     pub session_cache: Option<String>,
+    /// Optional directory for default image generation output.
+    pub image_output_dir: Option<String>,
 }
 pub fn home() -> PathBuf {
     std::env::var_os("LITHO_HOME")

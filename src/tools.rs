@@ -459,10 +459,7 @@ impl Workspace {
             reject_unsafe_text("prompt", &prompt)?;
             let rel = prop(input, "path");
             let rel = if rel.is_empty() {
-                format!(
-                    "generated/{}.png",
-                    SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis()
-                )
+                default_image_rel()?
             } else {
                 rel
             };
@@ -681,6 +678,32 @@ fn walk(root: &Path, cancel: &AtomicBool) -> Vec<String> {
 
 /// Maximum generated image size: 7 MiB, matching the Android bridge limit.
 const IMAGE_LIMIT: usize = 7 * 1024 * 1024;
+
+/// Resolve the directory for default `image_gen` output. The directory
+/// comes from the `image_output_dir` field in the user config; it
+/// defaults to `generated`.
+fn image_output_dir() -> String {
+    crate::calibrate::load_config()
+        .ok()
+        .and_then(|c| c.image_output_dir)
+        .map(|s| s.trim().trim_end_matches('/').to_owned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "generated".to_owned())
+}
+
+/// Default workspace-relative output path for `image_gen` when no `path` is
+/// given, using the resolved output directory.
+fn default_image_rel_in(dir: &str) -> String {
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    format!("{}/{}.png", dir, millis)
+}
+
+fn default_image_rel() -> Result<String> {
+    Ok(default_image_rel_in(&image_output_dir()))
+}
 
 /// Call the configured MCP image server and return PNG bytes.
 /// The server is found in the user-local mcp.json; its generation tool is
@@ -908,5 +931,12 @@ mod image_gen_tests {
             .filter_map(|s| s["name"].as_str())
             .collect();
         assert!(names.contains(&"image_gen"));
+    }
+
+    #[test]
+    fn default_image_rel_uses_configured_output_dir() {
+        let rel = default_image_rel_in("out");
+        assert!(rel.starts_with("out/"));
+        assert!(rel.ends_with(".png"));
     }
 }

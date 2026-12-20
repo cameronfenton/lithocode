@@ -216,6 +216,8 @@ Use `litho --help` to inspect flags. You can pipe text to a one-shot command.
 
 The optional `session_cache` field sets a local directory for session history caches. Relative paths are resolved against `LITHO_HOME`. When unset, the default `<LITHO_HOME>/sessions` is used.
 
+The optional `image_output_dir` field sets the default output directory for the `image_gen` tool. Relative paths are resolved against the workspace root. When unset, the default is `generated`.
+
 Run `litho-editor --help` for the newline-delimited JSON-RPC bridge. Start with `{"jsonrpc":"2.0","id":1,"method":"initialize"}`. The editor allows only none or read access. Cancellation tests cover stalled model health checks, token counts and streamed responses.
 
 ### Tasks and automation
