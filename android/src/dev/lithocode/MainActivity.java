@@ -294,7 +294,7 @@ public final class MainActivity extends Activity {
                 final byte[][] holder=new byte[1][];
                 worker.submit(()->{
                     byte[] data=fetchImage(path);
-                    if (data == null) { runOnUiThread(()->imgProgress.setVisibility(View.GONE)); return; }
+                    if (data == null) { runOnUiThread(()->{ imgProgress.setVisibility(View.GONE); TextView err=label("Could not load image",12,MUTED); pad(err,10,4,10,4); card.addView(err); }); return; }
                     holder[0]=data;
                     Bitmap bmp=BitmapFactory.decodeByteArray(data,0,data.length);
                     runOnUiThread(()->{
