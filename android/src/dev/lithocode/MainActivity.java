@@ -284,7 +284,12 @@ public final class MainActivity extends Activity {
                 preview.setVisibility(View.GONE);
                 Button save=smallButton("SAVE IMAGE");
                 save.setEnabled(false);
-                card.addView(save,textLp(4));
+                Button copyPath=smallButton("COPY PATH");
+                copyPath.setEnabled(false);
+                LinearLayout btnRow=row();
+                btnRow.addView(save,lp(110,42));
+                LinearLayout.LayoutParams cp=lp(110,42);cp.leftMargin=dp(8);btnRow.addView(copyPath,cp);
+                card.addView(btnRow,textLp(4));
                 final byte[][] holder=new byte[1][];
                 worker.submit(()->{
                     byte[] data=fetchImage(path);
@@ -296,6 +301,8 @@ public final class MainActivity extends Activity {
                         if (bmp != null) { preview.setImageBitmap(bmp); preview.setVisibility(View.VISIBLE); }
                         save.setEnabled(true);
                         save.setOnClickListener(v->{ if (holder[0] != null) saveImage(holder[0]); });
+                        copyPath.setEnabled(true);
+                        copyPath.setOnClickListener(v->{ ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE); cm.setPrimaryClip(ClipData.newPlainText("Lithocode path",path)); toast("Copied path"); });
                     });
                 });
             }
