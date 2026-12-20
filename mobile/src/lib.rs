@@ -156,11 +156,6 @@ fn dispatch(input: &Value) -> Result<Value> {
             {
                 body["model"] = json!(model);
             }
-            if let Some(ckpt) = input.get("checkpoint").and_then(Value::as_str)
-                .filter(|s| !s.trim().is_empty())
-            {
-                body["checkpoint"] = json!(ckpt);
-            }
             return Ok(json!({"url":format!("{origin}/turn"),"body":body}));
         }
     let Some(health) = input.get("health") else {
