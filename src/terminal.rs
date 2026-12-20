@@ -2565,7 +2565,7 @@ mod tests {
         std::fs::write(dir.path().join("CLAUDE.md"), "guidance").unwrap();
         assert_eq!(existing_guidance(dir.path()).as_deref(), Some("CLAUDE.md"));
         let report = serde_json::json!({
-            "version":"0.5.6",
+            "version":"0.5.7",
             "os":"linux",
             "arch":"x86_64",
             "modelConfigValid":true,
@@ -2575,7 +2575,7 @@ mod tests {
         });
         let card = doctor_card(&report);
         assert!(card.contains("Doctor"));
-        assert!(card.contains("version    0.5.6"));
+        assert!(card.contains("version    0.5.7"));
         assert!(card.contains("model      ok"));
         assert!(card.contains("policy     issue"));
         assert!(card.contains("offline    true"));
