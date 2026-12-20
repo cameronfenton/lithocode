@@ -19,6 +19,7 @@ Lithocode is an open-source, private **local AI coding agent** for **VS Code**, 
 | Works offline after setup | Yes | No | Varies |
 | Read-only plan mode and edit approvals | Yes | Varies | No |
 | Project guide and workspace tools | Yes | Varies | No |
+| Image generation from a text prompt | Yes, with an MCP image server | No | Limited |
 | VS Code sidebar, terminal and Android over Tailscale | Yes | Varies | Limited |
 | Cloud access off by default | Yes | No | Varies |
 | Open source, AGPL-3.0-only | Yes | No | Varies |
@@ -250,6 +251,8 @@ Use the [stdio transport](https://modelcontextprotocol.io/specification/2025-11-
 `litho mcp` lists configured names without starting servers. Run `litho mcp notes tools`, `litho mcp notes resources` or `litho mcp notes call lookup '{"q":"example"}'` to start a temporary process. Interactive `/mcp` accepts the same arguments. No model server is needed for the standalone commands. Use `litho mcp notes prompts` to discover named prompts. Discovery follows up to 16 pages and limits the catalogue to 1 MiB. Remove a grant from `readTools` to revoke it. Calls require a matching read-only annotation and recheck configuration before dispatch.
 
 **Trust the executable and every argument.** Servers run under your OS account and can access files and networks. Annotations are declarations, not isolation. Avoid secrets in command-line arguments. Results display locally and are never automatically sent to the model. Responses are limited to 1 MiB per line with a ten-second session timeout.
+
+**Image generation.** The `image_gen` workspace tool calls an MCP image server. Add the server's generation tool to its `imageTools` list. The tool takes a `prompt`, writes a PNG under the workspace, and returns the saved path.
 
 </details>
 

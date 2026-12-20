@@ -91,7 +91,7 @@ fn guidance(cwd: &std::path::Path, enabled: bool) -> String {
 }
 
 fn capture(tools: &mut Vec<Value>, name: &str, result: &Value) {
-    if tools.len() >= 8 || !matches!(name, "read_file" | "list_files" | "search") {
+    if tools.len() >= 8 || !matches!(name, "read_file" | "list_files" | "search" | "image_gen") {
         return;
     }
     let failed = result["is_error"] == true;
@@ -294,5 +294,18 @@ mod tests {
         assert!(parse_turn(br#"{"prompt":"hello","session":"abc-1"}"#).is_ok());
         assert!(parse_turn(br#"{"prompt":"hello","session":"../oops"}"#).is_err());
         assert!(parse_turn(br#"{"prompt":4}"#).is_err());
+    }
+}
+
+#[cfg(test)]
+mod image_gen_tests {
+    use super::*;
+
+    #[test]
+    fn capture_includes_image_gen() {
+        let mut tools = vec![];
+        capture(&mut tools, "image_gen", &json!({"content":"ok"}));
+        assert_eq!(tools.len(), 1);
+        assert_eq!(tools[0]["name"], "image_gen");
     }
 }

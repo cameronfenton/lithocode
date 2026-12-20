@@ -115,8 +115,33 @@ pub fn schemas(access: &str) -> Vec<Value> {
         ),
     ];
     if access != "read" {
-        v.extend([schema("edit_file","Replace one unique exact excerpt. Read the file first. Empty after removes the excerpt.",&["path","before","after"],&[]),schema("create_file","Create a new UTF-8 file. Cannot overwrite existing files.",&["path","content"],&[]),schema("shell","Run a command in the working directory. In ask mode the user must approve it first.",&["command"],&[])])
+        v.extend([
+            schema(
+                "edit_file",
+                "Replace one unique exact excerpt. Read the file first. Empty after removes the excerpt.",
+                &["path", "before", "after"],
+                &[],
+            ),
+            schema(
+                "create_file",
+                "Create a new UTF-8 file. Cannot overwrite existing files.",
+                &["path", "content"],
+                &[],
+            ),
+            schema(
+                "shell",
+                "Run a command in the working directory. In ask mode the user must approve it first.",
+                &["command"],
+                &[],
+            ),
+        ]);
     }
+    v.push(schema(
+        "image_gen",
+        "Generate an image from a text prompt using the configured MCP image server and save it under the workspace. Use when the user asks for an image, picture, illustration or artwork. Returns the saved relative path.",
+        &["prompt"],
+        &["path"],
+    ));
     v
 }
 pub fn schemas_with_policy(access: &str, policy: &Policy) -> Vec<Value> {
@@ -321,6 +346,7 @@ impl Workspace {
             "edit_file" => vec!["path", "before", "after"],
             "create_file" => vec!["path", "content"],
             "shell" => vec!["command"],
+            "image_gen" => vec!["prompt"],
             _ => vec![],
         };
         for k in required {
@@ -424,6 +450,46 @@ impl Workspace {
             }
             self.check_policy()?;
             return shell(&self.root, &cmd, cancel);
+        }
+        if name == "image_gen" {
+            let prompt = prop(input, "prompt");
+            if prompt.trim().is_empty() || prompt.len() > 4000 {
+                bail!("Prompt must be 1-4000 characters")
+            }
+            reject_unsafe_text("prompt", &prompt)?;
+            let rel = prop(input, "path");
+            let rel = if rel.is_empty() {
+                format!(
+                    "generated/{}.png",
+                    SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis()
+                )
+            } else {
+                rel
+            };
+            if !self.policy.allows_path(&rel) {
+                bail!("Path is denied by local policy");
+            }
+            if !self.permit(
+                &format!("Generate an image in {}?\n{prompt}", self.root.display()),
+                approve,
+            ) {
+                bail!("Image generation declined")
+            }
+            self.check_policy()?;
+            let bytes = image_bytes(&prompt, cancel)?;
+            let p = safe(&self.root, &rel)?;
+            if let Some(parent) = p.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let mut f = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&p)?;
+            f.write_all(&bytes)?;
+            return Ok(format!(
+                "Saved {rel} ({} bytes). Show it to the user with the path.",
+                bytes.len()
+            ));
         }
         let rel = prop(input, "path");
         if !self.policy.allows_path(&rel) {
@@ -613,6 +679,59 @@ fn walk(root: &Path, cancel: &AtomicBool) -> Vec<String> {
     files
 }
 
+/// Maximum generated image size: 7 MiB, matching the Android bridge limit.
+const IMAGE_LIMIT: usize = 7 * 1024 * 1024;
+
+/// Call the configured MCP image server and return PNG bytes.
+/// The server is found in the user-local mcp.json; its generation tool is
+/// granted through the server's `imageTools` list. The reply must carry
+/// base64 PNG in `content[0].data` or a `data:image/png;base64,` text block.
+fn image_bytes(prompt: &str, cancel: &AtomicBool) -> Result<Vec<u8>> {
+    use base64::Engine;
+    let mut servers = crate::mcp::config()
+        .context("No image backend configured. Add an MCP image server to mcp.json")?;
+    let (name, server) = servers
+        .iter_mut()
+        .find(|(_, s)| !s.image_tools.is_empty())
+        .context("No image backend configured. Add imageTools to an MCP server in mcp.json")?;
+    let tool = server.image_tools.first().cloned().unwrap_or_default();
+    anyhow::ensure!(!tool.is_empty(), "Image tool name is empty");
+    let args = json!({"prompt": prompt});
+    anyhow::ensure!(
+        serde_json::to_string(&args)?.len() <= 16384,
+        "Image prompt too large"
+    );
+    let reply = crate::mcp::call(
+        name,
+        server,
+        "tools/call",
+        json!({"name":tool,"arguments":args}),
+        cancel,
+    )?;
+    anyhow::ensure!(reply["isError"] != true, "Image server reported a failure");
+    let data = reply["content"]
+        .as_array()
+        .and_then(|items| {
+            items.iter().find_map(|item| {
+                item.get("data").and_then(Value::as_str).or_else(|| {
+                    (item["type"] == "text")
+                        .then(|| item["text"].as_str())?
+                        .and_then(|t| t.strip_prefix("data:image/png;base64,"))
+                })
+            })
+        })
+        .context("Image server returned no image data")?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .context("Image server sent invalid base64")?;
+    anyhow::ensure!(
+        bytes.len() <= IMAGE_LIMIT
+            && bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),
+        "Generated image is not a valid PNG under 7 MiB"
+    );
+    Ok(bytes)
+}
+
 fn shell(root: &Path, cmd: &str, cancel: &AtomicBool) -> Result<String> {
     use std::{
         io::{Read, Seek, SeekFrom},
@@ -774,5 +893,20 @@ mod shell_tests {
                 assert!(!root.join("leaked").exists());
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod image_gen_tests {
+    use super::*;
+
+    #[test]
+    fn image_gen_schema_is_exposed_in_read_mode() {
+        let available = schemas("read");
+        let names: Vec<&str> = available
+            .iter()
+            .filter_map(|s| s["name"].as_str())
+            .collect();
+        assert!(names.contains(&"image_gen"));
     }
 }

@@ -12,6 +12,7 @@
   - Claude cloud stream event parsing and sign-in/billing mode guards across CLI and VS Code extension.
   - Workspace executable guards and Remote SSH settings guidance.
   - Windows `cancellation_interrupts_running_command` startup timeout increased to 30s.
+  - Image generation: added an `image_gen` workspace tool that calls a configured MCP image server, exposes the tool in read/ask/auto schemas, captures its result in the bridge, and displays it in the shared mobile client; README documents `imageTools`.
 - **Verification:** `python tools/check_docs.py`, `python tools/github_smoke.py`, `npm --prefix vscode test` (35 tests), signed and unsigned Android builds, and `cargo +stable fmt --manifest-path mobile/Cargo.toml --check` passed during the v0.5.5 release.
 - **Open Items:**
   - Run live verification on a Remote SSH host. Local guard/doc checks passed, but a live host is still required.

@@ -18,16 +18,19 @@ use std::{
 const VERSION: &str = "2025-11-25";
 const LIMIT: u64 = 1_048_576;
 const USAGE: &str = "litho mcp [SERVER [tools|resources|prompts|call TOOL JSON]]";
-#[derive(Deserialize, PartialEq)]
+#[derive(Deserialize, PartialEq, Clone)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct Server {
+pub(crate) struct Server {
     command: PathBuf,
     #[serde(default)]
     args: Vec<String>,
     #[serde(default)]
     read_tools: Vec<String>,
+    /// Tools granted for image generation via the `image_gen` workspace tool.
+    #[serde(default)]
+    pub(crate) image_tools: Vec<String>,
 }
-fn config() -> Result<BTreeMap<String, Server>> {
+pub(crate) fn config() -> Result<BTreeMap<String, Server>> {
     let file = crate::calibrate::home().join("mcp.json");
     ensure!(
         file.is_absolute()
@@ -41,6 +44,81 @@ fn config() -> Result<BTreeMap<String, Server>> {
         "MCP configuration too large"
     );
     Ok(serde_json::from_slice(&fs::read(file)?)?)
+}
+pub(crate) fn call(
+    name: &str,
+    server: &Server,
+    method: &str,
+    params: Value,
+    cancel: &AtomicBool,
+) -> Result<Value> {
+    let exe = server.command.canonicalize()?;
+    ensure!(
+        server.command.is_absolute()
+            && exe.is_file()
+            && !exe.starts_with(std::env::current_dir()?.canonicalize()?),
+        "Use an absolute server executable outside the workspace"
+    );
+    let mut cmd = Command::new(exe);
+    cmd.args(&server.args)
+        .current_dir(crate::calibrate::home())
+        .env_clear();
+    for key in [
+        "PATH",
+        "HOME",
+        "USERPROFILE",
+        "SYSTEMROOT",
+        "TEMP",
+        "TMP",
+        "LANG",
+    ] {
+        if let Some(value) = std::env::var_os(key) {
+            cmd.env(key, value);
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let input = child.stdin.take().unwrap();
+    let output = child.stdout.take().unwrap();
+    let (send, recv) = mpsc::sync_channel(1);
+    let name = name.to_owned();
+    let server = server.clone();
+    let method = method.to_owned();
+    std::thread::spawn(move || {
+        let _ = send.send(session(input, output, &name, &server, &method, params));
+    });
+    let start = Instant::now();
+    let result = loop {
+        if cancel.load(Ordering::Relaxed) || start.elapsed() >= Duration::from_secs(120) {
+            break Err(anyhow::anyhow!("MCP cancelled or timed out"));
+        }
+        match recv.recv_timeout(Duration::from_millis(40)) {
+            Ok(v) => break v,
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(_) => break Err(anyhow::anyhow!("MCP worker stopped")),
+        }
+    };
+    #[cfg(unix)]
+    unsafe {
+        libc::killpg(child.id() as libc::pid_t, libc::SIGKILL);
+    }
+    #[cfg(windows)]
+    if child.try_wait().ok().flatten().is_none() {
+        let _ = Command::new("taskkill.exe")
+            .args(["/PID", &child.id().to_string(), "/T", "/F"])
+            .output();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    result
 }
 fn exchange(
     reader: &mut impl BufRead,

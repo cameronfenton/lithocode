@@ -46,7 +46,7 @@ fn bridge_answer(reply: &Value) -> Result<String> {
         .to_owned();
     if let Some(tools) = reply["tools"].as_array() {
         for tool in tools.iter().take(8) {
-            let Some(name @ ("read_file" | "list_files" | "search")) = tool["name"].as_str() else {
+            let Some(name @ ("read_file" | "list_files" | "search" | "image_gen")) = tool["name"].as_str() else {
                 continue;
             };
             let Some(content) = tool["content"].as_str() else {
@@ -281,5 +281,18 @@ mod tests {
         let mut v = direct();
         v["reply"] = json!({"content":[]});
         assert!(dispatch(&v).is_err());
+    }
+}
+
+#[cfg(test)]
+mod image_gen_bridge_tests {
+    use super::*;
+
+    #[test]
+    fn bridge_answer_shows_image_gen() {
+        let reply = json!({"answer":"ok","tools":[{"name":"image_gen","content":"Saved generated/a.png (10 bytes). Show it to the user with the path."}]});
+        let shown = bridge_answer(&reply).unwrap();
+        assert!(shown.contains("Tool: image_gen"));
+        assert!(shown.contains("Saved generated/a.png"));
     }
 }
