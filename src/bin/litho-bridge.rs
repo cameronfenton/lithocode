@@ -105,14 +105,14 @@ fn capture(tools: &mut Vec<Value>, name: &str, result: &Value) {
     tools.push(json!({"name":name,"content":content,"isError":failed,"truncated":truncated}));
 }
 
-fn workspace(cwd: &std::path::Path, read: bool) -> Result<Workspace> {
-    Workspace::new(cwd.to_path_buf(), if read { "read" } else { "none" }.into())
+fn workspace(cwd: &std::path::Path, access: &str) -> Result<Workspace> {
+    Workspace::new(cwd.to_path_buf(), access.into())
 }
 
 fn handle_turn(
     body: &[u8],
     cwd: &std::path::Path,
-    read: bool,
+    access: &str,
     sessions: &mut HashMap<String, Saved>,
 ) -> Result<Value> {
     let (prompt, image64, session) = parse_turn(body)?;
@@ -129,7 +129,7 @@ fn handle_turn(
         std::fs::write(file.path(), bytes)?;
         images.push(from_path(file.path())?);
     }
-    let ws = workspace(cwd, read).inspect_err(|_| sessions.clear())?;
+    let ws = workspace(cwd, access).inspect_err(|_| sessions.clear())?;
     sessions.retain(|_, s| {
         s.touched.elapsed() <= SESSION_TTL
             && s.agent.workspace.policy == ws.policy
@@ -161,7 +161,7 @@ fn handle_turn(
             }
         },
     )?;
-    let current = workspace(cwd, read).inspect_err(|_| sessions.clear())?;
+    let current = workspace(cwd, access).inspect_err(|_| sessions.clear())?;
     if current.policy != agent.workspace.policy {
         sessions.clear();
         bail!("Policy changed during turn");
@@ -192,7 +192,7 @@ fn serve_request(
     mut request: Request,
     token: &[u8],
     cwd: &std::path::Path,
-    read: bool,
+    access: &str,
     sessions: &mut HashMap<String, Saved>,
 ) {
     if !bearer(&request, token) {
@@ -219,24 +219,27 @@ fn serve_request(
         ));
         return;
     }
-    let result = handle_turn(&body, cwd, read, sessions);
+    let result = handle_turn(&body, cwd, access, sessions);
     let (status, payload) = match result {
         Ok(answer) => (200, answer),
-        Err(_) => (
-            400,
-            json!({"error":"Turn failed. Check request, host policy and model availability."}),
-        ),
+        Err(e) => {
+            eprintln!("turn error: {e:#}");
+            (400, json!({"error":format!("Turn failed: {e}")}))
+        }
     };
     let _ = request.respond(response(status, payload));
 }
 
 fn main() -> Result<()> {
     let mut read = false;
+    let mut auto = false;
     for arg in env::args().skip(1) {
         if arg == "--read" {
             read = true;
+        } else if arg == "--auto" {
+            auto = true;
         } else {
-            bail!("Usage: litho-bridge [--read]");
+            bail!("Usage: litho-bridge [--read|--auto]");
         }
     }
     let token = env::var("LITHO_BRIDGE_TOKEN").context("LITHO_BRIDGE_TOKEN is required")?;
@@ -245,11 +248,18 @@ fn main() -> Result<()> {
     }
     let server = Server::http("127.0.0.1:8787")
         .map_err(|e| anyhow::anyhow!("Could not bind local bridge: {e}"))?;
+    let access = if auto {
+        "auto"
+    } else if read {
+        "read"
+    } else {
+        "none"
+    };
     let cwd = env::current_dir()?;
     let token = token.into_bytes();
     let mut sessions = HashMap::new();
     for request in server.incoming_requests() {
-        serve_request(request, &token, &cwd, read, &mut sessions);
+        serve_request(request, &token, &cwd, access, &mut sessions);
     }
     Ok(())
 }

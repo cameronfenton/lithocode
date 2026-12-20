@@ -245,12 +245,21 @@ fn session(
     }
     let mut matches = items.iter().filter(|item| item["name"] == params["name"]);
     let entry = matches.next().context("Unknown MCP tool")?;
+    let is_image_tool = server
+        .image_tools
+        .iter()
+        .any(|tool| tool == params["name"].as_str().unwrap_or_default());
     ensure!(
-        matches.next().is_none()
-            && entry["annotations"]["readOnlyHint"] == true
-            && entry["annotations"]["destructiveHint"] != true,
+        matches.next().is_none(),
         "Tool is ambiguous or lacks a read-only annotation"
     );
+    if !is_image_tool {
+        ensure!(
+            entry["annotations"]["readOnlyHint"] == true
+                && entry["annotations"]["destructiveHint"] != true,
+            "Tool is ambiguous or lacks a read-only annotation"
+        );
+    }
     let response = exchange(&mut reader, &mut input, 18, method, params)?;
     ensure!(response["isError"] != true, "MCP tool reported a failure");
     Ok(response)
