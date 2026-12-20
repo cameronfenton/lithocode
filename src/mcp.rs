@@ -63,14 +63,26 @@ pub(crate) fn call(
     cmd.args(&server.args)
         .current_dir(crate::calibrate::home())
         .env_clear();
+    // Put the server's own directory on PATH so sibling binaries (for example
+    // comfy-cli next to comfy-mcp) can be found by the MCP server.
+    let mut path_entries: Vec<PathBuf> = Vec::new();
+    if let Some(dir) = server.command.parent() {
+        path_entries.push(dir.to_path_buf());
+    }
+    if let Some(value) = std::env::var_os("PATH") {
+        path_entries.extend(std::env::split_paths(&value));
+    }
+    if let Ok(joined) = std::env::join_paths(path_entries) {
+        cmd.env("PATH", joined);
+    }
     for key in [
-        "PATH",
         "HOME",
         "USERPROFILE",
         "SYSTEMROOT",
         "TEMP",
         "TMP",
         "LANG",
+        "COMFY_BIN",
     ] {
         if let Some(value) = std::env::var_os(key) {
             cmd.env(key, value);
@@ -288,14 +300,26 @@ pub fn run(args: &[String], cancel: &AtomicBool) -> Result<String> {
     cmd.args(&server.args)
         .current_dir(crate::calibrate::home())
         .env_clear();
+    // Put the server's own directory on PATH so sibling binaries (for example
+    // comfy-cli next to comfy-mcp) can be found by the MCP server.
+    let mut path_entries: Vec<PathBuf> = Vec::new();
+    if let Some(dir) = server.command.parent() {
+        path_entries.push(dir.to_path_buf());
+    }
+    if let Some(value) = std::env::var_os("PATH") {
+        path_entries.extend(std::env::split_paths(&value));
+    }
+    if let Ok(joined) = std::env::join_paths(path_entries) {
+        cmd.env("PATH", joined);
+    }
     for key in [
-        "PATH",
         "HOME",
         "USERPROFILE",
         "SYSTEMROOT",
         "TEMP",
         "TMP",
         "LANG",
+        "COMFY_BIN",
     ] {
         if let Some(value) = std::env::var_os(key) {
             cmd.env(key, value);
