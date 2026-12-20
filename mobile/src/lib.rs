@@ -125,7 +125,11 @@ fn dispatch(input: &Value) -> Result<Value> {
             }
         }
         let model = if direct {
-            if let Some(m) = input.get("model").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+            if let Some(m) = input
+                .get("model")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+            {
                 m.to_string()
             } else {
                 input
@@ -145,31 +149,39 @@ fn dispatch(input: &Value) -> Result<Value> {
     if image.is_some_and(|s| s.len() > 9_786_712) {
         return Err("Image too large.");
     }
-            if !direct {
-            let mut body =
-                json!({"prompt":prompt,"session":input["session"].as_str().ok_or("Missing session")?});
-            if let Some(data) = image {
-                body["image"] = json!(data);
-            }
-            if let Some(model) = input.get("model").and_then(Value::as_str)
-                .filter(|s| !s.trim().is_empty())
-            {
-                body["model"] = json!(model);
-            }
-            if let Some(ckpt) = input.get("checkpoint").and_then(Value::as_str)
-                .filter(|s| !s.trim().is_empty())
-            {
-                body["checkpoint"] = json!(ckpt);
-            }
-            return Ok(json!({"url":format!("{origin}/turn"),"body":body}));
+    if !direct {
+        let mut body =
+            json!({"prompt":prompt,"session":input["session"].as_str().ok_or("Missing session")?});
+        if let Some(data) = image {
+            body["image"] = json!(data);
         }
+        if let Some(model) = input
+            .get("model")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+        {
+            body["model"] = json!(model);
+        }
+        if let Some(ckpt) = input
+            .get("checkpoint")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+        {
+            body["checkpoint"] = json!(ckpt);
+        }
+        return Ok(json!({"url":format!("{origin}/turn"),"body":body}));
+    }
     let Some(health) = input.get("health") else {
         return Ok(json!({"url":format!("{origin}/health")}));
     };
     if health["loaded"] != true {
         return Err("Wait for the model to load.");
     }
-    let model = if let Some(m) = input.get("model").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+    let model = if let Some(m) = input
+        .get("model")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+    {
         m
     } else {
         health["model"].as_str().ok_or("Missing model name")?
