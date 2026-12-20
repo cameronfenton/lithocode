@@ -160,15 +160,52 @@ fn handle_turn(
             && s.agent.workspace.policy == ws.policy
             && s.agent.workspace.access == ws.access
     });
-    let mut agent = if let Some(saved) = session.as_ref().and_then(|id| sessions.remove(id)) {
-        saved.agent
+    // Resolve which backend (Basalt or llama.cpp) and raw model name the request targets.
+    let (backend, raw_model) = match model.as_deref() {
+        Some(m) if m.starts_with("llama:") => ("llama", m.trim_start_matches("llama:").to_string()),
+        Some(m) if m.starts_with("basalt:") => {
+            ("basalt", m.trim_start_matches("basalt:").to_string())
+        }
+        Some(m) if !m.trim().is_empty() => ("basalt", m.to_string()),
+        _ => ("basalt", String::new()),
+    };
+    let target_url = if backend == "llama" {
+        std::env::var("LLAMA_URL").unwrap_or_else(|_| "http://127.0.0.1:8081".into())
     } else {
-        let mut basalt = Basalt::new()?;
-        basalt.connect()?;
+        std::env::var("LITHO_URL")
+            .or_else(|_| std::env::var("BDEV_URL"))
+            .unwrap_or_else(|_| "http://127.0.0.1:8080".into())
+    };
+    let mut agent = if let Some(saved) = session.as_ref().and_then(|id| sessions.remove(id)) {
+        if saved.agent.api.url == target_url {
+            saved.agent
+        } else {
+            // Backend changed; start a fresh agent (history resets).
+            let mut basalt = Basalt::at(&target_url)?;
+            if backend == "basalt" {
+                basalt.connect()?;
+            } else {
+                if !raw_model.is_empty() {
+                    basalt.model = raw_model.clone();
+                }
+                basalt.capacity = 8192;
+            }
+            Agent::new(basalt, ws, 64 * 1024, "fast".into())
+        }
+    } else {
+        let mut basalt = Basalt::at(&target_url)?;
+        if backend == "basalt" {
+            basalt.connect()?;
+        } else {
+            if !raw_model.is_empty() {
+                basalt.model = raw_model.clone();
+            }
+            basalt.capacity = 8192;
+        }
         Agent::new(basalt, ws, 64 * 1024, "fast".into())
     };
-    if let Some(m) = model.as_deref() {
-        agent.api.model = m.to_string();
+    if !raw_model.is_empty() {
+        agent.api.model = raw_model;
     }
     let enabled = !agent.workspace.schemas().is_empty();
     agent.instructions = Some(guidance(cwd, enabled));
@@ -363,13 +400,38 @@ fn serve_request(
             return;
         }
         if url == "/models" || url.starts_with("/models?") {
-            match Basalt::new().and_then(|b| b.models()) {
-                Ok(models) => {
-                    let _ = request.respond(response(200, json!({"data": models.iter().map(|m| json!({"id": m})).collect::<Vec<_>>() })));
+            let mut data: Vec<Value> = Vec::new();
+            // Basalt backend.
+            let basalt_url = std::env::var("LITHO_URL")
+                .or_else(|_| std::env::var("BDEV_URL"))
+                .unwrap_or_else(|_| "http://127.0.0.1:8080".into());
+            if let Ok(b) = Basalt::at(&basalt_url)
+                && let Ok(models) = b.models()
+            {
+                for m in models {
+                    data.push(json!({"id": format!("basalt:{}", m)}));
                 }
-                Err(e) => {
-                    let _ = request.respond(response(502, json!({"error": format!("{e}")})));
+            }
+            // llama.cpp backend (optional).
+            let llama_url =
+                std::env::var("LLAMA_URL").unwrap_or_else(|_| "http://127.0.0.1:8081".into());
+            let client = reqwest::blocking::Client::new();
+            if let Ok(resp) = client
+                .get(format!("{}/v1/models", llama_url.trim_end_matches('/')))
+                .send()
+                && let Ok(v) = resp.json::<Value>()
+                && let Some(arr) = v.get("data").and_then(Value::as_array)
+            {
+                for item in arr {
+                    if let Some(id) = item.get("id").and_then(Value::as_str) {
+                        data.push(json!({"id": format!("llama:{}", id)}));
+                    }
                 }
+            }
+            if data.is_empty() {
+                let _ = request.respond(response(502, json!({"error": "No models available"})));
+            } else {
+                let _ = request.respond(response(200, json!({"data": data })));
             }
             return;
         }
