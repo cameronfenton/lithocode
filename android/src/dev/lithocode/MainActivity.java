@@ -444,7 +444,7 @@ String answer=Bridge.send(url,token,content,attached,model,imageModel,videoModel
         try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Exception ignored) {}
         try { if (wifiLock != null && wifiLock.isHeld()) wifiLock.release(); } catch (Exception ignored) {}
     }
-    private void setBusy(boolean b){busy=b;sendButton.setText(b?"WORKING…":"SEND  ↑");sendButton.setEnabled(!b);if(loadingBar!=null)loadingBar.setVisibility(b?View.VISIBLE:View.GONE);if(promptField!=null)promptField.setEnabled(!b);}
+    private void setBusy(boolean b){busy=b;sendButton.setText(b?"WORKING…":"SEND  ↑");sendButton.setEnabled(!b);if(loadingBar!=null)loadingBar.setVisibility(b?View.VISIBLE:View.GONE);if(promptField!=null)promptField.setEnabled(!b);if(b)setStatus("● "+Bridge.lastModel()+" · working…",MUTED);}
     private void restoreDraftIfUntouched(String draft){if(draft!=null&&!draft.isEmpty()&&promptField.getText().length()==0)promptField.setText(draft);}
     private void cancelRequest(){if(request!=null&&busy){String draft=inFlightDraft;generation++;request.cancel(true);Bridge.cancel();request=null;inFlightDraft="";restoreDraftIfUntouched(draft);        releaseLocks();setBusy(false);addMessage("SYSTEM","Request cancelled locally. The prompt was restored if the composer was still empty.",false);}}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
