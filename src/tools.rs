@@ -732,21 +732,50 @@ fn image_bytes(prompt: &str, cancel: &AtomicBool) -> Result<Vec<u8>> {
         cancel,
     )?;
     anyhow::ensure!(reply["isError"] != true, "Image server reported a failure");
-    let data = reply["content"]
-        .as_array()
-        .and_then(|items| {
-            items.iter().find_map(|item| {
-                item.get("data").and_then(Value::as_str).or_else(|| {
-                    (item["type"] == "text")
-                        .then(|| item["text"].as_str())?
-                        .and_then(|t| t.strip_prefix("data:image/png;base64,"))
-                })
-            })
-        })
-        .context("Image server returned no image data")?;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(data)
-        .context("Image server sent invalid base64")?;
+    // The MCP image server may return either inline base64 PNG data or a JSON
+    // result pointing at a generated file on disk. Accept both.
+    let mut bytes: Option<Vec<u8>> = None;
+    if let Some(items) = reply["content"].as_array() {
+        // Inline base64 first.
+        for item in items {
+            if let Some(data) = item.get("data").and_then(Value::as_str)
+                && let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(data)
+            {
+                bytes = Some(decoded);
+                break;
+            }
+            let is_text = item.get("type").and_then(Value::as_str) == Some("text");
+            if !is_text {
+                continue;
+            }
+            let Some(text) = item.get("text").and_then(Value::as_str) else {
+                continue;
+            };
+            if let Some(stripped) = text.strip_prefix("data:image/png;base64,")
+                && let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(stripped)
+            {
+                bytes = Some(decoded);
+                break;
+            }
+            // JSON result with an "outputs" array of file paths.
+            if let Ok(json) = serde_json::from_str::<Value>(text) {
+                if let Some(outputs) = json.get("outputs").and_then(Value::as_array) {
+                    for out in outputs {
+                        let Some(path) = out.as_str() else { continue };
+                        let Ok(file_bytes) = std::fs::read(path) else {
+                            continue;
+                        };
+                        bytes = Some(file_bytes);
+                        break;
+                    }
+                }
+                if bytes.is_some() {
+                    break;
+                }
+            }
+        }
+    }
+    let bytes = bytes.context("Image server returned no image data")?;
     anyhow::ensure!(
         bytes.len() <= IMAGE_LIMIT
             && bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),

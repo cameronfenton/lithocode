@@ -29,6 +29,9 @@ pub(crate) struct Server {
     /// Tools granted for image generation via the `image_gen` workspace tool.
     #[serde(default)]
     pub(crate) image_tools: Vec<String>,
+    /// Extra environment variables forwarded to the MCP subprocess.
+    #[serde(default)]
+    pub(crate) env: BTreeMap<String, String>,
 }
 pub(crate) fn config() -> Result<BTreeMap<String, Server>> {
     let file = crate::calibrate::home().join("mcp.json");
@@ -87,6 +90,9 @@ pub(crate) fn call(
         if let Some(value) = std::env::var_os(key) {
             cmd.env(key, value);
         }
+    }
+    for (key, value) in &server.env {
+        cmd.env(key, value);
     }
     #[cfg(unix)]
     {
@@ -324,6 +330,9 @@ pub fn run(args: &[String], cancel: &AtomicBool) -> Result<String> {
         if let Some(value) = std::env::var_os(key) {
             cmd.env(key, value);
         }
+    }
+    for (key, value) in &server.env {
+        cmd.env(key, value);
     }
     #[cfg(unix)]
     {
