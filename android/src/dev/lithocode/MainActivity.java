@@ -202,7 +202,73 @@ public final class MainActivity extends Activity {
         TextView header=label("▸ Tool: "+name,12,ACCENT);header.setTypeface(Typeface.DEFAULT,Typeface.BOLD);pad(header,10,8,10,8);
         TextView content=label(body,13,FG);content.setTextIsSelectable(true);content.setVisibility(View.GONE);pad(content,10,0,10,10);
         header.setOnClickListener(v->{boolean open=content.getVisibility()==View.VISIBLE;content.setVisibility(open?View.GONE:View.VISIBLE);header.setText((open?"▸ ":"▾ ")+"Tool: "+name);});
-        card.addView(header);card.addView(content);parent.addView(card,textLp(5));
+        card.addView(header);card.addView(content);
+        if ("image_gen".equals(name)) {
+            String path=parseImagePath(body);
+            if (path != null) {
+                android.widget.ImageView preview=new android.widget.ImageView(this);
+                preview.setAdjustViewBounds(true);
+                preview.setMaxHeight(dp(260));
+                preview.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                pad(preview,10,8,10,2);
+                card.addView(preview);
+                Button save=smallButton("SAVE IMAGE");
+                save.setEnabled(false);
+                card.addView(save,textLp(4));
+                final byte[][] holder=new byte[1][];
+                worker.submit(()->{
+                    byte[] data=fetchImage(path);
+                    if (data == null) return;
+                    holder[0]=data;
+                    Bitmap bmp=BitmapFactory.decodeByteArray(data,0,data.length);
+                    runOnUiThread(()->{
+                        if (bmp != null) preview.setImageBitmap(bmp);
+                        save.setEnabled(true);
+                        save.setOnClickListener(v->{ if (holder[0] != null) saveImage(holder[0]); });
+                    });
+                });
+            }
+        }
+        parent.addView(card,textLp(5));
+    }
+    private String parseImagePath(String body){
+        if (body == null) return null;
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("Saved\\s+(.+?)\\s+\\(").matcher(body);
+        if (m.find()) return m.group(1).trim();
+        return null;
+    }
+    private byte[] fetchImage(String path){
+        try {
+            String url=urlField.getText().toString().trim();
+            String token=tokenField.getText().toString();
+            if (!url.startsWith("https://")) return null;
+            String q=java.net.URLEncoder.encode(path,"UTF-8");
+            javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL(url+"/image?path="+q).openConnection();
+            c.setConnectTimeout(15000); c.setReadTimeout(60000);
+            c.setUseCaches(false);
+            if (!token.isEmpty()) c.setRequestProperty("Authorization","Bearer "+token);
+            if (c.getResponseCode() != 200) return null;
+            java.io.InputStream in=c.getInputStream();
+            java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+            byte[] buf=new byte[8192]; int n;
+            while ((n=in.read(buf)) != -1) { out.write(buf,0,n); if (out.size() > 10*1024*1024) return null; }
+            in.close(); c.disconnect();
+            return out.toByteArray();
+        } catch (Exception e) { return null; }
+    }
+    private void saveImage(byte[] data){
+        try {
+            String name="lithocode_"+System.currentTimeMillis()+".png";
+            android.content.ContentValues values=new android.content.ContentValues();
+            values.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME,name);
+            values.put(android.provider.MediaStore.Images.Media.MIME_TYPE,"image/png");
+            values.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH,android.os.Environment.DIRECTORY_PICTURES+"/Lithocode");
+            android.net.Uri uri=getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
+            if (uri == null) throw new Exception("no uri");
+            java.io.OutputStream os=getContentResolver().openOutputStream(uri);
+            os.write(data); os.close();
+            toast("Saved to Pictures/Lithocode");
+        } catch (Exception e) { toast("Could not save image"); }
     }
     private void renderMarkdown(LinearLayout bubble,String text){
         String[] lines=text.replace("\r\n","\n").split("\n",-1);

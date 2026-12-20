@@ -189,6 +189,130 @@ fn handle_turn(
     Ok(json!({"answer":answer["answer"],"tools":tools}))
 }
 
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(a), Some(b)) = (hex_digit(bytes[i + 1]), hex_digit(bytes[i + 2])) {
+                out.push(a << 4 | b);
+                i += 3;
+                continue;
+            }
+        }
+        if bytes[i] == b'+' {
+            out.push(b' ');
+        } else {
+            out.push(bytes[i]);
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_digit(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn safe_image_path(cwd: &std::path::Path, rel: &str) -> Option<std::path::PathBuf> {
+    if rel.is_empty() || std::path::Path::new(rel).is_absolute() || rel.contains(':') || rel.contains('\0') {
+        return None;
+    }
+    let base = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
+    let mut p = cwd.to_path_buf();
+    for c in rel.split(['/', '\\']) {
+        if c.is_empty() || c == "." || c == ".." {
+            return None;
+        }
+        p.push(c);
+        if let Ok(m) = std::fs::symlink_metadata(&p) {
+            if m.file_type().is_symlink() {
+                return None;
+            }
+            if let Ok(canon) = std::fs::canonicalize(&p)
+                && !canon.starts_with(&base)
+            {
+                return None;
+            }
+        }
+    }
+    let ext = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif") {
+        return None;
+    }
+    if !p.is_file() {
+        return None;
+    }
+    let canon = std::fs::canonicalize(&p).ok()?;
+    if !canon.starts_with(&base) {
+        return None;
+    }
+    Some(p)
+}
+
+fn serve_image(request: Request, query: &str, cwd: &std::path::Path) {
+    let mut path_value: Option<String> = None;
+    let q = query.strip_prefix('?').unwrap_or("");
+    for pair in q.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let mut kv = pair.splitn(2, '=');
+        let key = kv.next().unwrap_or("");
+        let val = kv.next().unwrap_or("");
+        if key == "path" {
+            path_value = Some(percent_decode(val));
+        }
+    }
+    let Some(rel) = path_value else {
+        let _ = request.respond(response(400, json!({"error":"Missing path"})));
+        return;
+    };
+    let Some(full) = safe_image_path(cwd, &rel) else {
+        let _ = request.respond(response(404, json!({"error":"Not found"})));
+        return;
+    };
+    let bytes = match std::fs::read(&full) {
+        Ok(b) => b,
+        Err(_) => {
+            let _ = request.respond(response(404, json!({"error":"Not found"})));
+            return;
+        }
+    };
+    if bytes.len() > 10 * 1024 * 1024 {
+        let _ = request.respond(response(413, json!({"error":"Too large"})));
+        return;
+    }
+    let content_type = match full
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("png") => "image/png",
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
+        _ => "application/octet-stream",
+    };
+    let resp = Response::from_data(bytes)
+        .with_status_code(StatusCode(200))
+        .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap())
+        .with_header(Header::from_bytes("Connection", "close").unwrap())
+        .with_header(Header::from_bytes("Content-Type", content_type).unwrap());
+    let _ = request.respond(resp);
+}
+
 fn serve_request(
     mut request: Request,
     token: &[u8],
@@ -200,8 +324,17 @@ fn serve_request(
         let _ = request.respond(response(401, json!({"error":"Unauthorized"})));
         return;
     }
-    if request.method() == &Method::Get && request.url() == "/health" {
-        let _ = request.respond(response(200, json!({"status":"ok"})));
+    if request.method() == &Method::Get {
+        let url = request.url().to_string();
+        if url == "/health" {
+            let _ = request.respond(response(200, json!({"status":"ok"})));
+            return;
+        }
+        if let Some(rest) = url.strip_prefix("/image") {
+            serve_image(request, rest, cwd);
+            return;
+        }
+        let _ = request.respond(response(404, json!({"error":"Not found"})));
         return;
     }
     if request.method() != &Method::Post || request.url() != "/turn" {
