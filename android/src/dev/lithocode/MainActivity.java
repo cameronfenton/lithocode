@@ -172,6 +172,7 @@ public final class MainActivity extends Activity {
                 if (text != null) populateSpinner(modelSpinner,text,getSharedPreferences("connection",MODE_PRIVATE).getString("model",""),"model");
                 if (imgs != null) populateSpinner(imageModelSpinner,imgs,getSharedPreferences("connection",MODE_PRIVATE).getString("imageModel",""),"imageModel");
                 if (vids != null) populateSpinner(videoModelSpinner,vids,getSharedPreferences("connection",MODE_PRIVATE).getString("videoModel",""),"videoModel");
+                if (text == null && imgs == null && vids == null) setStatus("● Could not load models",MUTED);
                 if(loadingBar!=null) loadingBar.setVisibility(View.GONE);
             });
         });
