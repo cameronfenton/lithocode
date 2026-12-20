@@ -51,6 +51,7 @@ public final class MainActivity extends Activity {
     private TextView imageLabel, sendButton, statusPill;
     private final List<String> sessionNames = new ArrayList<>(Arrays.asList("Current session"));
     private final Map<String, String> sessionDrafts = new HashMap<>();
+    private final Map<String, List<String[]>> sessionMessages = new HashMap<>();
     private int activeSession = 0;
     private Uri imageUri;
     private boolean busy;
@@ -111,7 +112,7 @@ public final class MainActivity extends Activity {
         }
         Button settings=new Button(this);settings.setText("SETUP");settings.setTextColor(ACCENT);settings.setTextSize(11);settings.setBackgroundTintList(android.content.res.ColorStateList.valueOf(BG));header.addView(settings,lp(82,42));settings.setOnClickListener(v->toggleSetup());root.addView(header);
         LinearLayout statusRow=row();pad(statusRow,18,0,18,9);statusRow.setBackgroundColor(BG);
-        statusPill=label("● Ready · local · -- ms",11,ACCENT);statusPill.setBackground(surface(PANEL,999));pad(statusPill,10,5,10,5);statusRow.addView(statusPill,new LinearLayout.LayoutParams(0,-2,1));
+        statusPill=label("● Ready · local · -- ms",11,ACCENT);statusPill.setBackground(surface(PANEL,999));pad(statusPill,10,5,10,5);statusPill.setSingleLine(true);statusPill.setEllipsize(android.text.TextUtils.TruncateAt.END);statusRow.addView(statusPill,new LinearLayout.LayoutParams(0,-2,1));
         Button sessions=smallButton("SESSIONS");sessions.setTextSize(10);LinearLayout.LayoutParams sl=lp(94,34);sl.leftMargin=dp(8);sessions.setOnClickListener(v->showSessions());statusRow.addView(sessions,sl);root.addView(statusRow);
 
         LinearLayout setup=column();setup.setTag("setup");setup.setBackgroundColor(PANEL);pad(setup,16,8,16,14);
@@ -162,7 +163,9 @@ public final class MainActivity extends Activity {
     private View findSetup(android.view.ViewGroup g){for(int i=0;i<g.getChildCount();i++){View v=g.getChildAt(i);if("setup".equals(v.getTag()))return v;if(v instanceof android.view.ViewGroup){View x=findSetup((android.view.ViewGroup)v);if(x!=null)return x;}}return null;}
 
     private LinearLayout.LayoutParams textLp(int top){LinearLayout.LayoutParams p=lp(-1,-2);p.topMargin=dp(top);return p;}
-    private void addMessage(String who,String text,boolean user){LinearLayout bubble=column();bubble.setBackground(surface(user?USER_BUBBLE:PANEL,12));pad(bubble,14,12,14,12);TextView head=label(who,10,user?ACCENT:MUTED);head.setTypeface(Typeface.DEFAULT,Typeface.BOLD);bubble.addView(head);TextView body=label(text,15,FG);body.setTextIsSelectable(true);body.setLineSpacing(dp(2),1.08f);LinearLayout.LayoutParams bp=lp(-1,-2);bp.topMargin=dp(5);bubble.addView(body,bp);LinearLayout.LayoutParams item=lp(-1,-2);item.bottomMargin=dp(10);transcript.addView(bubble,item);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
+    private void addMessage(String who,String text,boolean user){recordMessage("msg",who,user?"1":"0",text);showMessage(who,text,user);}
+    private void recordMessage(String kind,String who,String user,String text){sessionMessages.computeIfAbsent(sessionNames.get(activeSession),k->new ArrayList<>()).add(new String[]{kind,who,user,text});}
+    private void showMessage(String who,String text,boolean user){LinearLayout bubble=column();bubble.setBackground(surface(user?USER_BUBBLE:PANEL,12));pad(bubble,14,12,14,12);TextView head=label(who,10,user?ACCENT:MUTED);head.setTypeface(Typeface.DEFAULT,Typeface.BOLD);bubble.addView(head);TextView body=label(text,15,FG);body.setTextIsSelectable(true);body.setLineSpacing(dp(2),1.08f);LinearLayout.LayoutParams bp=lp(-1,-2);bp.topMargin=dp(5);bubble.addView(body,bp);LinearLayout.LayoutParams item=lp(-1,-2);item.bottomMargin=dp(10);transcript.addView(bubble,item);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
     private CharSequence inlineMarkdown(String line){
         SpannableStringBuilder out=new SpannableStringBuilder();
         int i=0;
@@ -219,16 +222,20 @@ public final class MainActivity extends Activity {
             if(trimmed.isEmpty()){i++;continue;}
             if(trimmed.startsWith("#")){
                 int level=0;while(level<trimmed.length()&&level<6&&trimmed.charAt(level)=='#')level++;
-                TextView head=label(trimmed.substring(level).trim(),level<=2?18:16,FG);head.setTypeface(Typeface.DEFAULT,Typeface.BOLD);bubble.addView(head,textLp(6));i++;continue;
+                TextView head=new TextView(this);head.setText(inlineMarkdown(trimmed.substring(level).trim()));head.setTextSize(level<=2?18:16);head.setTextColor(FG);head.setTypeface(Typeface.DEFAULT,Typeface.BOLD);bubble.addView(head,textLp(6));i++;continue;
             }
             if(trimmed.startsWith("- ")||trimmed.startsWith("* ")){
-                TextView item=label("• "+trimmed.substring(2),15,FG);item.setTextIsSelectable(true);bubble.addView(item,textLp(2));i++;continue;
+                TextView item=new TextView(this);item.setText(new SpannableStringBuilder("• ").append(inlineMarkdown(trimmed.substring(2))));item.setTextSize(15);item.setTextColor(FG);item.setTextIsSelectable(true);bubble.addView(item,textLp(2));i++;continue;
             }
             TextView p=new TextView(this);p.setText(inlineMarkdown(line));p.setTextSize(15);p.setTextColor(FG);p.setLineSpacing(dp(2),1.1f);p.setTextIsSelectable(true);bubble.addView(p,textLp(3));i++;
         }
     }
     private void addAssistantMessage(String raw){
         String text=raw==null?"":raw;
+        recordMessage("assistant","LITHOCODE","0",text);
+        showAssistantMessage(text);
+    }
+    private void showAssistantMessage(String text){
         LinearLayout bubble=column();bubble.setBackground(surface(PANEL,12));pad(bubble,14,12,14,12);
         TextView head=label("LITHOCODE",10,ACCENT);head.setTypeface(Typeface.DEFAULT,Typeface.BOLD);bubble.addView(head);
         renderMarkdown(bubble,text);
@@ -240,9 +247,9 @@ public final class MainActivity extends Activity {
     private void pasteClipboard(){try{ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);ClipData clip=cm.getPrimaryClip();if(clip==null||clip.getItemCount()==0){toast("Clipboard is empty");return;}ClipData.Item item=clip.getItemAt(0);Uri uri=item.getUri();if(uri!=null&&"content".equals(uri.getScheme())){imageUri=uri;imageLabel.setText("Image attached");return;}CharSequence s=item.coerceToText(this);if(s!=null)promptField.getText().insert(promptField.getSelectionStart()<0?promptField.length():promptField.getSelectionStart(),s);}catch(Exception e){toast("Could not read clipboard");}}
     private Bitmap decodeImage(Uri uri)throws Exception{if(uri==null)return null;BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;try(InputStream in=getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(in,null,bounds);}if(bounds.outWidth<=0||bounds.outHeight<=0)throw new IllegalArgumentException("Unsupported image");long pixels=(long)bounds.outWidth*bounds.outHeight;if(pixels>48_000_000L)throw new IllegalArgumentException("Image is too large (maximum 48 megapixels)");int sample=1;while((long)(bounds.outWidth/sample)*(bounds.outHeight/sample)>4_000_000L)sample*=2;BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=sample;try(InputStream in=getContentResolver().openInputStream(uri)){Bitmap b=BitmapFactory.decodeStream(in,null,options);if(b==null)throw new IllegalArgumentException("Could not decode image");return b;}}
 
-    private void send(){if(busy)return;String prompt=promptField.getText().toString().trim();if(prompt.isEmpty()&&imageUri==null){toast("Enter a prompt or attach an image");return;}String url=urlField.getText().toString().trim(),token=tokenField.getText().toString();if(!url.startsWith("https://")){toggleSetupVisible();toast("Enter your HTTPS server address and token");return;}saveSettings();View settings=findSetup((android.view.ViewGroup)findViewById(android.R.id.content));if(settings!=null)settings.setVisibility(View.GONE);Bitmap image=null;try{image=decodeImage(imageUri);}catch(Exception e){toast(e.getMessage());return;}final Bitmap attached=image;final String originalDraft=promptField.getText().toString();final String content=prompt.isEmpty()?"Describe this image and help with it.":prompt;inFlightDraft=originalDraft;promptField.setText("");imageUri=null;imageLabel.setText("");addMessage("YOU",content+(attached==null?"":"\n[image attached]"),true);setBusy(true);
+    private void send(){if(busy)return;String prompt=promptField.getText().toString().trim();if(prompt.isEmpty()&&imageUri==null){toast("Enter a prompt or attach an image");return;}String url=urlField.getText().toString().trim(),token=tokenField.getText().toString();if(!url.startsWith("https://")){toggleSetupVisible();toast("Enter your HTTPS server address and token");return;}saveSettings();View settings=findSetup((android.view.ViewGroup)findViewById(android.R.id.content));if(settings!=null)settings.setVisibility(View.GONE);final Uri attachedUri=imageUri;final String originalDraft=promptField.getText().toString();final String content=prompt.isEmpty()?"Describe this image and help with it.":prompt;inFlightDraft=originalDraft;promptField.setText("");imageUri=null;imageLabel.setText("");addMessage("YOU",content+(attachedUri==null?"":"\n[image attached]"),true);setBusy(true);
         setStatus("● "+Bridge.lastModel()+" · asking…", MUTED);
-        final int current=++generation;request=worker.submit(()->{try{String answer=Bridge.send(url,token,content,attached);runOnUiThread(()->{if(current!=generation)return;if(!isFinishing())addAssistantMessage(answer==null?"(empty response)":answer);inFlightDraft="";setStatus("● "+Bridge.lastModel()+" · "+Bridge.lastLatencyMs()+" ms",ACCENT);setBusy(false);});}catch(Exception e){String message=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();runOnUiThread(()->{if(current!=generation)return;if(!isFinishing()){addMessage("CONNECTION",message,false);restoreDraftIfUntouched(originalDraft);}setStatus("● "+Bridge.lastModel()+" · error",MUTED);setBusy(false);});}finally{if(attached!=null&&!attached.isRecycled())attached.recycle();}});
+        final int current=++generation;request=worker.submit(()->{Bitmap attached=null;try{attached=decodeImage(attachedUri);String answer=Bridge.send(url,token,content,attached);runOnUiThread(()->{if(current!=generation)return;if(!isFinishing())addAssistantMessage(answer==null?"(empty response)":answer);inFlightDraft="";setStatus("● "+Bridge.lastModel()+" · "+Bridge.lastLatencyMs()+" ms",ACCENT);setBusy(false);});}catch(Exception e){String message=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();runOnUiThread(()->{if(current!=generation)return;if(!isFinishing()){addMessage("CONNECTION",message,false);restoreDraftIfUntouched(originalDraft);}setStatus("● "+Bridge.lastModel()+" · error",MUTED);setBusy(false);});}finally{if(attached!=null&&!attached.isRecycled())attached.recycle();}});
     }
     private void setStatus(String text,int color){if(statusPill==null)return;statusPill.setText(text);statusPill.setTextColor(color);}
     private void showSessions(){
@@ -261,7 +268,15 @@ public final class MainActivity extends Activity {
         activeSession=index;
         promptField.setText(sessionDrafts.getOrDefault(sessionNames.get(index),""));
         transcript.removeAllViews();
-        addMessage("SYSTEM","Session: "+sessionNames.get(index),false);
+        String name=sessionNames.get(index);
+        List<String[]> saved=sessionMessages.get(name);
+        if(saved==null||saved.isEmpty()){
+            addMessage("SYSTEM","Session: "+name,false);
+        }else{
+            for(String[] m:saved){
+                if("assistant".equals(m[0]))showAssistantMessage(m[3]);else showMessage(m[1],m[3],"1".equals(m[2]));
+            }
+        }
         setStatus("● "+Bridge.lastModel()+" · -- ms",ACCENT);
     }
     private void toggleSetupVisible(){View v=findSetup((android.view.ViewGroup)findViewById(android.R.id.content));if(v!=null)v.setVisibility(View.VISIBLE);}

@@ -160,8 +160,8 @@ pub(super) fn composer_frame_block(
     let room = usize::from(cols);
     // Top row: ╭ + pill + fill + ╮ must fit within cols cells.
     // Reserve 2 cells for the corners; the pill only fits when it leaves
-    // room for the fill.
-    // Keep the last cell free so narrow terminals never autowrap.
+    // room for the fill. Keep the last cell free so narrow terminals never
+    // autowrap.
     let top_width = room.saturating_sub(3);
     let pill = mode_pill(auto, planning);
     let pill = if pill.len() + 2 <= top_width {
@@ -176,9 +176,14 @@ pub(super) fn composer_frame_block(
         "─".repeat(fill)
     );
     let mut out = vec![clip_framed(&top, cols)];
+    // Pad every row to the inner width so the side borders line up with the
+    // top and bottom corners.
+    let inner = top_width.saturating_sub(2);
     for row in rows {
+        let visible = unicode_width::UnicodeWidthStr::width(row.as_str());
+        let pad = " ".repeat(inner.saturating_sub(visible));
         out.push(clip_framed(
-            &format!("{accent}│{COMPOSER_RESET} {row} {accent}│{COMPOSER_RESET}"),
+            &format!("{accent}│{COMPOSER_RESET} {row}{pad} {accent}│{COMPOSER_RESET}"),
             cols,
         ));
     }
@@ -400,14 +405,7 @@ impl Screen {
         v.plan = agent.planning;
         v.banner = Some(BannerInfo {
             model: Box::leak(crate::tools::clean(&agent.api.model).into_boxed_str()),
-            cwd: Box::leak(
-                agent
-                    .workspace
-                    .root()
-                    .display()
-                    .to_string()
-                    .into_boxed_str(),
-            ),
+            cwd: Box::leak(display_path(agent.workspace.root()).into_boxed_str()),
             branch: super::branch_badge(agent.workspace.root())
                 .map(|b| Box::leak(b.into_boxed_str()) as &'static str),
             used: agent.used,
@@ -555,9 +553,19 @@ mod tests {
         let bottom = strip_ansi(&frame[8]);
         assert!(top.starts_with('╭') && top.contains("[YOLO]"));
         assert!(top.ends_with('╮'));
-        assert_eq!(content, "│ >  │");
+        // The input row is padded so its side borders align with the corners.
+        assert!(content.starts_with("│ > ") && content.ends_with('│'));
+        assert_eq!(unicode_width::UnicodeWidthStr::width(content.as_str()), 39);
+        assert_eq!(
+            unicode_width::UnicodeWidthStr::width(top.as_str()),
+            unicode_width::UnicodeWidthStr::width(content.as_str())
+        );
         assert!(!content.contains("[YOLO]"));
         assert!(bottom.starts_with('╰') && bottom.ends_with('╯'));
+        assert_eq!(
+            unicode_width::UnicodeWidthStr::width(bottom.as_str()),
+            unicode_width::UnicodeWidthStr::width(content.as_str())
+        );
         // The frame carries the only mode pill: no duplicated label or caret.
         assert!(
             frame
@@ -571,7 +579,12 @@ mod tests {
             typed.push(c);
         }
         let (frame, x, y) = v.frame((40, 10), &typed, None, true);
-        assert_eq!(strip_ansi(&frame[7]), "│ > hi │");
+        let typed_row = strip_ansi(&frame[7]);
+        assert!(typed_row.starts_with("│ > hi") && typed_row.ends_with('│'));
+        assert_eq!(
+            unicode_width::UnicodeWidthStr::width(typed_row.as_str()),
+            39
+        );
         assert_eq!((x, y), (6, 7));
     }
 

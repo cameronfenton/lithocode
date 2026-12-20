@@ -538,6 +538,12 @@ fn session_path(agent: &crate::agent::Agent) -> Result<PathBuf> {
     Ok(dir.join(name))
 }
 
+/// Show a workspace path without the Windows verbatim prefix (`\\?\`).
+fn display_path(path: &std::path::Path) -> String {
+    let text = path.display().to_string();
+    text.strip_prefix(r"\\?\").unwrap_or(&text).to_owned()
+}
+
 fn project_root() -> Result<String> {
     Ok(std::env::current_dir()?
         .canonicalize()?
@@ -2779,6 +2785,18 @@ mod tests {
         assert!(art.starts_with("\r\n"));
         assert!(art.contains("\u{2580}") || art.contains("\u{2584}"));
     }
+    #[test]
+    fn cwd_display_strips_windows_verbatim_prefix() {
+        assert_eq!(
+            display_path(std::path::Path::new(r"\\?\C:\work\project")),
+            r"C:\work\project"
+        );
+        assert_eq!(
+            display_path(std::path::Path::new("/work/project")),
+            "/work/project"
+        );
+    }
+
     #[test]
     fn startup_banner_clips_long_facts_and_hints_to_the_terminal_width() {
         set_theme("red-panda").unwrap();
