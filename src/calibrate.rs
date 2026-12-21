@@ -42,6 +42,8 @@ pub struct Config {
     pub session_cache: Option<String>,
     /// Optional directory for default image generation output.
     pub image_output_dir: Option<String>,
+    /// Optional directory for default video generation output.
+    pub video_output_dir: Option<String>,
 }
 pub fn home() -> PathBuf {
     std::env::var_os("LITHO_HOME")

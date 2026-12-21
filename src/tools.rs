@@ -142,6 +142,12 @@ pub fn schemas(access: &str) -> Vec<Value> {
         &["prompt"],
         &["path"],
     ));
+    v.push(schema(
+        "video_gen",
+        "Generate a short video from a text prompt using the configured MCP video server and save it under the workspace. Use when the user asks for a video, clip or animation. Returns the saved relative path.",
+        &["prompt"],
+        &["path"],
+    ));
     v
 }
 pub fn schemas_with_policy(access: &str, policy: &Policy) -> Vec<Value> {
@@ -347,6 +353,7 @@ impl Workspace {
             "create_file" => vec!["path", "content"],
             "shell" => vec!["command"],
             "image_gen" => vec!["prompt"],
+            "video_gen" => vec!["prompt"],
             _ => vec![],
         };
         for k in required {
@@ -478,6 +485,47 @@ impl Workspace {
             }
             self.check_policy()?;
             let bytes = image_bytes(&prompt, &checkpoint, cancel)?;
+            let p = safe(&self.root, &rel)?;
+            if let Some(parent) = p.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let mut f = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&p)?;
+            f.write_all(&bytes)?;
+            return Ok(format!(
+                "Saved {rel} ({} bytes). Show it to the user with the path.",
+                bytes.len()
+            ));
+        }
+        if name == "video_gen" {
+            let prompt = prop(input, "prompt");
+            if prompt.trim().is_empty() || prompt.len() > 4000 {
+                bail!("Prompt must be 1-4000 characters")
+            }
+            reject_unsafe_text("prompt", &prompt)?;
+            let mut checkpoint = prop(input, "checkpoint");
+            if checkpoint.trim().is_empty() {
+                checkpoint = std::env::var("LITHO_VIDEO_MODEL").unwrap_or_default();
+            }
+            let rel = prop(input, "path");
+            let rel = if rel.is_empty() {
+                default_video_rel()?
+            } else {
+                rel
+            };
+            if !self.policy.allows_path(&rel) {
+                bail!("Path is denied by local policy")
+            }
+            if !self.permit(
+                &format!("Generate a video in {}?\n{prompt}", self.root.display()),
+                approve,
+            ) {
+                bail!("Video generation declined")
+            }
+            self.check_policy()?;
+            let bytes = video_bytes(&prompt, &checkpoint, cancel)?;
             let p = safe(&self.root, &rel)?;
             if let Some(parent) = p.parent() {
                 fs::create_dir_all(parent)?;
@@ -787,6 +835,103 @@ fn image_bytes(prompt: &str, checkpoint: &str, cancel: &AtomicBool) -> Result<Ve
         bytes.len() <= IMAGE_LIMIT
             && bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),
         "Generated image is not a valid PNG under 7 MiB"
+    );
+    Ok(bytes)
+}
+
+const VIDEO_LIMIT: usize = 32 * 1024 * 1024;
+
+fn video_output_dir() -> String {
+    crate::calibrate::load_config()
+        .ok()
+        .and_then(|c| c.video_output_dir)
+        .map(|s| s.trim().trim_end_matches('/').to_owned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "generated".to_owned())
+}
+
+fn default_video_rel_in(dir: &str) -> String {
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    format!("{}/{}.mp4", dir, millis)
+}
+
+fn default_video_rel() -> Result<String> {
+    Ok(default_video_rel_in(&video_output_dir()))
+}
+
+/// Call the configured MCP video server and return video bytes.
+fn video_bytes(prompt: &str, checkpoint: &str, cancel: &AtomicBool) -> Result<Vec<u8>> {
+    use base64::Engine;
+    let mut servers = crate::mcp::config()
+        .context("No video backend configured. Add an MCP video server to mcp.json")?;
+    let (name, server) = servers
+        .iter_mut()
+        .find(|(_, s)| !s.video_tools.is_empty())
+        .context("No video backend configured. Add videoTools to an MCP server in mcp.json")?;
+    let tool = server.video_tools.first().cloned().unwrap_or_default();
+    anyhow::ensure!(!tool.is_empty(), "Video tool name is empty");
+    let mut args = json!({"prompt": prompt});
+    if !checkpoint.trim().is_empty() {
+        args["checkpoint"] = json!(checkpoint.trim());
+    }
+    anyhow::ensure!(
+        serde_json::to_string(&args)?.len() <= 16384,
+        "Video prompt too large"
+    );
+    let reply = crate::mcp::call(
+        name,
+        server,
+        "tools/call",
+        json!({"name":tool,"arguments":args}),
+        cancel,
+    )?;
+    anyhow::ensure!(reply["isError"] != true, "Video server reported a failure");
+    let mut bytes: Option<Vec<u8>> = None;
+    if let Some(items) = reply["content"].as_array() {
+        for item in items {
+            if let Some(data) = item.get("data").and_then(Value::as_str)
+                && let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(data)
+            {
+                bytes = Some(decoded);
+                break;
+            }
+            let is_text = item.get("type").and_then(Value::as_str) == Some("text");
+            if !is_text {
+                continue;
+            }
+            let Some(text) = item.get("text").and_then(Value::as_str) else {
+                continue;
+            };
+            if let Some(stripped) = text.strip_prefix("data:video/mp4;base64,")
+                && let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(stripped)
+            {
+                bytes = Some(decoded);
+                break;
+            }
+            if let Ok(json) = serde_json::from_str::<Value>(text) {
+                if let Some(outputs) = json.get("outputs").and_then(Value::as_array) {
+                    for out in outputs {
+                        let Some(path) = out.as_str() else { continue };
+                        let Ok(file_bytes) = std::fs::read(path) else {
+                            continue;
+                        };
+                        bytes = Some(file_bytes);
+                        break;
+                    }
+                }
+                if bytes.is_some() {
+                    break;
+                }
+            }
+        }
+    }
+    let bytes = bytes.context("Video server returned no video data")?;
+    anyhow::ensure!(
+        bytes.len() <= VIDEO_LIMIT,
+        "Generated video is not a valid file under 32 MiB"
     );
     Ok(bytes)
 }

@@ -110,7 +110,12 @@ fn guidance(cwd: &std::path::Path, enabled: bool) -> String {
 }
 
 fn capture(tools: &mut Vec<Value>, name: &str, result: &Value) {
-    if tools.len() >= 8 || !matches!(name, "read_file" | "list_files" | "search" | "image_gen") {
+    if tools.len() >= 8
+        || !matches!(
+            name,
+            "read_file" | "list_files" | "search" | "image_gen" | "video_gen"
+        )
+    {
         return;
     }
     let failed = result["is_error"] == true;
@@ -601,5 +606,13 @@ mod image_gen_tests {
         capture(&mut tools, "image_gen", &json!({"content":"ok"}));
         assert_eq!(tools.len(), 1);
         assert_eq!(tools[0]["name"], "image_gen");
+    }
+
+    #[test]
+    fn capture_includes_video_gen() {
+        let mut tools = vec![];
+        capture(&mut tools, "video_gen", &json!({"content":"ok"}));
+        assert_eq!(tools.len(), 1);
+        assert_eq!(tools[0]["name"], "video_gen");
     }
 }

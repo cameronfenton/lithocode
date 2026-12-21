@@ -9,7 +9,7 @@
    - Task 3: Wire backend client (HTTP to Basalt or MCP stdio call) with timeouts, size caps, and clear errors when the backend is unavailable.
    - Task 4: Tests — fake-backend unit test for the tool branch, policy gating test, and a `tests/` integration case; run `cargo test --lib` plus fmt/clippy.
    - Task 5: Docs — README capability table row, `/image`-adjacent guide note, and update PROGRESS.md with date, tests and limitations.
-   - Trigger: plain-language requests only — no `/generate` slash command. Qwen4 decides when to call `image_gen` from the prompt, like any other tool. Video generation is out of scope for now; revisit after images ship.
+   - Trigger: plain-language requests only — no `/generate` slash command. Qwen4 decides when to call `image_gen` from the prompt, like any other tool. Video generation: `video_gen` tool now mirrors `image_gen` (schema, dispatch, MCP `videoTools`, bridge/mobile capture, `LITHO_VIDEO_MODEL`), writing MP4s under `generated/` (default dir configurable via `video_output_dir`). Backend required via `videoTools` in mcp.json; absent backend returns a clear error.
 2. **Remote SSH Verification:** Verify Remote SSH guidance, workspace executable guards, and docs on a live Remote SSH host. Local guards, VS Code runner tests, docs and pairing scripts were checked on Windows; live-host verification remains.
 
 ## Completed

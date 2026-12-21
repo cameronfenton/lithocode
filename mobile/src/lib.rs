@@ -46,7 +46,7 @@ fn bridge_answer(reply: &Value) -> Result<String> {
         .to_owned();
     if let Some(tools) = reply["tools"].as_array() {
         for tool in tools.iter().take(8) {
-            let Some(name @ ("read_file" | "list_files" | "search" | "image_gen")) =
+            let Some(name @ ("read_file" | "list_files" | "search" | "image_gen" | "video_gen")) =
                 tool["name"].as_str()
             else {
                 continue;

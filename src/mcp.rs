@@ -29,6 +29,9 @@ pub(crate) struct Server {
     /// Tools granted for image generation via the `image_gen` workspace tool.
     #[serde(default)]
     pub(crate) image_tools: Vec<String>,
+    /// Tools granted for video generation via the `video_gen` workspace tool.
+    #[serde(default)]
+    pub(crate) video_tools: Vec<String>,
     /// Extra environment variables forwarded to the MCP subprocess.
     #[serde(default)]
     pub(crate) env: BTreeMap<String, String>,

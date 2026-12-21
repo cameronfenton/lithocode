@@ -131,7 +131,16 @@ fn worker_auto_is_read_only() {
         .iter()
         .map(|x| x["name"].as_str().unwrap())
         .collect::<Vec<_>>();
-    assert_eq!(names, ["read_file", "list_files", "search", "image_gen"]);
+    assert_eq!(
+        names,
+        [
+            "read_file",
+            "list_files",
+            "search",
+            "image_gen",
+            "video_gen"
+        ]
+    );
     assert_eq!(wait_result(&mut w, &p), "worker answer");
     drop(w);
     server.join().unwrap();
