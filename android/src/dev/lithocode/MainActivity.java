@@ -128,6 +128,7 @@ public final class MainActivity extends Activity {
         setup.addView(label("Text model",12,MUTED));modelSpinner=new android.widget.Spinner(this);setup.addView(modelSpinner,lp(-1,46));
         setup.addView(label("Image model",12,MUTED));imageModelSpinner=new android.widget.Spinner(this);setup.addView(imageModelSpinner,lp(-1,46));
         setup.addView(label("Video model",12,MUTED));videoModelSpinner=new android.widget.Spinner(this);setup.addView(videoModelSpinner,lp(-1,46));
+        Button refreshModels=smallButton("REFRESH MODELS");refreshModels.setTextSize(10);setup.addView(refreshModels,lp(-1,40));refreshModels.setOnClickListener(v->refreshModels());
         TextView note=label("Direct model on port 8443: leave token empty. Bridge on port 8446: enter the pairing token.",11,MUTED);pad(note,0,5,0,0);setup.addView(note);
         root.addView(setup);
 
