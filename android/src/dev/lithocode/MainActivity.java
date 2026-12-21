@@ -400,7 +400,7 @@ public final class MainActivity extends Activity {
         thinkingBubble=column();thinkingBubble.setBackground(surface(PANEL,12));pad(thinkingBubble,14,12,14,12);
         LinearLayout trow=row();
         android.widget.ProgressBar tp=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleSmall);tp.setIndeterminate(true);trow.addView(tp,new LinearLayout.LayoutParams(dp(24),dp(24)));
-        TextView tlabel=label("Thinking…",14,MUTED);pad(tlabel,10,0,0,0);trow.addView(tlabel);
+        TextView tlabel=label("Thinking with "+Bridge.lastModel()+"…",14,MUTED);pad(tlabel,10,0,0,0);trow.addView(tlabel);
         thinkingBubble.addView(trow);
         LinearLayout.LayoutParams titem=lp(-1,-2);titem.bottomMargin=dp(10);
         transcript.addView(thinkingBubble,titem);
