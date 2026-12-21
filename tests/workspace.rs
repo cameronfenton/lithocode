@@ -13,9 +13,9 @@ fn run(w: &mut Workspace, name: &str, args: Value) -> anyhow::Result<String> {
 fn permissions_fail_closed() {
     for (access, count) in [
         ("none", 0),
-        ("read", 4),
-        ("ask", 7),
-        ("auto", 7),
+        ("read", 5),
+        ("ask", 8),
+        ("auto", 8),
         ("unknown", 0),
     ] {
         assert_eq!(schemas(access).len(), count)
