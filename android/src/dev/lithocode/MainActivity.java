@@ -273,9 +273,9 @@ public final class MainActivity extends Activity {
             String path=parseImagePath(body);
             if (path != null) {
                 android.widget.ImageView preview=new android.widget.ImageView(this);
-                preview.setAdjustViewBounds(true);
-                preview.setMaxHeight(dp(320));
+                preview.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(320)));
                 preview.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                preview.setBackgroundColor(0xFF222222);
                 pad(preview,10,8,10,2);
                 android.widget.ProgressBar imgProgress=new android.widget.ProgressBar(this,null,android.R.attr.progressBarStyleSmall);
                 imgProgress.setIndeterminate(true);
@@ -296,7 +296,7 @@ public final class MainActivity extends Activity {
                 final byte[][] holder=new byte[1][];
                 worker.submit(()->{
                     byte[] data=fetchImage(path);
-                    if (data == null) { runOnUiThread(()->{ imgProgress.setVisibility(View.GONE); TextView err=label("Could not load image",12,MUTED); pad(err,10,4,10,4); card.addView(err); }); return; }
+                    if (data == null) { runOnUiThread(()->{ imgProgress.setVisibility(View.GONE); TextView err=label("Could not load image: "+lastFetchError,12,MUTED); pad(err,10,4,10,4); card.addView(err); }); return; }
                     holder[0]=data;
                     Bitmap bmp=BitmapFactory.decodeByteArray(data,0,data.length);
                     runOnUiThread(()->{
@@ -318,24 +318,31 @@ public final class MainActivity extends Activity {
         if (m.find()) return m.group(1).trim();
         return null;
     }
+    private String lastFetchError="";
     private byte[] fetchImage(String path){
+        lastFetchError="";
         try {
             String url=urlField.getText().toString().trim();
             String token=tokenField.getText().toString();
-            if (!url.startsWith("https://")) return null;
+            if (!url.startsWith("http://") && !url.startsWith("https://")) { lastFetchError="bad url"; return null; }
             String q=java.net.URLEncoder.encode(path,"UTF-8");
-            javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL(url+"/image?path="+q).openConnection();
+            java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL(url+"/image?path="+q).openConnection();
             c.setConnectTimeout(15000); c.setReadTimeout(60000);
             c.setUseCaches(false);
             if (!token.isEmpty()) c.setRequestProperty("Authorization","Bearer "+token);
-            if (c.getResponseCode() != 200) return null;
+            int code=c.getResponseCode();
+            if (code != 200) { lastFetchError="HTTP "+code; return null; }
             java.io.InputStream in=c.getInputStream();
             java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
             byte[] buf=new byte[8192]; int n;
-            while ((n=in.read(buf)) != -1) { out.write(buf,0,n); if (out.size() > 10*1024*1024) return null; }
+            while ((n=in.read(buf)) != -1) { out.write(buf,0,n); if (out.size() > 10*1024*1024) { lastFetchError="too big"; return null; } }
             in.close(); c.disconnect();
-            return out.toByteArray();
-        } catch (Exception e) { return null; }
+            byte[] data=out.toByteArray();
+            android.graphics.Bitmap bmp=android.graphics.BitmapFactory.decodeByteArray(data,0,data.length);
+            android.util.Log.d("Lithocode","decode bmp="+(bmp==null?"null":bmp.getWidth()+"x"+bmp.getHeight())+" bytes="+data.length);
+            if (bmp == null) lastFetchError="decode failed ("+data.length+" bytes)";
+            return data;
+        } catch (Exception e) { lastFetchError=e.getClass().getSimpleName()+": "+e.getMessage(); return null; }
     }
     private void saveImage(byte[] data){
         try {
