@@ -1,7 +1,7 @@
 ﻿# Lithocode Progress
 
-## Current Status (v0.5.5 released, 2026-12-19)
-- **CI & Builds:** `github-smoke`, desktop (Linux/Windows) and Android suites pass on `dev` and `main`. `v0.5.5` is published with CLI binaries, VSIX and a signed Android APK with SHA-256 checksums; the release workflow signs the APK and supports manual runs.
+## Current Status (v0.5.13 released, 2026-12-21)
+- **CI & Builds:** `github-smoke`, desktop (Linux/Windows) and Android suites pass on `dev` and `main`. `v0.5.13` is published with CLI binaries, VSIX and a signed Android APK with SHA-256 checksums; the release workflow signs the APK and supports manual runs.
 - **Completed Features:**
   - Red Panda theme and pixel panda branding across the CLI, VS Code extension, README and Android app.
   - Red Panda VS Code sidebar header with session switcher, context usage, mode toggle, @ file and / command suggestions, and editable diff cards.
@@ -18,8 +18,20 @@
   - Live terminal UI check: ran `litho` in a Windows pseudo-terminal against a local fixture and confirmed the composer frame, inline suggestions, cursor position, banner and idle panda. Fixed the banner window path showing the `\\?\` prefix on Windows and aligned the composer side borders with the frame corners.
   - Android UI fixes: session switching replays each session's messages instead of wiping the screen, image decoding moved off the UI thread, headings and bullet items render inline bold and code Markdown, and the status pill truncates to one line.
   - Image generation via the Android bridge: added an `--auto` mode to `litho-bridge` (auto-approves tool calls), allowed configured image MCP tools to run without a read-only annotation, and surfaced the real error in failed turns. Verified end-to-end through the bridge: a 1024x1024 PNG was generated.
-- **Verification:** `python tools/check_docs.py`, `python tools/github_smoke.py`, `npm --prefix vscode test` (35 tests), signed and unsigned Android builds, and `cargo +stable fmt --manifest-path mobile/Cargo.toml --check` passed during the v0.5.5 release.
+- **v0.5.6–v0.5.13 highlights:**
+  - v0.5.6: Android image-generation fix; `image_gen` gained per-server env and file-path image results and a configurable output directory.
+  - v0.5.7: image preview support in tool cards.
+  - v0.5.8: dynamic model and image checkpoint pickers, including inline pickers for `/model` and `/tasks`.
+  - v0.5.9: model pickers with image checkpoint injection.
+  - v0.5.10: dual text backends — Basalt plus an optional llama.cpp abliterated GGUF server (`LLAMA_URL`); the model picker lists `basalt:` and `llama:` entries.
+  - v0.5.11: thinking-block handling for abliterated models.
+  - v0.5.12: ComfyUI diffusion models (Qwen-Image, FLUX) listed in the image picker alongside checkpoints; image files gitignored.
+  - v0.5.13: `video_gen` tool mirroring `image_gen` (MCP `videoTools`, `LITHO_VIDEO_MODEL`, `video_output_dir`, MP4s under `generated/`); thinking indicator bubble; model name in the status pill and thinking bubble; refresh-models button; image-preview copy-path, error and loading states; attach and paste disabled while busy; video model wired through Android and the bridge.
+- **Verification:** `python tools/check_docs.py`, `python tools/github_smoke.py`, `npm --prefix vscode test`, signed and unsigned Android builds, and `cargo +stable fmt --manifest-path mobile/Cargo.toml --check` passed during the v0.5.5 release; later releases followed the CI suite in `.github/workflows/ci.yml`.
+- **In progress:**
+  - Uncommitted working-tree changes extend the MCP call timeout from 120 s to 360 s, make `image_gen` always use the default image model, and adjust the bridge and Android host. These need review, tests and a commit before the next release.
 - **Open Items:**
   - Run live verification on a Remote SSH host. Local guard/doc checks passed, but a live host is still required.
+  - Exercise `image_gen` and `video_gen` against a configured MCP image/video server and confirm saved files and error paths.
   - **D · Compatibility** completed on Windows: Rust, VS Code, mobile, Java/Rust interface, unsigned Android and shell syntax checks passed.
   - Limitations: macOS builds cross-compile to x86_64 on the arm64 runner; Linux PTY and pairing tests need a Linux host.

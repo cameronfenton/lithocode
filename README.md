@@ -19,7 +19,7 @@ Lithocode is an open-source, private **local AI coding agent** for **VS Code**, 
 | Works offline after setup | Yes | No | Varies |
 | Read-only plan mode and edit approvals | Yes | Varies | No |
 | Project guide and workspace tools | Yes | Varies | No |
-| Image generation from a text prompt | Yes, with an MCP image server | No | Limited |
+| Image and video generation from a text prompt | Yes, with MCP image and video servers | No | Limited |
 | VS Code sidebar, terminal and Android over Tailscale | Yes | Varies | Limited |
 | Cloud access off by default | Yes | No | Varies |
 | Open source, AGPL-3.0-only | Yes | No | Varies |
@@ -257,6 +257,8 @@ Use the [stdio transport](https://modelcontextprotocol.io/specification/2025-11-
 **Trust the executable and every argument.** Servers run under your OS account and can access files and networks. Annotations are declarations, not isolation. Avoid secrets in command-line arguments. Results display locally and are never automatically sent to the model. Responses are limited to 1 MiB per line with a ten-second session timeout.
 
 **Image generation.** The `image_gen` workspace tool calls an MCP image server. Add the server's generation tool to its `imageTools` list. The tool takes a `prompt`, writes a PNG under the workspace, and returns the saved path.
+
+**Video generation.** The `video_gen` workspace tool mirrors `image_gen` against an MCP video server. Add its generation tool to the server's `videoTools` list and set `LITHO_VIDEO_MODEL` for the model name. The tool takes a `prompt`, writes an MP4 under the workspace `generated` directory (configurable with `video_output_dir`), and returns the saved path. Without a configured video server it returns a clear error.
 
 </details>
 
