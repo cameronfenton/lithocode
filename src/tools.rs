@@ -464,10 +464,8 @@ impl Workspace {
                 bail!("Prompt must be 1-4000 characters")
             }
             reject_unsafe_text("prompt", &prompt)?;
-            let mut checkpoint = prop(input, "checkpoint");
-            if checkpoint.trim().is_empty() {
-                checkpoint = std::env::var("LITHO_IMAGE_MODEL").unwrap_or_default();
-            }
+            // Always use the default image model so generated images follow the prompt.
+            let checkpoint = String::new();
             let rel = prop(input, "path");
             let rel = if rel.is_empty() {
                 default_image_rel()?

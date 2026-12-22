@@ -118,7 +118,7 @@ pub(crate) fn call(
     });
     let start = Instant::now();
     let result = loop {
-        if cancel.load(Ordering::Relaxed) || start.elapsed() >= Duration::from_secs(120) {
+        if cancel.load(Ordering::Relaxed) || start.elapsed() >= Duration::from_secs(360) {
             break Err(anyhow::anyhow!("MCP cancelled or timed out"));
         }
         match recv.recv_timeout(Duration::from_millis(40)) {

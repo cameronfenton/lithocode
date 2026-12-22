@@ -220,6 +220,35 @@ impl Basalt {
         }
         unreachable!("loop returns or bails")
     }
+    /// Trigger a model load by sending a minimal chat request, then wait for
+    /// Basalt to report loaded. Used when the requested model is not yet loaded
+    /// (e.g. after a swap with max-loaded-models=1).
+    pub fn warmup(&mut self, cancel: &AtomicBool) -> Result<()> {
+        if self.model.trim().is_empty() {
+            return Ok(());
+        }
+        let body = json!({
+            "model": self.model,
+            "messages": [{"role": "user", "content": "hi"}],
+            "max_tokens": 1
+        });
+        let _ = self.wait(cancel, async {
+            let r = self.send("/v1/chat/completions", Some(body)).await?;
+            let _ = r.json::<Value>().await;
+            Ok(())
+        });
+        Ok(())
+    }
+    pub fn connect_or_load(&mut self) -> Result<Health> {
+        let cancel = AtomicBool::new(false);
+        if let Ok(h) = self.connect_with_cancel(&cancel)
+            && h.loaded && h.max_context > 0 && !h.model.is_empty() {
+            return Ok(h);
+        }
+        let _ = self.warmup(&cancel);
+        self.wait_ready(&cancel)?;
+        self.connect_with_cancel(&cancel)
+    }
     pub fn count(&self, r: &Value) -> Result<usize> {
         self.count_with_cancel(r, &AtomicBool::new(false))
     }

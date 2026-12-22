@@ -193,7 +193,10 @@ fn handle_turn(
             // Backend changed; start a fresh agent (history resets).
             let mut basalt = Basalt::at(&target_url)?;
             if backend == "basalt" {
-                basalt.connect()?;
+                if !raw_model.is_empty() {
+                    basalt.model = raw_model.clone();
+                }
+                basalt.connect_or_load()?;
             } else {
                 if !raw_model.is_empty() {
                     basalt.model = raw_model.clone();
@@ -205,7 +208,10 @@ fn handle_turn(
     } else {
         let mut basalt = Basalt::at(&target_url)?;
         if backend == "basalt" {
-            basalt.connect()?;
+            if !raw_model.is_empty() {
+                basalt.model = raw_model.clone();
+            }
+            basalt.connect_or_load()?;
         } else {
             if !raw_model.is_empty() {
                 basalt.model = raw_model.clone();
